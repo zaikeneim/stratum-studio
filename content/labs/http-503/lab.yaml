@@ -1,0 +1,52 @@
+id: http-503
+title: HTTP 503 dopo un rilascio
+summary: Un gateway risponde 503 perché il Service non trova più i Pod. Riprodurre, diagnosticare con il runbook, correggere.
+level: base
+duration: 15 minuti
+tech: [kubernetes, haproxy]
+procedures: [RUN-K8S-023]
+images: ["haproxy:3.2-alpine", "busybox:1.37"]
+stages:
+  - id: setup
+    title: Ambiente sano
+    description: Gateway HAProxy (al posto dell'ingress controller) → Service web → due Pod. Il gateway risponde 200.
+    apply: [base.yaml]
+    wait: [deployment/web, deployment/gateway]
+    expect: [gateway-200, endpoints-ready]
+  - id: incident
+    title: Rilascio del refactoring delle label
+    description: Il Service adotta le label app.kubernetes.io; i Pod no. Il gateway inizia a rispondere 503.
+    apply: [release.yaml]
+    expect: [gateway-503, no-endpoints]
+  - id: solution
+    title: Correzione
+    description: Il selector del Service torna a corrispondere alle label dei Pod. Si può correggere a mano e usare «Verifica la mia correzione», oppure applicare la soluzione di riferimento.
+    apply: [fix.yaml]
+    expect: [gateway-200, endpoints-ready]
+checks:
+  - id: gateway-200
+    title: Il gateway risponde 200
+    exec: { target: deployment/gateway, command: [wget, -q, -S, -O, /dev/null, "http://127.0.0.1:8080/"] }
+    contains: ["200 OK"]
+    within: 90
+  - id: gateway-503
+    title: Il gateway risponde 503
+    exec: { target: deployment/gateway, command: [wget, -q, -S, -O, /dev/null, "http://127.0.0.1:8080/"] }
+    contains: ["503"]
+    within: 60
+  - id: endpoints-ready
+    title: Il Service web ha endpoint pronti
+    get: [endpointslices, -l, kubernetes.io/service-name=web, -o, "jsonpath={.items[*].endpoints[*].conditions.ready}"]
+    contains: ["true"]
+    within: 60
+  - id: no-endpoints
+    title: Il Service web non ha endpoint
+    get: [endpointslices, -l, kubernetes.io/service-name=web, -o, "jsonpath={.items[*].endpoints[*].addresses}"]
+    equals: ""
+    within: 60
+diagnose:
+  - { title: "2. Stato dei Pod", args: [get, pods, -o, wide, --show-labels] }
+  - { title: "3. Service web: selector e porte", args: [get, svc, web, -o, yaml] }
+  - { title: "4. EndpointSlice del Service web", args: [get, endpointslices, -l, kubernetes.io/service-name=web, -o, yaml] }
+  - { title: "6. Eventi del namespace", args: [get, events, --sort-by=.lastTimestamp] }
+  - { title: "7. Log del gateway", args: [logs, deployment/gateway, --tail=50] }

@@ -8,6 +8,7 @@ import { DocEditor } from "./components/DocEditor";
 import { Governance } from "./components/Governance";
 import { ImportReportDialog } from "./components/ImportReportDialog";
 import { Infrastructure } from "./components/Infrastructure";
+import { Lab } from "./components/Lab";
 import { Inventory, Risks } from "./components/Inventory";
 import type { EditableKind } from "./lib/editor";
 import { SearchPalette } from "./components/SearchPalette";
@@ -41,6 +42,8 @@ export default function App() {
   const [architectureDraft, setArchitectureDraft] = useState<ArchitectureDraft | null>(null);
   // Mounted on first visit and kept, so unsaved editor buffers survive area changes.
   const [infraVisited, setInfraVisited] = useState(false);
+  // Same for the lab: a run in progress keeps its console and results.
+  const [labVisited, setLabVisited] = useState(false);
 
   useEffect(() => {
     api.workspaceStatus().then(setStatus).finally(() => setLoaded(true));
@@ -60,6 +63,7 @@ export default function App() {
   const go = (a: Area, id: string | null = null) => {
     setArea(a);
     if (a === "infrastructure") setInfraVisited(true);
+    if (a === "lab") setLabVisited(true);
     setSelected(id);
   };
 
@@ -98,7 +102,7 @@ export default function App() {
         onArea={(a) => go(a)}
         onSearch={() => setSearching(true)}
         onImport={() => importDocuments("procedure")}
-        onClose={() => api.workspaceClose().then(() => { setStatus(null); setInfraVisited(false); })}
+        onClose={() => api.workspaceClose().then(() => { setStatus(null); setInfraVisited(false); setLabVisited(false); })}
       />
       <div className="relative min-w-0 flex-1">
         {error && (
@@ -116,6 +120,11 @@ export default function App() {
         {area === "decisions" && <Decisions {...props} />}
         {area === "governance" && <Governance status={status} selected={selected} onSelect={setSelected} onOpen={openDoc} onEdit={props.onEdit} onStatus={setStatus} />}
         {area === "issues" && <Issues issues={status.issues} />}
+        {labVisited && (
+          <div className="h-full" hidden={area !== "lab"}>
+            <Lab onOpen={openDoc} />
+          </div>
+        )}
         {infraVisited && (
           <div className="h-full" hidden={area !== "infrastructure"}>
             <Infrastructure />

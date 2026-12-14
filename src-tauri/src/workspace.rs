@@ -128,7 +128,7 @@ fn load_docs(root: &Path) -> Result<(Vec<Doc>, Vec<Issue>), String> {
     Ok((docs, issues))
 }
 
-const NOT_DOCUMENTS: &[&str] = &["infrastructure", "reports"];
+const NOT_DOCUMENTS: &[&str] = &["infrastructure", "reports", "audit"];
 
 fn collect_md(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), String> {
     for entry in fs::read_dir(dir).map_err(io_err)? {

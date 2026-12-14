@@ -7,6 +7,7 @@ mod import;
 mod index;
 mod infra;
 mod k8s;
+mod lab;
 mod secrets;
 mod terraform;
 mod workspace;
@@ -14,7 +15,7 @@ mod workspace;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use workspace::{Issue, Manifest, Workspace, WorkspaceKind};
 
 #[derive(Default)]
@@ -263,6 +264,76 @@ fn infra_template_create(state: State<AppState>, id: String, name: String) -> Re
     infra::create_from_template(&root_of(&state)?, &id, &name)
 }
 
+/// One lab operation at a time: they share the cluster.
+static LAB_BUSY: Mutex<()> = Mutex::new(());
+
+/// Runs a lab operation off the UI thread with streamed log lines (`lab-log` events).
+async fn lab_task<T: Send + 'static>(app: AppHandle, state: State<'_, AppState>, exclusive: bool, f: impl FnOnce(&lab::Env) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    let workspace = root_of(&state)?;
+    let data_dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        // Read-only checks (tool status) may run while a stage is in progress.
+        let _busy = if exclusive { Some(LAB_BUSY.try_lock().map_err(|_| "un'altra operazione di laboratorio è in corso".to_string())?) } else { None };
+        let emit = |line: &str| {
+            let _ = app.emit("lab-log", line.to_string());
+        };
+        f(&lab::Env { data_dir: &data_dir, workspace: &workspace, log: &emit })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn lab_list() -> Vec<lab::Lab> {
+    lab::labs()
+}
+
+#[tauri::command]
+async fn lab_doctor(app: AppHandle, state: State<'_, AppState>) -> Result<lab::Doctor, String> {
+    lab_task(app, state, false, |env| Ok(lab::doctor(env))).await
+}
+
+/// Applies a stage of a lab and checks its expected outcome.
+#[tauri::command]
+async fn lab_stage(app: AppHandle, state: State<'_, AppState>, id: String, stage: String) -> Result<lab::StageResult, String> {
+    let lab = lab::get(&id)?;
+    lab_task(app, state, true, move |env| Ok(lab::run_stage(env, &lab, &stage))).await
+}
+
+/// Checks a stage without applying anything (the user's own fix).
+#[tauri::command]
+async fn lab_verify(app: AppHandle, state: State<'_, AppState>, id: String, stage: String) -> Result<lab::StageResult, String> {
+    let lab = lab::get(&id)?;
+    lab_task(app, state, true, move |env| Ok(lab::verify(env, &lab, &stage))).await
+}
+
+/// Automated test of a lab: every stage in order.
+#[tauri::command]
+async fn lab_run_all(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<Vec<lab::StageResult>, String> {
+    let lab = lab::get(&id)?;
+    lab_task(app, state, true, move |env| Ok(lab::run_all(env, &lab))).await
+}
+
+#[tauri::command]
+async fn lab_diagnose(app: AppHandle, state: State<'_, AppState>, id: String, index: usize) -> Result<String, String> {
+    let lab = lab::get(&id)?;
+    lab_task(app, state, true, move |env| lab::diagnose(env, &lab, index)).await
+}
+
+#[tauri::command]
+async fn lab_delete_cluster(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    lab_task(app, state, true, lab::delete_cluster).await
+}
+
+/// Command line to reach the lab namespace from the user's own terminal.
+#[tauri::command]
+fn lab_shell_hint(app: AppHandle, state: State<AppState>, id: String) -> Result<String, String> {
+    let lab = lab::get(&id)?;
+    let data_dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
+    let workspace = root_of(&state)?;
+    Ok(lab::shell_hint(&lab::Env { data_dir: &data_dir, workspace: &workspace, log: &|_| {} }, &lab))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -291,7 +362,15 @@ pub fn run() {
             infra_save,
             infra_analyze,
             infra_templates,
-            infra_template_create
+            infra_template_create,
+            lab_list,
+            lab_doctor,
+            lab_stage,
+            lab_verify,
+            lab_run_all,
+            lab_diagnose,
+            lab_delete_cluster,
+            lab_shell_hint
         ])
         .run(tauri::generate_context!())
         .expect("error while running Stratum Studio");

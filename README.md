@@ -3,7 +3,7 @@
 Engineering & Product Operations: workstation local-first per Technical Product Owner e Production Engineer.
 Specifica: [docs/SPEC.md](docs/SPEC.md).
 
-Stato: **v0.6 Product Governance**.
+Stato: **v0.7 Engineering Lab**.
 
 - v0.1: workspace su cartella Git, indice SQLite/FTS5, Academy, glossario, Runbook, ricerca globale, import di procedure da YAML/JSON.
 - v0.2: editor di procedure e termini con validazione dal vivo, versioni con storico, export PDF A5, booklet A4 e A4 (Typst incorporato, offline).
@@ -11,6 +11,7 @@ Stato: **v0.6 Product Governance**.
 - v0.4: canvas C4 con React Flow e layout ELK, viste AS-IS/TO-BE, confronto semantico, ADR collegati ad architetture e asset, review contestuale nel backend. Tutto nei file del workspace; nessun comando sull'infrastruttura.
 - v0.5: editor Monaco per manifest Kubernetes, chart Helm, moduli Terraform e bundle Fleet in `infrastructure/`; lint e render Helm locali, grafo delle dipendenze Terraform, template EKS e Rancher, blocco dei segreti in chiaro. Nessun binario esterno.
 - v0.6: backlog funzionale e infrastrutturale con priorità RICE, WSJF e pesata (formula sempre visibile, escalation in cima), roadmap, registro del debito tecnico, matrici RACI, piano dei primi 90 giorni e report periodico in Markdown per management e team tecnici.
+- v0.7: laboratori su kind locale (HTTP 503, OOMKilled) con fasi, diagnosi guidata dal runbook, verifica della correzione e test automatico; cluster e kubeconfig dedicati, audit dei comandi nel workspace.
 
 ## Requisiti di sviluppo
 
@@ -87,6 +88,14 @@ L'analisi è statica e gira dentro l'app: nessun cluster, nessun cloud, nessun c
 
 *RACI* verifica che ogni attività abbia chi esegue e un solo responsabile del risultato. *Onboarding 90 giorni* crea un piano dai deliverable del ruolo con le domande da porre agli interlocutori; le attività si spuntano dalla vista. *Report* genera il riepilogo del periodo dai file del workspace e lo salva in Markdown, di default in `reports/` (file non indicizzati).
 
+## Engineering Lab
+
+Richiede Docker (Docker Desktop su Windows/macOS), [kind](https://kind.sigs.k8s.io) e kubectl nel PATH. Senza, l'area spiega cosa manca e il resto dell'app funziona. Stratum crea un solo cluster, `stratum-lab`, con un kubeconfig suo nella cartella dati dell'app: il tuo `~/.kube/config` non viene letto né modificato. Al primo avvio vengono scaricati il nodo kind e le immagini del laboratorio (alcuni minuti).
+
+Ogni laboratorio ha tre fasi: ambiente sano, incidente, correzione. Durante la diagnosi i comandi della procedura sono a un clic (sola lettura); la riga mostrata sotto permette di lavorare dal proprio terminale e poi usare *Verifica la mia correzione*. *Esegui tutte le fasi* è il test automatico del laboratorio. Ogni comando è registrato in `audit/lab-YYYY-MM.jsonl` nel workspace. *Elimina cluster* libera le risorse quando non servono.
+
+Inclusi: HTTP 503 dopo un rilascio (RUN-K8S-023) e OOMKilled dopo un cambio di configurazione (RUN-K8S-024).
+
 ## Test desktop
 
-`npm run test:desktop` richiede Windows e WebView2; avvia una build debug con porta CDP locale 9228, esegue Playwright tramite IPC Tauri reale e chiude il processo. Non richiede Chromium scaricato. Workspace e screenshot dimostrativi restano in `.test-artifacts/`, esclusa da Git. Nessun mock del filesystem o del backend. Per non contendere il profilo WebView, eseguire un solo test desktop alla volta.
+`npm run test:desktop` richiede Windows e WebView2; avvia una build debug con porta CDP locale 9228, esegue Playwright tramite IPC Tauri reale e chiude il processo. Non richiede Chromium scaricato. Workspace e screenshot dimostrativi restano in `.test-artifacts/`, esclusa da Git. Nessun mock del filesystem o del backend. Per non contendere il profilo WebView, eseguire un solo test desktop alla volta. I test dei laboratori eseguono kind reale se il demone Docker risponde, altrimenti sono saltati e il report lo dice; la prima esecuzione scarica le immagini.

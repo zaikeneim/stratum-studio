@@ -1,0 +1,11 @@
+# Refactoring delle label: il Service passa alle label consigliate, i Pod restano con app: web.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector:
+    app.kubernetes.io/name: web
+  ports:
+    - port: 80
+      targetPort: 8080

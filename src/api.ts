@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { ArchitectureChange, ArchitectureMeta, Finding } from "./lib/architecture";
 import type { Analysis, Listing, TemplateInfo } from "./lib/infra";
+import type { Doctor, Lab, StageResult } from "./lib/lab";
 import type { Bump, Doc, DocKind, ExportFormat, Hit, ImportReport, Meta, Recent, Status, Summary, WorkspaceKind } from "./types";
 
 export const api = {
@@ -29,6 +30,14 @@ export const api = {
   }) => invoke<[string, Status]>("doc_save", { request }),
   runbookExport: (request: { ids: string[]; format: ExportFormat; title: string; selection: string; today: string; path: string }) =>
     invoke<void>("runbook_export", { request }),
+  labList: () => invoke<Lab[]>("lab_list"),
+  labDoctor: () => invoke<Doctor>("lab_doctor"),
+  labStage: (id: string, stage: string) => invoke<StageResult>("lab_stage", { id, stage }),
+  labVerify: (id: string, stage: string) => invoke<StageResult>("lab_verify", { id, stage }),
+  labRunAll: (id: string) => invoke<StageResult[]>("lab_run_all", { id }),
+  labDiagnose: (id: string, index: number) => invoke<string>("lab_diagnose", { id, index }),
+  labDeleteCluster: () => invoke<void>("lab_delete_cluster"),
+  labShellHint: (id: string) => invoke<string>("lab_shell_hint", { id }),
   reportSave: (path: string, text: string) => invoke<void>("report_save", { path, text }),
   infraList: () => invoke<Listing>("infra_list"),
   infraRead: (path: string) => invoke<{ text: string; revision: string }>("infra_read", { path }),

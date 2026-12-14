@@ -39,7 +39,7 @@ Una criticità del censimento deve poter diventare proposta architetturale, item
 | Architecture Studio | Canvas C4, AS-IS/TO-BE, diff, ADR, review engine a regole | v0.4 |
 | Infrastructure Studio | Editor Kubernetes, Helm, Terraform, EKS, Rancher, pipeline, secret | v0.5 |
 | Product Governance | Roadmap, backlog, debito tecnico, RACI, prioritizzazione (RICE, WSJF, pesata), onboarding 90 giorni, report | v0.6 |
-| Engineering Lab | Laboratori Docker Compose / kind / K3d, incidenti simulati, validazione runbook | v0.7 |
+| Engineering Lab | Laboratori su kind (poi Docker Compose / K3d), incidenti simulati, validazione runbook | v0.7: kind, HTTP 503, OOMKilled |
 | Quality & Reliability | SonarQube, SLO, correlazione qualità/incidenti/criticità | v0.8, con i connettori; in v0.6 contesto operativo e debito nel backlog |
 | Live Discovery | Connettori read-only (K8s, AWS, Rancher, SonarQube, DB, RabbitMQ) | v0.8 |
 
@@ -52,7 +52,7 @@ Modalità operative (gate di sicurezza, applicate dal backend, non solo dalla UI
 | Discovery | connessioni read-only ad ambienti autorizzati | scrivere su sistemi remoti |
 | Lab | eseguire comandi su ambienti locali isolati | toccare contesti non-lab |
 
-v0.1 implementa solo Study.
+v0.1 implementa solo Study. v0.5 aggiunge Design (analisi statica). v0.7 aggiunge Lab (§4.8).
 
 ## 4. Modello dati comune
 
@@ -76,12 +76,13 @@ Cartella con questa struttura:
   raci/<RACI-NNN>.md        # matrici di responsabilità (v0.6)
   onboarding/<ONB-NNN>.md   # piani dei primi 90 giorni (v0.6)
   reports/                  # report salvati: Markdown semplice, non indicizzato (v0.6)
+  audit/lab-YYYY-MM.jsonl   # audit dei comandi di laboratorio (v0.7), non indicizzato
   .stratum/                 # locale, in .gitignore
     index.db                # indice SQLite + FTS5, ricostruibile
   .gitignore
 ```
 
-Aree successive aggiungono cartelle (`architecture/`, `decisions/`, `labs/`) con la stessa convenzione. `infrastructure/` e `reports/` contengono file normali e non vengono letti come documenti.
+Aree successive aggiungono cartelle (`architecture/`, `decisions/`, `labs/`) con la stessa convenzione. `infrastructure/`, `reports/` e `audit/` contengono file normali e non vengono letti come documenti.
 
 `stratum.yaml`:
 
@@ -289,6 +290,40 @@ L'analisi usa anche i buffer non salvati, così i rilievi seguono la scrittura. 
 
 **Template.** Inclusi nell'app (`content/templates/`): servizio web Kubernetes, chart Helm di servizio, cluster EKS con moduli `terraform-aws-modules` vincolati, bundle Rancher Fleet. Creano file nuovi in `infrastructure/<tipo>/<nome>/`, non sovrascrivono nulla e superano l'analisi senza avvisi. Gli input dei moduli vanno verificati sulla documentazione della versione scelta.
 
+### 4.8 Engineering Lab (v0.7)
+
+Un laboratorio riproduce un incidente su Kubernetes locale, lo fa diagnosticare con una procedura del runbook e ne verifica la correzione. È l'unica parte dell'app che esegue comandi (modalità Lab, §3).
+
+**Definizione.** I laboratori sono contenuto dell'app, in sola lettura: `content/labs/<id>/` con `lab.yaml`, `guide.md` e i manifest. `lab.yaml` dichiara titolo, livello, durata, tecnologie, immagini, procedure esercitate (`procedures`, id di runbook) e:
+
+| Chiave | Contenuto |
+|---|---|
+| `stages` | fasi in ordine: `setup`, `incident`, `solution`. Ognuna applica manifest (`apply`), attende rollout (`wait: [deployment/x]`) e richiede check (`expect`) |
+| `checks` | `get` (argomenti di `kubectl get`) oppure `exec` (`target: deployment/x`, comando nel container); esito con `contains` o `equals`; ripetuto ogni 3 s fino a `within` secondi |
+| `diagnose` | comandi di sola lettura (`get`, `describe`, `logs`, `events`) offerti durante la diagnosi, nell'ordine dei passi della procedura |
+
+**Esecuzione.** Un cluster kind dedicato, `stratum-lab`, con un namespace per laboratorio (`lab-<id>`). La prima fase ricrea il namespace da zero: ogni esercizio parte da uno stato noto. *Verifica la mia correzione* esegue i check della soluzione senza applicare nulla, per le correzioni fatte dall'utente dal proprio terminale. *Esegui tutte le fasi* è il test automatico: fasi in ordine, si ferma alla prima non superata. Se tutte le fasi passano, l'app rimanda alle procedure esercitate; promuoverle a `lab-tested` resta una scelta dell'utente nell'editor.
+
+**Gate (backend).**
+
+- Programmi: solo `kind`, `kubectl` e `docker` (versione e stato del demone). Argomenti costruiti dal backend a partire da definizioni incluse nell'app; il frontend passa solo id del laboratorio, fase o indice del comando di diagnosi. Nessun testo libero arriva a un processo.
+- Kubeconfig dedicato nella cartella dati locale dell'app (`<app_local_data_dir>/lab/kubeconfig`), passato con `--kubeconfig` e come `KUBECONFIG`: il kubeconfig e i contesti dell'utente non vengono letti né usati.
+- Ogni `kubectl` è forzato su quel file, contesto `kind-stratum-lab` e namespace del laboratorio. Le definizioni non possono usare `--kubeconfig`, `--context`, `--cluster`, `--server`, `--user`, `--token`, `--as`, `--namespace`/`-n`, `-A`, `--insecure-skip-tls-verify`. Prima di ogni fase il server del contesto deve essere su loopback (`127.0.0.1`, `localhost`, `::1`).
+- Manifest applicati via stdin, solo tipi namespaced ammessi (Deployment, Service, ConfigMap, Pod, Job, StatefulSet, PodDisruptionBudget), senza `metadata.namespace`, `hostNetwork`/`hostPID`/`hostIPC`, `hostPath` o container privilegiati. Le definizioni sono validate anche dai test.
+- L'unico cluster che l'app crea o elimina è `stratum-lab`.
+- Un'operazione di laboratorio alla volta; timeout per comando; nessuna finestra di console su Windows.
+
+**Audit.** Ogni comando eseguito, compresi i controlli di stato, è aggiunto a `audit/lab-YYYY-MM.jsonl` nel workspace: ora UTC, laboratorio, riga di comando (con il percorso del kubeconfig sostituito da `<lab-kubeconfig>`), codice di uscita, durata. Il file non è un documento e non si modifica dall'app.
+
+**Laboratori inclusi.**
+
+| Id | Incidente | Procedura |
+|---|---|---|
+| `http-503` | Gateway HAProxy → Service → Pod. Un rilascio cambia il selector del Service, gli EndpointSlice si svuotano, il gateway risponde 503. Correzione: selector allineato alle label dei Pod | RUN-K8S-023 |
+| `oom-killed` | Servizio con limite di 64 Mi; la configurazione porta il batch da 16 a 160 MB, il container nuovo termina con `OOMKilled` mentre il vecchio resta in servizio. Correzione: limite a 256 Mi | RUN-K8S-024 |
+
+Al posto di ingress-nginx (ritirato) il gateway è HAProxy, che risponde 503 allo stesso modo quando il backend non ha istanze. Ogni guida dichiara cosa è simulato: kind non è EKS.
+
 ## 5. Import del Pocket Runbook
 
 Il Production Engineering Pocket Runbook v1.1.0 (PDF) è la base del Runbook Studio. Migrazione in due passi:
@@ -364,8 +399,11 @@ Comandi v0.1:
 | `infra_save(request)` | crea o aggiorna secondo §4.7; errori come lista (v0.5) |
 | `infra_analyze(path, overrides)` | analisi dell'unità che contiene il file, con buffer non salvati, fuori dal thread UI (v0.5) |
 | `infra_templates()` / `infra_template_create(id, name)` | template inclusi e creazione dei file (v0.5) |
+| `lab_list()` / `lab_doctor()` | laboratori inclusi; strumenti, demone Docker e cluster (v0.7) |
+| `lab_stage(id, stage)` / `lab_verify(id, stage)` / `lab_run_all(id)` | esegue una fase, ne verifica i check senza applicare, test completo; log in streaming come evento `lab-log` (v0.7) |
+| `lab_diagnose(id, index)` / `lab_shell_hint(id)` / `lab_delete_cluster()` | comando di diagnosi per indice, riga per il terminale dell'utente, eliminazione di `stratum-lab` (v0.7) |
 
-L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servono solo ai Lab e ai connettori.
+L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servono solo ai Lab e ai connettori: senza, Engineering Lab spiega cosa manca e il resto dell'app funziona.
 
 ## 7. Sicurezza
 
@@ -374,7 +412,7 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 - File `*.tfstate`, `*.tfplan`, `.env` rifiutati dall'import e presenti nel `.gitignore` generato (da v0.5 anche `.terraform/`, `*.tfvars`, `*.tfvars.json`).
 - Infrastructure Studio (v0.5): percorsi confinati in `infrastructure/` (niente `..`, niente link simbolici); state, plan, tfvars, `.env`, kubeconfig e chiavi (`.pem`, `.key`, `.p12`, `.pfx`, `.jks`) non si leggono né si scrivono e vengono segnalati se presenti; file fino a 2 MiB; salvataggio bloccato per segreti in chiaro (§4.7). Nessun comando esterno.
 - Credenziali (v0.8) nel portachiavi OS, mai su file.
-- Audit log locale delle operazioni in modalità Discovery e Lab (v0.7+).
+- Engineering Lab (v0.7): solo `kind`, `kubectl`, `docker`, con argomenti dalle definizioni incluse; kubeconfig e cluster dedicati su loopback, namespace forzato, manifest limitati (§4.8). Audit in `audit/lab-YYYY-MM.jsonl`; Discovery (v0.8) userà lo stesso audit.
 
 ## 8. Roadmap
 
@@ -386,7 +424,7 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 | **v0.4 Architecture Studio** | Canvas C4, AS-IS/TO-BE, diff, ADR, review engine | §9.3 |
 | **v0.5 Infrastructure Studio** | Editor K8s/Helm/Terraform, template EKS/Rancher | §9.4 |
 | **v0.6 Product Governance** | Backlog, debito, rischi, RACI, prioritizzazione, onboarding 90 gg, report | §9.5 |
-| v0.7 Engineering Lab | Lab riproducibili con test, incidenti simulati | lab HTTP 503 e OOMKilled end-to-end |
+| **v0.7 Engineering Lab** | Lab riproducibili con test, incidenti simulati | §9.6 |
 | v0.8 Live Discovery | Connettori read-only | import sanitizzato da cluster kind |
 | v1.0 | Hardening, installer, backup workspace | build firmate su 3 OS |
 
@@ -460,6 +498,15 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 8. Il report periodico per management e team tecnici è generato dal workspace e salvato in Markdown in `reports/`. I file di `reports/` e `infrastructure/` non sono documenti.
 9. `cargo test`, `npm test`, build e test desktop Windows verdi.
 
+## 9.6 Criteri di accettazione v0.7
+
+1. Engineering Lab è nella navigazione principale e mostra lo stato di kind, kubectl, Docker e del cluster, con le azioni da fare se qualcosa manca.
+2. Il laboratorio HTTP 503 si esegue fase per fase su kind reale: ambiente sano (200), incidente (503, endpoint vuoti), diagnosi in sola lettura con i passi di RUN-K8S-023, *Verifica la mia correzione* che fallisce prima della correzione, soluzione (200).
+3. Il laboratorio OOMKilled supera il test automatico: un container terminato per `OOMKilled`, poi rollout completo con il batch da 160 MB. Rimanda a RUN-K8S-024.
+4. Il backend rifiuta laboratori sconosciuti, indici di diagnosi fuori elenco, manifest fuori whitelist, flag di contesto/namespace e cluster non locali.
+5. Ogni comando è nell'audit del workspace, senza il percorso del kubeconfig.
+6. `cargo test`, `npm test`, build e test desktop Windows verdi, laboratori compresi.
+
 ## 10. Fuori scope dichiarato
 
 - Modifica di sistemi remoti, in qualsiasi release fino a decisione esplicita.
@@ -473,4 +520,5 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 - RabbitMQ in produzione: da confermare.
 - Stack CI/CD aziendale (Jenkins, GitHub Actions, Argo CD, Fleet): da censire.
 - Licenza del Pocket Runbook e dei contenuti derivati.
+- Laboratori Docker Compose e K3d (Rancher) e scenari successivi (Helm, MongoDB, PostgreSQL PITR, RabbitMQ): stesso formato `lab.yaml`, da estendere con nuovi tipi di passo solo quando servono.
 - Pesi e soglie del modello pesato (v0.6 fissi: 0,35/0,40/0,25, soglie 2 e 1): renderli configurabili per workspace quando ci saranno dati reali da calibrare.

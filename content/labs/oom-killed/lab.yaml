@@ -1,0 +1,48 @@
+id: oom-killed
+title: OOMKilled dopo un cambio di configurazione
+summary: Un aumento della dimensione dei batch porta il container oltre il limite di memoria. Riprodurre l'OOMKilled, leggerne i segni, correggere i limiti.
+level: base
+duration: 15 minuti
+tech: [kubernetes]
+procedures: [RUN-K8S-024]
+images: ["busybox:1.37"]
+stages:
+  - id: setup
+    title: Servizio report sano
+    description: Il servizio elabora batch da 16 MB con un limite di 64 Mi.
+    apply: [base.yaml]
+    wait: [deployment/report]
+    expect: [report-ready]
+  - id: incident
+    title: Batch da 160 MB
+    description: La configurazione porta i batch a 160 MB e il rilascio riavvia i Pod. Il nuovo container supera il limite e viene ucciso dal kernel.
+    apply: [incident.yaml]
+    expect: [oom-killed]
+  - id: solution
+    title: Limiti adeguati
+    description: Il limite di memoria sale a 256 Mi mantenendo i batch da 160 MB. Si può correggere a mano e usare «Verifica la mia correzione», oppure applicare la soluzione di riferimento.
+    apply: [fix.yaml]
+    wait: [deployment/report]
+    expect: [report-ready, batch-160]
+checks:
+  - id: report-ready
+    title: Il Deployment report è completamente disponibile
+    get: [deployment, report, -o, "jsonpath={.status.readyReplicas}/{.status.updatedReplicas}/{.status.replicas}"]
+    equals: "1/1/1"
+    within: 120
+  - id: oom-killed
+    title: Un container report è stato terminato per OOMKilled
+    get: [pods, -l, app=report, -o, "jsonpath={.items[*].status.containerStatuses[*].lastState.terminated.reason}"]
+    contains: ["OOMKilled"]
+    within: 150
+  - id: batch-160
+    title: Il servizio elabora ancora batch da 160 MB
+    exec: { target: deployment/report, command: [sh, -c, "echo batch=$BATCH_MB"] }
+    contains: ["batch=160"]
+    within: 30
+diagnose:
+  - { title: "1. Pod, restart e stato", args: [get, pods, -l, app=report, -o, wide] }
+  - { title: "2. Motivo dell'ultima terminazione", args: [get, pods, -l, app=report, -o, "jsonpath={range .items[*]}{.metadata.name}{'\\t'}{.status.containerStatuses[0].restartCount}{'\\t'}{.status.containerStatuses[0].lastState.terminated.reason}{'\\n'}{end}"] }
+  - { title: "3. Dettaglio del Pod e limiti", args: [describe, pods, -l, app=report] }
+  - { title: "4. Log del container precedente", args: [logs, -l, app=report, --previous, --prefix, --tail=50, --ignore-errors] }
+  - { title: "5. Eventi del namespace", args: [get, events, --sort-by=.lastTimestamp] }

@@ -4770,7 +4770,7 @@ checksum = "ff7589a1859b09232522bb9edf076ca7fcf14ded96685d3fa629db73023ffbb7"
 
 [[package]]
 name = "stratum-studio"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "csv",
  "gtmpl-ng",
