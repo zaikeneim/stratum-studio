@@ -1,0 +1,24 @@
+replicaCount: 2
+
+image:
+  repository: ghcr.io/example/__NAME__
+  # Vuoto: usa appVersion del chart.
+  tag: ""
+
+service:
+  port: 80
+  targetPort: 8080
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+probes:
+  readinessPath: /ready
+  livenessPath: /live
+
+# Nome di un Secret esistente nel cluster; nessun valore segreto nel chart.
+existingSecret: ""

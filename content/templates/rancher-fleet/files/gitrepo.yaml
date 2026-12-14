@@ -1,0 +1,20 @@
+# Registrare in Rancher (Continuous Delivery) o con kubectl sul cluster di gestione.
+apiVersion: fleet.cattle.io/v1alpha1
+kind: GitRepo
+metadata:
+  name: __NAME__
+  namespace: fleet-default
+spec:
+  repo: https://git.example.internal/platform/__NAME__.git
+  branch: main
+  paths:
+    - bundle
+  targets:
+    - name: staging
+      clusterSelector:
+        matchLabels:
+          env: staging
+    - name: prod
+      clusterSelector:
+        matchLabels:
+          env: prod

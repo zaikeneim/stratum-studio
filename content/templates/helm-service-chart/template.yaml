@@ -1,0 +1,6 @@
+title: Helm · chart di servizio
+description: Chart v2 con helper, Deployment con probe e risorse da values, Service e NOTES. Render e lint locali.
+target: helm
+sources:
+  - https://helm.sh/docs/chart_template_guide/
+  - https://helm.sh/docs/chart_best_practices/

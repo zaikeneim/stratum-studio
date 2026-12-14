@@ -2,8 +2,13 @@ mod architecture;
 mod doc;
 mod edit;
 mod export;
+mod helm;
 mod import;
 mod index;
+mod infra;
+mod k8s;
+mod secrets;
+mod terraform;
 mod workspace;
 
 use serde::{Deserialize, Serialize};
@@ -211,6 +216,44 @@ async fn runbook_export(state: State<'_, AppState>, request: ExportRequest) -> R
     .map_err(|e| e.to_string())?
 }
 
+fn root_of(state: &State<AppState>) -> Result<PathBuf, String> {
+    with_ws(state, |ws| Ok(ws.root.clone()))
+}
+
+/// Infrastructure files of the workspace, and the ones that must not be there.
+#[tauri::command]
+fn infra_list(state: State<AppState>) -> Result<infra::Listing, String> {
+    infra::list(&root_of(&state)?)
+}
+
+#[tauri::command]
+fn infra_read(state: State<AppState>, path: String) -> Result<infra::FileText, String> {
+    infra::read(&root_of(&state)?, &path)
+}
+
+/// Creates or updates a file; refuses external changes and literal secrets.
+#[tauri::command]
+fn infra_save(state: State<AppState>, request: infra::SaveRequest) -> Result<String, Vec<String>> {
+    infra::save(&root_of(&state).map_err(|e| vec![e])?, request)
+}
+
+/// Static analysis of the chart, module or manifest containing `path`, with unsaved buffers.
+#[tauri::command]
+async fn infra_analyze(state: State<'_, AppState>, path: String, overrides: std::collections::HashMap<String, String>) -> Result<infra::Analysis, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || infra::analyze(&root, &path, &overrides)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn infra_templates() -> Vec<infra::TemplateInfo> {
+    infra::templates()
+}
+
+#[tauri::command]
+fn infra_template_create(state: State<AppState>, id: String, name: String) -> Result<Vec<String>, String> {
+    infra::create_from_template(&root_of(&state)?, &id, &name)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -232,7 +275,13 @@ pub fn run() {
             architecture_review,
             architecture_compare,
             doc_save,
-            runbook_export
+            runbook_export,
+            infra_list,
+            infra_read,
+            infra_save,
+            infra_analyze,
+            infra_templates,
+            infra_template_create
         ])
         .run(tauri::generate_context!())
         .expect("error while running Stratum Studio");

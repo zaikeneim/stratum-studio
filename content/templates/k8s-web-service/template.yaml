@@ -1,0 +1,6 @@
+title: Kubernetes · servizio web
+description: Deployment con probe, risorse e securityContext, Service, Ingress, PodDisruptionBudget e HorizontalPodAutoscaler.
+target: kubernetes
+sources:
+  - https://kubernetes.io/docs/concepts/workloads/controllers/deployment/
+  - https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/

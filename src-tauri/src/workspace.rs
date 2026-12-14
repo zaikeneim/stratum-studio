@@ -12,7 +12,7 @@ static STARTER: Dir = include_dir!("$CARGO_MANIFEST_DIR/../content/starter");
 
 pub const MANIFEST: &str = "stratum.yaml";
 const LOCAL_DIR: &str = ".stratum";
-const GITIGNORE: &str = ".stratum/\n*.tfstate\n*.tfstate.*\n*.tfplan\n.env\n.env.*\n";
+const GITIGNORE: &str = ".stratum/\n*.tfstate\n*.tfstate.*\n*.tfplan\n.terraform/\n*.tfvars\n*.tfvars.json\n.env\n.env.*\n*.stratum-tmp\n";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Manifest {

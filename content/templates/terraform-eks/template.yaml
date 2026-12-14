@@ -1,0 +1,7 @@
+title: Terraform · cluster EKS
+description: Modulo radice con VPC e EKS dai moduli terraform-aws-modules, versioni vincolate e backend S3 con locking. Verificare gli input sulla documentazione della versione del modulo prima dell'uso.
+target: terraform
+sources:
+  - https://registry.terraform.io/modules/terraform-aws-modules/eks/aws
+  - https://registry.terraform.io/modules/terraform-aws-modules/vpc/aws
+  - https://developer.hashicorp.com/terraform/language/backend/s3

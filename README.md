@@ -3,12 +3,13 @@
 Engineering & Product Operations: workstation local-first per Technical Product Owner e Production Engineer.
 Specifica: [docs/SPEC.md](docs/SPEC.md).
 
-Stato: **v0.4 Architecture Studio**.
+Stato: **v0.5 Infrastructure Studio**.
 
 - v0.1: workspace su cartella Git, indice SQLite/FTS5, Academy, glossario, Runbook, ricerca globale, import di procedure da YAML/JSON.
 - v0.2: editor di procedure e termini con validazione dal vivo, versioni con storico, export PDF A5, booklet A4 e A4 (Typst incorporato, offline).
 - v0.3: inventario asset con ownership, evidenze e dipendenze navigabili (impatto transitivo), registro rischi con matrice 5×5, editor a schema per tutti i tipi, import CSV/YAML/JSON e export CSV.
 - v0.4: canvas C4 con React Flow e layout ELK, viste AS-IS/TO-BE, confronto semantico, ADR collegati ad architetture e asset, review contestuale nel backend. Tutto nei file del workspace; nessun comando sull'infrastruttura.
+- v0.5: editor Monaco per manifest Kubernetes, chart Helm, moduli Terraform e bundle Fleet in `infrastructure/`; lint e render Helm locali, grafo delle dipendenze Terraform, template EKS e Rancher, blocco dei segreti in chiaro. Nessun binario esterno.
 
 ## Requisiti di sviluppo
 
@@ -32,6 +33,7 @@ npm run test:desktop     # Windows: build debug e Playwright sull'app Tauri real
 ```
 docs/SPEC.md              specifica e criteri di accettazione
 content/starter/          contenuti iniziali copiati nei nuovi workspace
+content/templates/        template di Infrastructure Studio (__NAME__ = nome scelto)
 examples/                 file di esempio per l'import (procedure, inventario CSV, rischi)
 src/                      frontend React + TypeScript
 src-tauri/src/            backend Rust
@@ -41,6 +43,10 @@ src-tauri/src/            backend Rust
   import.rs               import YAML/JSON/CSV, export CSV dell'inventario
   edit.rs                 creazione e modifica, versioni, scrittura sicura
   architecture.rs         validazione C4, confronto e review contestuale
+  infra.rs                file di infrastructure/: percorsi, file vietati, salvataggio, template
+  k8s.rs / helm.rs        lint Kubernetes e Fleet, render Helm locale
+  terraform.rs            inventario HCL, dipendenze, regole
+  secrets.rs              rilevamento di segreti in chiaro
   export.rs               export PDF via Typst, imposizione booklet
   lib.rs                  comandi Tauri
 ```
@@ -67,5 +73,13 @@ Il PDF non si importa direttamente. Va convertito una volta in YAML secondo SPEC
 Dal dettaglio di un elemento si apre l'asset collegato. I fatti dichiarati nella vista sostituiscono quelli dell'inventario solo per la review del progetto. La review segnala rischi e lacune documentali; non controlla sistemi reali e non certifica l'affidabilità. Le decisioni si registrano in *Decisioni (ADR)* con contesto, alternative e conseguenze. I file `architecture/*.md` e `decisions/*.md` seguono le stesse protezioni contro conflitti delle procedure.
 
 Il confronto usa gli id degli elementi: non cambiarli per rappresentare lo stesso componente. Posizioni e ordine delle liste non producono differenze. Git resta lo strumento per la storia completa dei file.
+
+## Infrastructure Studio
+
+I file stanno in `infrastructure/` come sorgenti normali: Stratum li apre, li analizza e li salva, ma kubectl, helm, terraform e Git li usano così come sono. *Da template…* crea un servizio Kubernetes, un chart Helm, un modulo EKS o un bundle Fleet già puliti per l'analisi; i valori dimostrativi (immagini, host, bucket, CIDR) vanno sostituiti. Il template EKS usa `terraform-aws-modules/eks ~> 21.0` e `vpc ~> 6.0`: verificarne gli input sulla documentazione della versione scelta prima di un `terraform plan`.
+
+L'analisi è statica e gira dentro l'app: nessun cluster, nessun cloud, nessun comando. Il render Helm usa release `release-name`, namespace `default` e Kubernetes 1.33; `lookup` restituisce vuoto come in `helm template`. State, plan, `*.tfvars`, `.env`, kubeconfig e chiavi non vengono aperti e sono segnalati se presenti; un valore segreto scritto in chiaro blocca il salvataggio (usare `existingSecret`, riferimenti a Secret Manager o variabili).
+
+## Test desktop
 
 `npm run test:desktop` richiede Windows e WebView2; avvia una build debug con porta CDP locale 9228, esegue Playwright tramite IPC Tauri reale e chiude il processo. Non richiede Chromium scaricato. Workspace e screenshot dimostrativi restano in `.test-artifacts/`, esclusa da Git. Nessun mock del filesystem o del backend. Per non contendere il profilo WebView, eseguire un solo test desktop alla volta.

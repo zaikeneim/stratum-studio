@@ -1,0 +1,3 @@
+# Copiare fuori dal workspace come terraform.tfvars; nessun segreto qui.
+region      = "eu-south-1"
+admin_cidrs = ["<cidr-ufficio>/32"]

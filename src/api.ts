@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { ArchitectureChange, ArchitectureMeta, Finding } from "./lib/architecture";
+import type { Analysis, Listing, TemplateInfo } from "./lib/infra";
 import type { Bump, Doc, DocKind, ExportFormat, Hit, ImportReport, Meta, Recent, Status, Summary, WorkspaceKind } from "./types";
 
 export const api = {
@@ -28,6 +29,12 @@ export const api = {
   }) => invoke<[string, Status]>("doc_save", { request }),
   runbookExport: (request: { ids: string[]; format: ExportFormat; title: string; selection: string; today: string; path: string }) =>
     invoke<void>("runbook_export", { request }),
+  infraList: () => invoke<Listing>("infra_list"),
+  infraRead: (path: string) => invoke<{ text: string; revision: string }>("infra_read", { path }),
+  infraSave: (request: { path: string; text: string; base_revision: string | null }) => invoke<string>("infra_save", { request }),
+  infraAnalyze: (path: string, overrides: Record<string, string>) => invoke<Analysis>("infra_analyze", { path, overrides }),
+  infraTemplates: () => invoke<TemplateInfo[]>("infra_templates"),
+  infraTemplateCreate: (id: string, name: string) => invoke<string[]>("infra_template_create", { id, name }),
 };
 
 /** Tauri rejects with the Rust error string. */

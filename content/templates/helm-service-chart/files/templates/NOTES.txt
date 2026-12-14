@@ -1,0 +1,2 @@
+{{ include "__NAME__.fullname" . }} installato nel namespace {{ .Release.Namespace }}.
+Servizio: http://{{ include "__NAME__.fullname" . }}:{{ .Values.service.port }}

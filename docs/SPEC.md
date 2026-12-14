@@ -2,7 +2,7 @@
 
 Engineering & Product Operations. Workstation personale, local-first, per Technical Product Owner e Production Engineer.
 
-Stato: bozza 0.4 · 2026-12-14
+Stato: bozza 0.5 · 2026-12-14
 
 ## 1. Scopo
 
@@ -71,6 +71,7 @@ Cartella con questa struttura:
   runbook/<ID>.md           # una procedura per file
   inventory/<id>.md         # un asset per file (v0.3)
   risks/<RISK-NNN>.md       # un rischio per file (v0.3)
+  infrastructure/           # file Kubernetes, Helm, Terraform, Fleet così come sono (v0.5)
   .stratum/                 # locale, in .gitignore
     index.db                # indice SQLite + FTS5, ricostruibile
   .gitignore
@@ -223,6 +224,32 @@ history:
 
 La storia completa del file resta in Git; `history` è il registro leggibile anche su carta. Validazione aggiuntiva: `version` semver, `history` lista di `{ version, date }`, `verified_at` data `YYYY-MM-DD`.
 
+### 4.7 File di infrastruttura (v0.5)
+
+`infrastructure/` contiene sorgenti reali, non documenti Markdown: manifest YAML, chart Helm, moduli Terraform, bundle Fleet. Restano usabili da kubectl, helm, terraform e Git senza conversioni e non entrano nell'indice FTS.
+
+**Unità di analisi.** Il backend classifica ogni file:
+
+| Tipo | Riconoscimento | Unità |
+|---|---|---|
+| Fleet | `fleet.yaml` | il file |
+| Helm | un antenato contiene `Chart.yaml` | cartella del chart |
+| Terraform | `.tf`, `.hcl`, `.tfvars.example` | cartella del modulo |
+| Kubernetes | altri `.yaml`/`.yml` | il file (documenti multipli separati da `---`) |
+
+**Analisi statica, nessun comando.** Coerente con la modalità Design (§3): nessun binario esterno, nessun cluster, nessun cloud.
+
+- *Kubernetes*: campi obbligatori, tag immagine mobili (`latest` o assente), limiti di memoria, request, readiness/liveness probe, `privileged`, `hostNetwork`/`hostPath`, `runAsNonRoot`, Secret con valori in chiaro, Service il cui selector non corrisponde a nessun workload del file (endpoint vuoti → 503), Ingress verso Service inesistenti.
+- *Helm*: `Chart.yaml` (apiVersion v2, nome, semver, kubeVersion), render locale di ogni template con un motore Go template + funzioni Helm/Sprig (`include`, `tpl`, `toYaml`, `nindent`, `lookup` vuoto come `helm template`…), contesto fisso (release `release-name`, namespace `default`, Kubernetes 1.33), limiti di tempo, output e ricorsione. Gli errori puntano a file e riga del template; il risultato passa dalle regole Kubernetes.
+- *Terraform*: parsing HCL, inventario dei blocchi (provider, module, resource, data, variable, local, output) con file e riga, grafo delle dipendenze dai riferimenti, vincoli di versione di Terraform/provider/moduli, backend remoto con locking e cifratura, variabili sensibili, endpoint EKS pubblico senza CIDR, database pubblici/senza backup/cifratura/snapshot finale, security group aperti a `0.0.0.0/0`.
+- *Fleet*: chiavi note di `fleet.yaml`, namespace, release Helm, versione del chart, selettori dei target.
+
+L'analisi usa anche i buffer non salvati, così i rilievi seguono la scrittura. I risultati sono statici: non sostituiscono `terraform plan`, un test in laboratorio o una review.
+
+**Salvataggio.** Stesse garanzie di §4.6: revisione FNV-1a, nessuna sovrascrittura di modifiche esterne, scrittura atomica. In più, un file con un possibile segreto in chiaro (chiave sensibile con valore letterale, variabile d'ambiente sensibile, `kind: Secret` con dati, chiavi private PEM, token AWS/GitHub/Slack/Stripe) non viene scritto; riferimenti (`existingSecret`, `*_arn`, `${...}`, `{{ ... }}`, segnaposto `<...>`) sono ammessi.
+
+**Template.** Inclusi nell'app (`content/templates/`): servizio web Kubernetes, chart Helm di servizio, cluster EKS con moduli `terraform-aws-modules` vincolati, bundle Rancher Fleet. Creano file nuovi in `infrastructure/<tipo>/<nome>/`, non sovrascrivono nulla e superano l'analisi senza avvisi. Gli input dei moduli vanno verificati sulla documentazione della versione scelta.
+
 ## 5. Import del Pocket Runbook
 
 Il Production Engineering Pocket Runbook v1.1.0 (PDF) è la base del Runbook Studio. Migrazione in due passi:
@@ -265,7 +292,8 @@ L'inventario completo si esporta in CSV con colonne fisse (tutti i campi di §4.
 | Markdown | react-markdown + remark-gfm | |
 | DB | SQLite via rusqlite (bundled, FTS5) | solo indice |
 | Diagrammi | React Flow + ELK.js | v0.4 |
-| Editor | textarea Markdown + anteprima (v0.2); Monaco per YAML/HCL | v0.5 |
+| Editor | textarea Markdown + anteprima (v0.2); Monaco per YAML/HCL, incluso nel bundle | v0.5 |
+| Analisi infrastruttura | serde_norway, gtmpl-ng (helm-functions), hcl-rs | v0.5, in-process |
 | Export PDF | Typst 0.15 come libreria + typst-pdf | v0.2 |
 | Test | cargo test, Vitest, Playwright | Playwright da v0.2 |
 | CI | GitHub Actions | build matrix Windows/macOS/Linux |
@@ -291,6 +319,11 @@ Comandi v0.1:
 | `architecture_review(meta)` | review contestuale backend su una vista validata (v0.4) |
 | `architecture_compare(id)` | confronto TO-BE salvato con la sua baseline AS-IS (v0.4) |
 | `runbook_export(request)` | PDF §5.2, composto fuori dal thread UI (v0.2) |
+| `infra_list()` | file di `infrastructure/` classificati e file vietati presenti (v0.5) |
+| `infra_read(path)` | testo e revisione (v0.5) |
+| `infra_save(request)` | crea o aggiorna secondo §4.7; errori come lista (v0.5) |
+| `infra_analyze(path, overrides)` | analisi dell'unità che contiene il file, con buffer non salvati, fuori dal thread UI (v0.5) |
+| `infra_templates()` / `infra_template_create(id, name)` | template inclusi e creazione dei file (v0.5) |
 
 L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servono solo ai Lab e ai connettori.
 
@@ -298,7 +331,8 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 
 - Workspace `personal` e `company` separati: stesso workspace, stesso tipo, per sempre.
 - Import e connettori sanitizzano: chiavi che contengono `password`, `passwd`, `token`, `secret`, `apikey`, `api_key`, `private_key`, `credential` vengono rimosse (a ogni livello di annidamento).
-- File `*.tfstate`, `*.tfplan`, `.env` rifiutati dall'import e presenti nel `.gitignore` generato.
+- File `*.tfstate`, `*.tfplan`, `.env` rifiutati dall'import e presenti nel `.gitignore` generato (da v0.5 anche `.terraform/`, `*.tfvars`, `*.tfvars.json`).
+- Infrastructure Studio (v0.5): percorsi confinati in `infrastructure/` (niente `..`, niente link simbolici); state, plan, tfvars, `.env`, kubeconfig e chiavi (`.pem`, `.key`, `.p12`, `.pfx`, `.jks`) non si leggono né si scrivono e vengono segnalati se presenti; file fino a 2 MiB; salvataggio bloccato per segreti in chiaro (§4.7). Nessun comando esterno.
 - Credenziali (v0.8) nel portachiavi OS, mai su file.
 - Audit log locale delle operazioni in modalità Discovery e Lab (v0.7+).
 
@@ -310,7 +344,7 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 | **v0.2 Runbook Studio** | Editor procedure e glossario, versioni, export PDF A5, booklet A4, A4 | §9.1 |
 | **v0.3 Asset Inventory** | Censimento manuale, ownership, dipendenze, evidenze, rischi, import/export CSV | §9.2 |
 | **v0.4 Architecture Studio** | Canvas C4, AS-IS/TO-BE, diff, ADR, review engine | §9.3 |
-| v0.5 Infrastructure Studio | Editor K8s/Helm/Terraform, template EKS/Rancher | lint e render locali |
+| **v0.5 Infrastructure Studio** | Editor K8s/Helm/Terraform, template EKS/Rancher | §9.4 |
 | v0.6 Product Governance | Backlog, debito, rischi, RACI, prioritizzazione, onboarding 90 gg, report | report periodico generato dal workspace |
 | v0.7 Engineering Lab | Lab riproducibili con test, incidenti simulati | lab HTTP 503 e OOMKilled end-to-end |
 | v0.8 Live Discovery | Connettori read-only | import sanitizzato da cluster kind |
@@ -362,6 +396,17 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 5. La review della demo distingue sviluppo e produzione critica; provenienza e informazioni mancanti sono esplicite.
 6. Bozze protette dall'abbandono accidentale; un file modificato esternamente non viene sovrascritto.
 7. Ricostruire l'indice conserva viste, proposte e ADR. `cargo test`, `npm test` e build verdi; test desktop Windows con IPC Tauri e file reali.
+
+## 9.4 Criteri di accettazione v0.5
+
+1. Infrastructure Studio è nella navigazione principale; elenca i file di `infrastructure/` per tipo e unità e segnala, senza aprirli, state, plan, tfvars, env e chiavi presenti.
+2. Editor Monaco con evidenziazione YAML/HCL, funzionante offline; i rilievi compaiono come marcatori e un clic porta alla riga.
+3. Un chart Helm si renderizza localmente con i values, anche non salvati; errori di template con file e riga; il risultato è analizzato come Kubernetes.
+4. Kubernetes: un Service che non seleziona nessun pod, un'immagine `latest` e un container senza readiness probe sono segnalati alla riga giusta.
+5. Terraform: tabella dei blocchi e grafo delle dipendenze; vincoli di versione, backend e configurazioni esposte segnalati.
+6. I quattro template (Kubernetes, Helm, EKS, Fleet) creano file nuovi senza sovrascrivere e passano l'analisi senza avvisi.
+7. Un segreto in chiaro blocca il salvataggio; un file modificato esternamente non viene sovrascritto; nessun comando esterno eseguito.
+8. `cargo test`, `npm test`, build e test desktop Windows verdi.
 
 ## 10. Fuori scope dichiarato
 

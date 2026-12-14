@@ -6,6 +6,7 @@ import { Architecture, Decisions } from "./components/Architecture";
 import { ArchitectureEditor, type ArchitectureDraft } from "./components/ArchitectureEditor";
 import { DocEditor } from "./components/DocEditor";
 import { ImportReportDialog } from "./components/ImportReportDialog";
+import { Infrastructure } from "./components/Infrastructure";
 import { Inventory, Risks } from "./components/Inventory";
 import type { EditableKind } from "./lib/editor";
 import { SearchPalette } from "./components/SearchPalette";
@@ -34,6 +35,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ kind: EditableKind; doc?: Doc; existingIds: string[] } | null>(null);
   const [architectureDraft, setArchitectureDraft] = useState<ArchitectureDraft | null>(null);
+  // Mounted on first visit and kept, so unsaved editor buffers survive area changes.
+  const [infraVisited, setInfraVisited] = useState(false);
 
   useEffect(() => {
     api.workspaceStatus().then(setStatus).finally(() => setLoaded(true));
@@ -52,6 +55,7 @@ export default function App() {
 
   const go = (a: Area, id: string | null = null) => {
     setArea(a);
+    if (a === "infrastructure") setInfraVisited(true);
     setSelected(id);
   };
 
@@ -90,7 +94,7 @@ export default function App() {
         onArea={(a) => go(a)}
         onSearch={() => setSearching(true)}
         onImport={() => importDocuments("procedure")}
-        onClose={() => api.workspaceClose().then(() => setStatus(null))}
+        onClose={() => api.workspaceClose().then(() => { setStatus(null); setInfraVisited(false); })}
       />
       <div className="relative min-w-0 flex-1">
         {error && (
@@ -107,6 +111,11 @@ export default function App() {
         {area === "architecture" && <Architecture {...props} onEdit={setArchitectureDraft} />}
         {area === "decisions" && <Decisions {...props} />}
         {area === "issues" && <Issues issues={status.issues} />}
+        {infraVisited && (
+          <div className="h-full" hidden={area !== "infrastructure"}>
+            <Infrastructure />
+          </div>
+        )}
       </div>
       {searching && (
         <SearchPalette

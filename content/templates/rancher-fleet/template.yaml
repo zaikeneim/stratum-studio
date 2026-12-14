@@ -1,0 +1,6 @@
+title: Rancher · bundle Fleet
+description: GitRepo per Fleet (namespace fleet-default) e fleet.yaml con chart Helm e personalizzazioni per ambiente.
+target: fleet
+sources:
+  - https://fleet.rancher.io/gitrepo-add
+  - https://fleet.rancher.io/ref-fleet-yaml

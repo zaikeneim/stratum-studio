@@ -27,7 +27,7 @@ pub struct InvalidEntry {
 }
 
 /// Keys dropped from imported metadata (SPEC §7).
-const SECRET_MARKERS: &[&str] = &["password", "passwd", "token", "secret", "apikey", "api_key", "private_key", "credential"];
+use crate::secrets::MARKERS as SECRET_MARKERS;
 
 /// CSV cells holding lists use `;` between items.
 const LIST_FIELDS: &[&str] = &["tags", "tech", "links", "aliases", "prerequisites", "environments", "depends_on", "assets"];

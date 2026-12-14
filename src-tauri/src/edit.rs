@@ -143,10 +143,13 @@ pub fn save(root: &Path, index: &Index, mut req: SaveRequest) -> Result<Doc, Vec
     Ok(d)
 }
 
-fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
+/// Writes through a temporary sibling and a rename, so a crash never leaves half a file.
+pub fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
     let dir = path.parent().expect("document path has a parent");
     fs::create_dir_all(dir).map_err(io_err)?;
-    let tmp = path.with_extension("md.tmp");
+    let mut tmp_name = path.file_name().expect("file path").to_os_string();
+    tmp_name.push(".stratum-tmp");
+    let tmp = dir.join(tmp_name);
     fs::write(&tmp, text).map_err(io_err)?;
     fs::rename(&tmp, path).map_err(|e| {
         let _ = fs::remove_file(&tmp);

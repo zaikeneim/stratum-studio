@@ -1,0 +1,21 @@
+defaultNamespace: __NAME__
+helm:
+  releaseName: __NAME__
+  chart: ./chart
+  values:
+    replicaCount: 2
+targetCustomizations:
+  - name: staging
+    clusterSelector:
+      matchLabels:
+        env: staging
+    helm:
+      values:
+        replicaCount: 1
+  - name: prod
+    clusterSelector:
+      matchLabels:
+        env: prod
+    helm:
+      values:
+        replicaCount: 3
