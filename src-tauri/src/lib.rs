@@ -146,6 +146,15 @@ fn inventory_export_csv(state: State<AppState>, path: String) -> Result<usize, S
     Ok(assets.len())
 }
 
+/// Saves a governance report composed from the workspace (SPEC §4.3.3), Markdown only.
+#[tauri::command]
+fn report_save(path: String, text: String) -> Result<(), String> {
+    if !path.to_ascii_lowercase().ends_with(".md") {
+        return Err("il report deve avere estensione .md".into());
+    }
+    edit::write_atomic(std::path::Path::new(&path), &text)
+}
+
 /// Validation errors for a draft, without writing anything.
 #[tauri::command]
 fn doc_validate(state: State<AppState>, meta: serde_json::Value, body: String) -> Vec<String> {
@@ -271,6 +280,7 @@ pub fn run() {
             search,
             documents_import,
             inventory_export_csv,
+            report_save,
             doc_validate,
             architecture_review,
             architecture_compare,

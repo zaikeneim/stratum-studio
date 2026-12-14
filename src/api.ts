@@ -29,6 +29,7 @@ export const api = {
   }) => invoke<[string, Status]>("doc_save", { request }),
   runbookExport: (request: { ids: string[]; format: ExportFormat; title: string; selection: string; today: string; path: string }) =>
     invoke<void>("runbook_export", { request }),
+  reportSave: (path: string, text: string) => invoke<void>("report_save", { path, text }),
   infraList: () => invoke<Listing>("infra_list"),
   infraRead: (path: string) => invoke<{ text: string; revision: string }>("infra_read", { path }),
   infraSave: (request: { path: string; text: string; base_revision: string | null }) => invoke<string>("infra_save", { request }),

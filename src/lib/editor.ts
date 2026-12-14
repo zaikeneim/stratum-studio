@@ -1,8 +1,9 @@
 import type { Meta, Source } from "../types";
+import { BACKLOG_STATUS_LABEL, BACKLOG_TYPE_LABEL, ESCALATION_LABEL, HORIZON_LABEL } from "./governance";
 import { RISK_LABEL, VALIDATION_LABEL } from "./runbook";
 
 /** Kinds the app can create and edit. */
-export type EditableKind = "procedure" | "term" | "asset" | "risk" | "adr";
+export type EditableKind = "procedure" | "term" | "asset" | "risk" | "adr" | "backlog_item" | "raci" | "onboarding";
 
 export type FieldType =
   | "text"
@@ -13,7 +14,16 @@ export type FieldType =
   | "lines" // list, one per line
   | "comma" // list, comma separated
   | "refs" // list of ids of another kind, picked from the workspace
-  | "date";
+  | "date"
+  | "number" // free number
+  | "rows"; // list of records edited as a table, see `columns`
+
+export interface Column {
+  key: string;
+  label: string;
+  type: "text" | "phase" | "check";
+  required?: boolean;
+}
 
 export interface Field {
   key: string;
@@ -27,7 +37,8 @@ export interface Field {
   optional?: boolean;
   hint?: string;
   placeholder?: string;
-  refKind?: "asset" | "architecture";
+  refKind?: "asset" | "architecture" | "risk" | "adr";
+  columns?: Column[];
   group?: string;
 }
 
@@ -49,7 +60,70 @@ export const ASSET_TYPE_LABEL: Record<string, string> = {
 export const LIFECYCLE_LABEL: Record<string, string> = { planned: "Pianificato", active: "Attivo", deprecated: "Deprecato", retired: "Dismesso" };
 export const RISK_STATUS_LABEL: Record<string, string> = { open: "Aperto", mitigating: "In mitigazione", accepted: "Accettato", closed: "Chiuso" };
 
+const SCALE_10 = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
+const FIBONACCI = ["1", "2", "3", "5", "8", "13", "20"];
+
 export const SCHEMAS: Record<EditableKind, Field[]> = {
+  backlog_item: [
+    { key: "id", label: "Id", type: "text", hint: "BL-<NNN>" },
+    { key: "title", label: "Titolo", type: "text" },
+    { key: "item_type", label: "Tipo", type: "select", options: Object.keys(BACKLOG_TYPE_LABEL), labels: BACKLOG_TYPE_LABEL },
+    { key: "status", label: "Stato", type: "select", options: Object.keys(BACKLOG_STATUS_LABEL), labels: BACKLOG_STATUS_LABEL },
+    { key: "horizon", label: "Roadmap", type: "select", options: Object.keys(HORIZON_LABEL), labels: HORIZON_LABEL, optional: true },
+    { key: "owner", label: "Responsabile", type: "text" },
+    { key: "closed_at", label: "Completato il", type: "date", hint: "impostata al salvataggio se vuota" },
+    { key: "interest", label: "Costo del rinvio", type: "textarea", hint: "per il debito tecnico" },
+    { key: "impact", label: "Impatto sul prodotto", type: "int", options: SCALE_10, optional: true, group: "Valutazione pesata (1–10)" },
+    { key: "risk_reduction", label: "Riduzione del rischio", type: "int", options: SCALE_10, optional: true, group: "Valutazione pesata (1–10)" },
+    { key: "urgency", label: "Urgenza", type: "int", options: SCALE_10, optional: true, group: "Valutazione pesata (1–10)" },
+    { key: "effort", label: "Sforzo", type: "int", options: SCALE_10, optional: true, group: "Valutazione pesata (1–10)" },
+    { key: "rice_reach", label: "Reach (utenti o eventi per periodo)", type: "number", group: "RICE" },
+    { key: "rice_impact", label: "Impatto", type: "int", options: ["0.25", "0.5", "1", "2", "3"], labels: { "0.25": "0.25 minimo", "0.5": "0.5 basso", "1": "1 medio", "2": "2 alto", "3": "3 massiccio" }, optional: true, group: "RICE" },
+    { key: "rice_confidence", label: "Confidenza", type: "int", options: ["50", "80", "100"], labels: { "50": "50%", "80": "80%", "100": "100%" }, optional: true, group: "RICE" },
+    { key: "rice_effort", label: "Sforzo (mesi persona)", type: "number", group: "RICE" },
+    { key: "wsjf_value", label: "Valore di business", type: "int", options: FIBONACCI, optional: true, group: "WSJF (Fibonacci)" },
+    { key: "wsjf_time", label: "Criticità temporale", type: "int", options: FIBONACCI, optional: true, group: "WSJF (Fibonacci)" },
+    { key: "wsjf_risk", label: "Riduzione rischio / opportunità", type: "int", options: FIBONACCI, optional: true, group: "WSJF (Fibonacci)" },
+    { key: "wsjf_size", label: "Dimensione del lavoro", type: "int", options: FIBONACCI, optional: true, group: "WSJF (Fibonacci)" },
+    { key: "escalation", label: "Escalation", type: "select", options: Object.keys(ESCALATION_LABEL), labels: ESCALATION_LABEL, optional: true, hint: "precede qualsiasi punteggio", group: "Escalation" },
+    { key: "escalation_note", label: "Motivo e riferimento", type: "textarea", group: "Escalation" },
+    { key: "assets", label: "Asset coinvolti", type: "refs", refKind: "asset", group: "Collegamenti" },
+    { key: "risks", label: "Rischi affrontati", type: "refs", refKind: "risk", group: "Collegamenti" },
+    { key: "decisions", label: "Decisioni (ADR)", type: "refs", refKind: "adr", group: "Collegamenti" },
+    ...COMMON_TAIL,
+  ],
+  raci: [
+    { key: "id", label: "Id", type: "text", hint: "RACI-<NNN>" },
+    { key: "title", label: "Ambito", type: "text", placeholder: "Rilasci del servizio ordini" },
+    {
+      key: "activities", label: "Attività", type: "rows", hint: "più persone separate da virgola; un solo Accountable",
+      columns: [
+        { key: "activity", label: "Attività", type: "text", required: true },
+        { key: "responsible", label: "R", type: "text", required: true },
+        { key: "accountable", label: "A", type: "text", required: true },
+        { key: "consulted", label: "C", type: "text" },
+        { key: "informed", label: "I", type: "text" },
+      ],
+    },
+    { key: "assets", label: "Asset", type: "refs", refKind: "asset" },
+    ...COMMON_TAIL,
+  ],
+  onboarding: [
+    { key: "id", label: "Id", type: "text", hint: "ONB-<NNN>" },
+    { key: "title", label: "Titolo", type: "text", placeholder: "Primi 90 giorni" },
+    { key: "start_date", label: "Primo giorno", type: "date" },
+    { key: "role", label: "Ruolo", type: "text", placeholder: "Technical Product Owner" },
+    {
+      key: "tasks", label: "Attività", type: "rows",
+      columns: [
+        { key: "phase", label: "Fase", type: "phase", required: true },
+        { key: "task", label: "Attività", type: "text", required: true },
+        { key: "deliverable", label: "Deliverable", type: "text" },
+        { key: "done", label: "Fatto", type: "check" },
+      ],
+    },
+    ...COMMON_TAIL,
+  ],
   adr: [
     { key: "id", label: "Id", type: "text", hint: "ADR-<NNN>" },
     { key: "title", label: "Titolo", type: "text" },
@@ -130,7 +204,8 @@ export const SCHEMAS: Record<EditableKind, Field[]> = {
   ],
 };
 
-export type Values = Record<string, string | string[]>;
+export type Row = Record<string, string | boolean>;
+export type Values = Record<string, string | string[] | Row[]>;
 
 export interface Form {
   values: Values;
@@ -145,7 +220,9 @@ export function formFromMeta(kind: EditableKind, meta: Partial<Meta>, body: stri
   const values: Values = {};
   for (const f of SCHEMAS[kind]) {
     const v = meta[f.key];
-    if (isList(f.type)) {
+    if (f.type === "rows") {
+      values[f.key] = Array.isArray(v) ? v.map((r) => rowFromMeta(f.columns!, r)) : [];
+    } else if (isList(f.type)) {
       const list = v === undefined && isNew ? strings(f.initial) : strings(v);
       values[f.key] = f.type === "lines" ? list.join("\n") : f.type === "comma" ? list.join(", ") : list;
     } else if (v !== undefined && v !== null) {
@@ -167,7 +244,9 @@ export function metaFromForm(kind: EditableKind, base: Partial<Meta>, form: Form
   for (const f of SCHEMAS[kind]) {
     const raw = form.values[f.key];
     let value: unknown;
-    if (f.type === "lines") value = String(raw ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
+    if (f.type === "rows") value = (Array.isArray(raw) ? (raw as Row[]) : []).map((r) => rowToMeta(f.columns!, r)).filter((r) => Object.keys(r).length > 0);
+    else if (f.type === "number") value = String(raw ?? "").trim() === "" ? "" : Number(String(raw).replace(",", "."));
+    else if (f.type === "lines") value = String(raw ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
     else if (f.type === "comma") value = String(raw ?? "").split(",").map((x) => x.trim()).filter(Boolean);
     else if (f.type === "multi" || f.type === "refs") value = strings(raw);
     else if (f.type === "int") value = raw === "" ? "" : Number(raw);
@@ -182,6 +261,25 @@ export function metaFromForm(kind: EditableKind, base: Partial<Meta>, form: Form
   if (sources.length) m.sources = sources;
   else delete m.sources;
   return m as Meta;
+}
+
+function rowFromMeta(columns: Column[], r: unknown): Row {
+  const src = (r && typeof r === "object" ? r : {}) as Record<string, unknown>;
+  return Object.fromEntries(columns.map((c) => [c.key, c.type === "check" ? src[c.key] === true : src[c.key] === undefined ? "" : String(src[c.key])]));
+}
+
+/** Empty cells are omitted; phases are numbers, checks booleans (false omitted). */
+function rowToMeta(columns: Column[], r: Row): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const c of columns) {
+    const v = r[c.key];
+    if (c.type === "check") {
+      if (v === true) out[c.key] = true;
+    } else if (typeof v === "string" && v.trim()) {
+      out[c.key] = c.type === "phase" ? Number(v) : v.trim();
+    }
+  }
+  return out;
 }
 
 /** Fields grouped in schema order; ungrouped fields come first. */
@@ -237,5 +335,8 @@ export function initialId(kind: EditableKind, existing: string[]): { id: string;
   if (kind === "procedure") return { id: nextProcedureId(existing, "K8S") };
   if (kind === "risk") return { id: nextRiskId(existing) };
   if (kind === "adr") return { id: nextNumbered(existing, "ADR-") };
+  if (kind === "backlog_item") return { id: nextNumbered(existing, "BL-") };
+  if (kind === "raci") return { id: nextNumbered(existing, "RACI-") };
+  if (kind === "onboarding") return { id: nextNumbered(existing, "ONB-") };
   return { id: "", fromTitle: kind === "term" ? "term" : "asset" };
 }

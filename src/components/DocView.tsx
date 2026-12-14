@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, errorText } from "../api";
 import { ASSET_TYPE_LABEL, CRITICALITY_LABEL, EVIDENCE_LABEL, groups, RISK_STATUS_LABEL, type EditableKind } from "../lib/editor";
+import { BACKLOG_STATUS_LABEL, BACKLOG_TYPE_LABEL, ESCALATION_LABEL, HORIZON_LABEL } from "../lib/governance";
 import { RISK_LABEL, VALIDATION_LABEL } from "../lib/runbook";
 import type { Doc, HistoryEntry, Meta } from "../types";
 import { ExternalLink } from "./ExternalLink";
@@ -63,12 +64,15 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 const SHOWN_ELSEWHERE = new Set([
   "id", "title", "tags", "tech", "links", "depends_on", "assets", // header and relation panels
   "asset_type", "criticality", "evidence", "status", "probability", "impact", // badges and score panel
+  "item_type", "horizon", "escalation", "risks", "decisions", // backlog badges and panels
+  "risk_reduction", "urgency", "effort", "rice_reach", "rice_impact", "rice_confidence", "rice_effort",
+  "wsjf_value", "wsjf_time", "wsjf_risk", "wsjf_size", // priority panel
 ]);
 
 /** Schema-driven card of the filled-in fields of an asset or risk. */
 function SchemaCard({ kind, meta }: { kind: EditableKind; meta: Meta }) {
   const sections = groups(kind)
-    .map(([group, fields]) => [group, fields.filter((f) => !SHOWN_ELSEWHERE.has(f.key) && meta[f.key] !== undefined && meta[f.key] !== "")] as const)
+    .map(([group, fields]) => [group, fields.filter((f) => f.type !== "rows" && !SHOWN_ELSEWHERE.has(f.key) && meta[f.key] !== undefined && meta[f.key] !== "")] as const)
     .filter(([, fields]) => fields.length > 0);
   if (sections.length === 0) return null;
   return (
@@ -130,7 +134,7 @@ export function DocView({ id, onOpen, onEdit, refresh, children }: DocViewProps)
           </div>
           <h1 className="mt-1 text-2xl font-semibold">{doc.title}</h1>
         </div>
-        {onEdit && ["procedure", "term", "asset", "risk", "adr"].includes(doc.kind) && (
+        {onEdit && ["procedure", "term", "asset", "risk", "adr", "backlog_item", "raci", "onboarding"].includes(doc.kind) && (
           <button onClick={() => onEdit(doc)} className="shrink-0 rounded border border-stone-300 bg-white px-3 py-1.5 text-sm hover:border-teal-600">
             Modifica
           </button>
@@ -145,6 +149,10 @@ export function DocView({ id, onOpen, onEdit, refresh, children }: DocViewProps)
         {doc.kind === "asset" && <Badge>{ASSET_TYPE_LABEL[String(m.asset_type)] ?? String(m.asset_type)}</Badge>}
         {doc.kind === "asset" && <EvidenceBadge value={m.evidence} />}
         {doc.kind === "risk" && <Badge>{RISK_STATUS_LABEL[String(m.status)] ?? String(m.status)}</Badge>}
+        {doc.kind === "backlog_item" && <Badge>{BACKLOG_TYPE_LABEL[String(m.item_type)] ?? String(m.item_type)}</Badge>}
+        {doc.kind === "backlog_item" && <Badge className="bg-sky-100 text-sky-800">{BACKLOG_STATUS_LABEL[String(m.status)] ?? String(m.status)}</Badge>}
+        {doc.kind === "backlog_item" && typeof m.horizon === "string" && <Badge className="bg-white text-stone-600 ring-1 ring-stone-200">Roadmap: {HORIZON_LABEL[m.horizon] ?? m.horizon}</Badge>}
+        {doc.kind === "backlog_item" && typeof m.escalation === "string" && <Badge className="bg-red-700 text-white">Escalation: {ESCALATION_LABEL[m.escalation] ?? m.escalation}</Badge>}
         {typeof m.level === "string" && <Badge>{m.level}</Badge>}
         {strings(m.tech).map((t) => (
           <Badge key={t} className="bg-indigo-50 text-indigo-800">{t}</Badge>
@@ -167,7 +175,7 @@ export function DocView({ id, onOpen, onEdit, refresh, children }: DocViewProps)
         </dl>
       )}
 
-      {(doc.kind === "asset" || doc.kind === "risk" || doc.kind === "adr") && <SchemaCard kind={doc.kind} meta={m} />}
+      {(["asset", "risk", "adr", "backlog_item", "raci", "onboarding"] as const).map((k) => doc.kind === k && <SchemaCard key={k} kind={k} meta={m} />)}
       {children}
 
       {strings(m.aliases).length > 0 && <p className="mt-4 text-sm text-stone-600">Anche: {strings(m.aliases).join(", ")}</p>}

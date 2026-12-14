@@ -5,6 +5,7 @@ import { Academy, Glossary, Issues, Runbook } from "./components/Areas";
 import { Architecture, Decisions } from "./components/Architecture";
 import { ArchitectureEditor, type ArchitectureDraft } from "./components/ArchitectureEditor";
 import { DocEditor } from "./components/DocEditor";
+import { Governance } from "./components/Governance";
 import { ImportReportDialog } from "./components/ImportReportDialog";
 import { Infrastructure } from "./components/Infrastructure";
 import { Inventory, Risks } from "./components/Inventory";
@@ -23,6 +24,9 @@ const AREA_OF: Record<DocKind, Area> = {
   risk: "risks",
   architecture: "architecture",
   adr: "decisions",
+  backlog_item: "governance",
+  raci: "governance",
+  onboarding: "governance",
 };
 
 export default function App() {
@@ -110,6 +114,7 @@ export default function App() {
         {area === "risks" && <Risks {...props} />}
         {area === "architecture" && <Architecture {...props} onEdit={setArchitectureDraft} />}
         {area === "decisions" && <Decisions {...props} />}
+        {area === "governance" && <Governance status={status} selected={selected} onSelect={setSelected} onOpen={openDoc} onEdit={props.onEdit} onStatus={setStatus} />}
         {area === "issues" && <Issues issues={status.issues} />}
         {infraVisited && (
           <div className="h-full" hidden={area !== "infrastructure"}>

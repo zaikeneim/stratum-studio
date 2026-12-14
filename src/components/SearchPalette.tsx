@@ -3,7 +3,7 @@ import { api } from "../api";
 import { snippetParts } from "../lib/snippet";
 import type { Hit } from "../types";
 
-const KIND_LABEL: Record<string, string> = { track: "Percorso", lesson: "Lezione", term: "Glossario", procedure: "Procedura", asset: "Asset", risk: "Rischio", architecture: "Architettura", adr: "ADR" };
+const KIND_LABEL: Record<string, string> = { track: "Percorso", lesson: "Lezione", term: "Glossario", procedure: "Procedura", asset: "Asset", risk: "Rischio", architecture: "Architettura", adr: "ADR", backlog_item: "Backlog", raci: "RACI", onboarding: "Onboarding" };
 
 export function SearchPalette({ onPick, onClose }: { onPick: (h: Hit) => void; onClose: () => void }) {
   const [query, setQuery] = useState("");

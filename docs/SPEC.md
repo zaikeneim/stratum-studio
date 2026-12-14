@@ -2,7 +2,7 @@
 
 Engineering & Product Operations. Workstation personale, local-first, per Technical Product Owner e Production Engineer.
 
-Stato: bozza 0.5 · 2026-12-14
+Stato: bozza 0.6 · 2026-12-14
 
 ## 1. Scopo
 
@@ -40,7 +40,7 @@ Una criticità del censimento deve poter diventare proposta architetturale, item
 | Infrastructure Studio | Editor Kubernetes, Helm, Terraform, EKS, Rancher, pipeline, secret | v0.5 |
 | Product Governance | Roadmap, backlog, debito tecnico, RACI, prioritizzazione (RICE, WSJF, pesata), onboarding 90 giorni, report | v0.6 |
 | Engineering Lab | Laboratori Docker Compose / kind / K3d, incidenti simulati, validazione runbook | v0.7 |
-| Quality & Reliability | SonarQube, SLO, correlazione qualità/incidenti/criticità | v0.6–v0.8 |
+| Quality & Reliability | SonarQube, SLO, correlazione qualità/incidenti/criticità | v0.8, con i connettori; in v0.6 contesto operativo e debito nel backlog |
 | Live Discovery | Connettori read-only (K8s, AWS, Rancher, SonarQube, DB, RabbitMQ) | v0.8 |
 
 Modalità operative (gate di sicurezza, applicate dal backend, non solo dalla UI):
@@ -72,12 +72,16 @@ Cartella con questa struttura:
   inventory/<id>.md         # un asset per file (v0.3)
   risks/<RISK-NNN>.md       # un rischio per file (v0.3)
   infrastructure/           # file Kubernetes, Helm, Terraform, Fleet così come sono (v0.5)
+  backlog/<BL-NNN>.md       # item di backlog (v0.6)
+  raci/<RACI-NNN>.md        # matrici di responsabilità (v0.6)
+  onboarding/<ONB-NNN>.md   # piani dei primi 90 giorni (v0.6)
+  reports/                  # report salvati: Markdown semplice, non indicizzato (v0.6)
   .stratum/                 # locale, in .gitignore
     index.db                # indice SQLite + FTS5, ricostruibile
   .gitignore
 ```
 
-Aree successive aggiungono cartelle (`architecture/`, `decisions/`, `backlog/`, `labs/`) con la stessa convenzione.
+Aree successive aggiungono cartelle (`architecture/`, `decisions/`, `labs/`) con la stessa convenzione. `infrastructure/` e `reports/` contengono file normali e non vengono letti come documenti.
 
 `stratum.yaml`:
 
@@ -94,7 +98,7 @@ Ogni file è un **documento**: frontmatter YAML + corpo Markdown. Campi comuni:
 | Campo | Tipo | Note |
 |---|---|---|
 | `id` | string | unico nel workspace, stabile |
-| `kind` | enum | `track`, `lesson`, `term`, `procedure`, `asset`, `risk` (poi `adr`, `backlog_item`, `lab`, `architecture`) |
+| `kind` | enum | `track`, `lesson`, `term`, `procedure`, `asset`, `risk`, `architecture`, `adr`, `backlog_item`, `raci`, `onboarding` (poi `lab`) |
 | `title` | string | |
 | `tags` | string[] | |
 | `tech` | string[] | tecnologie (`kubernetes`, `helm`, `mongodb`…) |
@@ -102,7 +106,7 @@ Ogni file è un **documento**: frontmatter YAML + corpo Markdown. Campi comuni:
 | `verified_at` | date? | ultima verifica umana del contenuto |
 | `links` | string[] | id di altri documenti (relazioni tra aree) |
 
-Le relazioni generiche tra aree sono `links` per id, senza controllo. Le relazioni tipizzate sono campi dedicati con kind di destinazione verificato (§4.3): `asset.depends_on → asset`, `risk.assets → asset`, `architecture.nodes[].asset_id → asset`, `architecture.baseline → architecture`, `adr.architectures → architecture`, `adr.assets → asset`, `adr.superseded_by → adr`.
+Le relazioni generiche tra aree sono `links` per id, senza controllo. Le relazioni tipizzate sono campi dedicati con kind di destinazione verificato (§4.3): `asset.depends_on → asset`, `risk.assets → asset`, `architecture.nodes[].asset_id → asset`, `architecture.baseline → architecture`, `adr.architectures → architecture`, `adr.assets → asset`, `adr.superseded_by → adr`, `backlog_item.assets → asset`, `backlog_item.risks → risk`, `backlog_item.decisions → adr`, `raci.assets → asset`.
 
 ### 4.3 Specializzazioni v0.1
 
@@ -184,6 +188,41 @@ La review backend segnala ownership assente, singola istanza dati, restore senza
 
 Il confronto usa due documenti salvati e gli id locali stabili: nodi/relazioni aggiunti, rimossi e modificati, contesto e corpo Markdown. Esclude posizioni, ordine delle liste, identità del documento, titolo della vista, scenario e collegamento alla baseline. Niente migrazioni o operazioni remote.
 
+### 4.3.3 Specializzazioni v0.6 — Product Governance
+
+**backlog_item** — `backlog/BL-<NNN>.md`, item funzionale o infrastrutturale. Campi:
+
+| Gruppo | Campi |
+|---|---|
+| Classificazione | `item_type` (`feature`, `tech-debt`, `reliability`, `security`, `upgrade`, `ops`, `discovery`), `status` (`idea`, `ready`, `in-progress`, `done`, `dropped`), `horizon` (`now`, `next`, `later`), `owner`, `closed_at`, `interest` (costo del rinvio, per il debito) |
+| Pesato tecnico | `impact`, `risk_reduction`, `urgency`, `effort`: interi 1–10 |
+| RICE | `rice_reach` (≥ 0), `rice_impact` (0.25, 0.5, 1, 2, 3), `rice_confidence` (50, 80, 100), `rice_effort` (mesi persona, > 0) |
+| WSJF | `wsjf_value`, `wsjf_time`, `wsjf_risk`, `wsjf_size`: Fibonacci 1–20 |
+| Escalation | `escalation` (`incident`, `regulatory`, `vulnerability`) con `escalation_note` obbligatoria |
+| Collegamenti | `assets`, `risks`, `decisions` |
+
+Obbligatori `item_type` e `status`. Un item `done` ha `closed_at`: se manca, il salvataggio usa la data del giorno. Il debito tecnico è il sottoinsieme `item_type: tech-debt`, non un registro separato.
+
+Modelli di priorità, tutti facoltativi e calcolati, mai salvati:
+
+- *Pesato tecnico*: (0,35 × impatto + 0,40 × riduzione del rischio + 0,25 × urgenza) / sforzo. Alta ≥ 2, media ≥ 1, bassa altrimenti. I pesi sono fissi in v0.6 e mostrati accanto a ogni punteggio.
+- *RICE*: reach × impatto × confidenza / sforzo. *WSJF*: (valore + criticità temporale + riduzione del rischio) / dimensione. Senza soglie assolute: servono a ordinare.
+- *Impatto/sforzo*: quick win (impatto ≥ 6, sforzo ≤ 5), progetto strategico, riempitivo, da ripensare.
+- *Contesto operativo*: criticità massima degli asset collegati e punteggio massimo dei rischi aperti collegati.
+
+Ordinamento: le escalation precedono qualsiasi punteggio, poi il punteggio del modello scelto, poi gli item senza dati. Ogni punteggio è mostrato con la formula e i valori usati: rende verificabile la motivazione, non sostituisce la decisione.
+
+**raci** — `raci/RACI-<NNN>.md`. `activities`: lista non vuota di `{ activity, responsible, accountable, consulted?, informed? }`, testo con più persone separate da virgola. Ogni attività ha almeno un Responsible ed esattamente un Accountable. `assets` facoltativo. La vista ricava la matrice persone × attività.
+
+**onboarding** — `onboarding/ONB-<NNN>.md`, piano dei primi 90 giorni. `start_date` obbligatoria, `role`, `tasks`: lista di `{ phase (1–3), task, deliverable?, done? }`. Fasi: 1–30 Discovery & Assessment, 31–60 Stabilizzazione & Prioritizzazione, 61–90 Evoluzione & Governance. Il nuovo piano parte dai deliverable del ruolo e dalle domande per interlocutore, da adattare. Le attività di una fase già trascorsa e non completate risultano in ritardo. Spuntarle salva il file con le regole di §4.6.
+
+**Report periodico.** Composto dai documenti del workspace per un periodo che termina oggi (7, 14, 30 o 90 giorni), in due versioni:
+
+- *Management*: sintesi, escalation, prime 5 priorità, roadmap, completati nel periodo, rischi alti, decisioni, onboarding.
+- *Tecnica*: aggiunge prime 10 priorità, tutti i rischi aperti con revisioni scadute, debito tecnico, inventario (asset da verificare, senza team, dati critici senza restore test) e documenti non validi.
+
+Il report dichiara che riflette i dati del workspace, non lo stato dei sistemi. Si salva come Markdown, di default in `reports/`, versionabile con Git.
+
 ### 4.4 Validazione
 
 Al caricamento ogni documento viene validato. Un documento non valido **non blocca** il workspace: viene escluso dall'indice e segnalato con file, campo ed errore. Regole v0.1:
@@ -192,7 +231,7 @@ Al caricamento ogni documento viene validato. Un documento non valido **non bloc
 - `procedure.id` nel formato `RUN-<DOMINIO>-<NNN>`.
 - `procedure.risk = destructive` richiede `rollback` non vuoto.
 - `procedure.validation = prod-verified` richiede `verified_at`.
-- Campi data (`verified_at`, `end_of_support`, `last_restore_test`, `evidence_date`, `review_date`) in formato `YYYY-MM-DD`.
+- Campi data (`verified_at`, `end_of_support`, `last_restore_test`, `evidence_date`, `review_date`, `closed_at`, `start_date`) in formato `YYYY-MM-DD`.
 - Riferimenti tipizzati (v0.3): l'id deve esistere ed essere del kind atteso. Un documento con un riferimento rotto è escluso dall'indice; l'esclusione si propaga a chi dipende da lui, fino a stabilità. Lo stesso controllo vale al salvataggio e all'import.
 
 ### 4.5 Indice
@@ -319,6 +358,7 @@ Comandi v0.1:
 | `architecture_review(meta)` | review contestuale backend su una vista validata (v0.4) |
 | `architecture_compare(id)` | confronto TO-BE salvato con la sua baseline AS-IS (v0.4) |
 | `runbook_export(request)` | PDF §5.2, composto fuori dal thread UI (v0.2) |
+| `report_save(path, text)` | scrive un report Markdown (§4.3.3), solo `.md` (v0.6) |
 | `infra_list()` | file di `infrastructure/` classificati e file vietati presenti (v0.5) |
 | `infra_read(path)` | testo e revisione (v0.5) |
 | `infra_save(request)` | crea o aggiorna secondo §4.7; errori come lista (v0.5) |
@@ -345,7 +385,7 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 | **v0.3 Asset Inventory** | Censimento manuale, ownership, dipendenze, evidenze, rischi, import/export CSV | §9.2 |
 | **v0.4 Architecture Studio** | Canvas C4, AS-IS/TO-BE, diff, ADR, review engine | §9.3 |
 | **v0.5 Infrastructure Studio** | Editor K8s/Helm/Terraform, template EKS/Rancher | §9.4 |
-| v0.6 Product Governance | Backlog, debito, rischi, RACI, prioritizzazione, onboarding 90 gg, report | report periodico generato dal workspace |
+| **v0.6 Product Governance** | Backlog, debito, rischi, RACI, prioritizzazione, onboarding 90 gg, report | §9.5 |
 | v0.7 Engineering Lab | Lab riproducibili con test, incidenti simulati | lab HTTP 503 e OOMKilled end-to-end |
 | v0.8 Live Discovery | Connettori read-only | import sanitizzato da cluster kind |
 | v1.0 | Hardening, installer, backup workspace | build firmate su 3 OS |
@@ -408,6 +448,18 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 7. Un segreto in chiaro blocca il salvataggio; un file modificato esternamente non viene sovrascritto; nessun comando esterno eseguito.
 8. `cargo test`, `npm test`, build e test desktop Windows verdi.
 
+## 9.5 Criteri di accettazione v0.6
+
+1. Product Governance è nella navigazione principale con Backlog, Roadmap, Debito tecnico, RACI, Onboarding 90 giorni e Report.
+2. Un item di backlog si crea dall'editor. Il calcolo pesato, RICE e WSJF e il quadrante impatto/sforzo si aggiornano mentre si scrive, con formula e valori.
+3. L'elenco si ordina per modello. Le escalation stanno in cima a prescindere dal punteggio; gli item senza dati sono dichiarati tali.
+4. Asset, rischi e ADR collegati sono validati come riferimenti tipizzati e navigabili. Il contesto operativo mostra criticità e rischio massimi.
+5. Roadmap Adesso/Prossimo/Più avanti/Non pianificati e registro del debito tecnico con costo del rinvio.
+6. La matrice RACI rifiuta attività senza Responsible o con più di un Accountable e mostra la matrice persone × attività.
+7. Un piano 90 giorni creato dal modello mostra giorno corrente, fase, avanzamento e ritardi. Spuntare un'attività aggiorna il file senza sovrascrivere modifiche esterne.
+8. Il report periodico per management e team tecnici è generato dal workspace e salvato in Markdown in `reports/`. I file di `reports/` e `infrastructure/` non sono documenti.
+9. `cargo test`, `npm test`, build e test desktop Windows verdi.
+
 ## 10. Fuori scope dichiarato
 
 - Modifica di sistemi remoti, in qualsiasi release fino a decisione esplicita.
@@ -421,3 +473,4 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 - RabbitMQ in produzione: da confermare.
 - Stack CI/CD aziendale (Jenkins, GitHub Actions, Argo CD, Fleet): da censire.
 - Licenza del Pocket Runbook e dei contenuti derivati.
+- Pesi e soglie del modello pesato (v0.6 fissi: 0,35/0,40/0,25, soglie 2 e 1): renderli configurabili per workspace quando ci saranno dati reali da calibrare.

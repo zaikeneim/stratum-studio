@@ -128,6 +128,8 @@ fn load_docs(root: &Path) -> Result<(Vec<Doc>, Vec<Issue>), String> {
     Ok((docs, issues))
 }
 
+const NOT_DOCUMENTS: &[&str] = &["infrastructure", "reports"];
+
 fn collect_md(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), String> {
     for entry in fs::read_dir(dir).map_err(io_err)? {
         let entry = entry.map_err(io_err)?;
@@ -137,6 +139,10 @@ fn collect_md(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), Stri
             continue; // .stratum, .git, dotfiles
         }
         if entry.file_type().map_err(io_err)?.is_dir() {
+            // Plain files, not documents: infrastructure sources (v0.5) and saved reports (v0.6).
+            if dir == root && NOT_DOCUMENTS.contains(&name.to_string_lossy().as_ref()) {
+                continue;
+            }
             collect_md(root, &path, out)?;
         } else if path.extension().is_some_and(|e| e == "md") {
             let rel = path.strip_prefix(root).expect("path under root");
@@ -201,6 +207,11 @@ mod tests {
         fs::write(root.join("glossary/dup.md"), "---\nid: ok\nkind: term\ntitle: Dup\n---\n").unwrap();
         fs::write(root.join("glossary/bad.md"), "no frontmatter").unwrap();
         fs::write(root.join("orphan.md"), "---\nid: l\nkind: lesson\ntitle: L\ntrack: nope\norder: 1\n---\n").unwrap();
+        // Plain Markdown that is not a document: chart READMEs, saved reports.
+        for dir in ["infrastructure/helm/api", "reports"] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+            fs::write(root.join(dir).join("README.md"), "# not a document").unwrap();
+        }
 
         let ws = open(&root).unwrap();
         assert_eq!(ws.index.list("term").unwrap().len(), 1);

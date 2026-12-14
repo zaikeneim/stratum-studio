@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, errorText } from "../api";
-import { formFromMeta, groups, initialId, localToday, metaFromForm, slugId, type EditableKind, type Field, type Form } from "../lib/editor";
+import { formFromMeta, groups, initialId, localToday, metaFromForm, slugId, type Column, type EditableKind, type Field, type Form, type Row } from "../lib/editor";
+import { MODEL_LABEL, ONBOARDING_TEMPLATE, QUADRANT_LABEL, quadrant, score, weightedLevel, type Model } from "../lib/governance";
 import type { Bump, Doc, Status, Summary } from "../types";
 import { Markdown } from "./Markdown";
 
@@ -9,6 +10,15 @@ const TEMPLATES: Partial<Record<EditableKind, string>> = {
   asset: "## Descrizione\n\n\n## Note operative\n\n",
   risk: "## Scenario\n\n\n## Conseguenze\n\n",
   adr: "## Contesto\n\n\n## Alternative considerate\n\n\n## Conseguenze\n\n\n## Verifica\n\n",
+  backlog_item: "## Problema\n\n\n## Risultato atteso\n\n\n## Criteri di accettazione\n\n- \n",
+  raci: "## Note\n\n",
+  onboarding: ONBOARDING_TEMPLATE.body,
+};
+
+/** Initial structured fields of new documents, besides the id. */
+const NEW_META: Partial<Record<EditableKind, Record<string, unknown>>> = {
+  onboarding: { tasks: ONBOARDING_TEMPLATE.tasks },
+  raci: { activities: [{ activity: "Rilascio in produzione", responsible: "", accountable: "" }] },
 };
 
 const NEW_TITLE: Record<EditableKind, string> = {
@@ -17,7 +27,67 @@ const NEW_TITLE: Record<EditableKind, string> = {
   asset: "Nuovo asset",
   risk: "Nuovo rischio",
   adr: "Nuovo ADR",
+  backlog_item: "Nuovo item di backlog",
+  raci: "Nuova matrice RACI",
+  onboarding: "Nuovo piano 90 giorni",
 };
+
+function RowsEditor({ label, columns, rows, onChange }: { label: string; columns: Column[]; rows: Row[]; onChange: (rows: Row[]) => void }) {
+  const blank = (): Row => Object.fromEntries(columns.map((c) => [c.key, c.type === "check" ? false : c.type === "phase" ? "1" : ""]));
+  const set = (i: number, key: string, v: string | boolean) => onChange(rows.map((r, j) => (j === i ? { ...r, [key]: v } : r)));
+  return (
+    <div className="overflow-x-auto rounded border border-stone-300 bg-white">
+      <table className="w-full text-sm" aria-label={label}>
+        <thead className="bg-stone-50 text-left text-xs text-stone-500">
+          <tr>{columns.map((c) => <th key={c.key} className="px-1.5 py-1 font-medium">{c.label}</th>)}<th className="w-6" /></tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i} className="border-t border-stone-100 align-top">
+              {columns.map((c) => (
+                <td key={c.key} className="px-1 py-0.5">
+                  {c.type === "check" ? (
+                    <input type="checkbox" aria-label={`${c.label} riga ${i + 1}`} checked={r[c.key] === true} onChange={(e) => set(i, c.key, e.target.checked)} />
+                  ) : c.type === "phase" ? (
+                    <select aria-label={`${c.label} riga ${i + 1}`} className="rounded border border-stone-200 px-1 py-0.5" value={String(r[c.key] ?? "1")} onChange={(e) => set(i, c.key, e.target.value)}>
+                      {["1", "2", "3"].map((p) => <option key={p}>{p}</option>)}
+                    </select>
+                  ) : (
+                    <input aria-label={`${c.label} riga ${i + 1}`} className="w-full min-w-16 rounded border border-stone-200 px-1 py-0.5" value={String(r[c.key] ?? "")} onChange={(e) => set(i, c.key, e.target.value)} />
+                  )}
+                </td>
+              ))}
+              <td><button type="button" aria-label={`Rimuovi riga ${i + 1}`} onClick={() => onChange(rows.filter((_, j) => j !== i))} className="px-1 text-stone-400 hover:text-red-700">✕</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <button type="button" onClick={() => onChange([...rows, blank()])} className="px-2 py-1 text-sm text-teal-700 hover:underline">+ Aggiungi riga</button>
+    </div>
+  );
+}
+
+/** Live scores of a backlog item under every model, with the formula behind each. */
+function PriorityPreview({ meta }: { meta: Record<string, unknown> }) {
+  const q = quadrant(meta as never);
+  return (
+    <section className="space-y-1.5 rounded-lg border border-stone-200 bg-white p-3 text-sm" aria-label="Calcolo priorità">
+      <div className="text-xs font-semibold tracking-wide text-stone-600 uppercase">Priorità calcolata</div>
+      {(Object.keys(MODEL_LABEL) as Model[]).map((m) => {
+        const s = score(meta as never, m);
+        return (
+          <div key={m}>
+            <span className="font-medium">{MODEL_LABEL[m]}:</span>{" "}
+            {s ? <><span className="tabular-nums">{s.value.toFixed(2)}</span>{m === "weighted" && ` · ${weightedLevel(s.value)}`}<div className="text-xs text-stone-500">{s.formula}</div></> : <span className="text-stone-500">dati incompleti</span>}
+          </div>
+        );
+      })}
+      {q && <div><span className="font-medium">Impatto/sforzo:</span> {QUADRANT_LABEL[q]}</div>}
+      {typeof meta.escalation === "string" && <div className="text-red-800">Escalation: precede il punteggio.</div>}
+      <p className="text-xs text-stone-500">I punteggi rendono esplicite le motivazioni; la decisione resta umana.</p>
+    </section>
+  );
+}
 
 interface Props {
   kind: EditableKind;
@@ -62,12 +132,14 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
   const creating = !doc;
   const start = useMemo(() => initialId(kind, existingIds), [kind, existingIds]);
   const initial = useMemo<Form>(
-    () => (doc ? formFromMeta(kind, doc.meta, doc.body) : formFromMeta(kind, { id: start.id }, TEMPLATES[kind] ?? "", true)),
+    () => (doc ? formFromMeta(kind, doc.meta, doc.body) : formFromMeta(kind, { id: start.id, ...NEW_META[kind] }, TEMPLATES[kind] ?? "", true)),
     [doc, kind, start],
   );
   const [form, setForm] = useState<Form>(initial);
   const [assets, setAssets] = useState<Summary[]>([]);
   const [architectures, setArchitectures] = useState<Summary[]>([]);
+  const [risks, setRisks] = useState<Summary[]>([]);
+  const [adrs, setAdrs] = useState<Summary[]>([]);
   const [bump, setBump] = useState<Bump>("patch");
   const [note, setNote] = useState("");
   const [preview, setPreview] = useState(false);
@@ -84,6 +156,10 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
   useEffect(() => {
     api.docList("asset").then(setAssets, () => setAssets([]));
     if (kind === "adr") api.docList("architecture").then(setArchitectures, (e) => setErrors([errorText(e)]));
+    if (kind === "backlog_item") {
+      api.docList("risk").then(setRisks, (e) => setErrors([errorText(e)]));
+      api.docList("adr").then(setAdrs, (e) => setErrors([errorText(e)]));
+    }
   }, []);
 
   // Live validation by the backend: the same rules that guard the save.
@@ -93,7 +169,7 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
     return () => { current = false; clearTimeout(t); };
   }, [meta, form.body]);
 
-  const setValue = (key: string, value: string | string[]) =>
+  const setValue = (key: string, value: string | string[] | Row[]) =>
     setForm((f) => {
       const next = { ...f.values, [key]: value };
       // New terms and assets: the id follows the title until edited by hand.
@@ -129,7 +205,7 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
   const renderField = (f: Field) => {
     const v = values[f.key];
     const str = typeof v === "string" ? v : "";
-    const list = Array.isArray(v) ? v : [];
+    const list = Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === "string") : [];
     let control: React.ReactNode;
     switch (f.type) {
       case "textarea":
@@ -158,7 +234,13 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
         );
         break;
       case "refs":
-        control = <RefsPicker value={list} options={f.refKind === "architecture" ? architectures : assets} self={String(values.id)} onChange={(x) => setValue(f.key, x)} />;
+        control = <RefsPicker value={list} options={{ asset: assets, architecture: architectures, risk: risks, adr: adrs }[f.refKind ?? "asset"]} self={String(values.id)} onChange={(x) => setValue(f.key, x)} />;
+        break;
+      case "rows":
+        control = <RowsEditor label={f.label} columns={f.columns!} rows={Array.isArray(v) ? (v as Row[]) : []} onChange={(rows) => setValue(f.key, rows)} />;
+        break;
+      case "number":
+        control = <input aria-label={f.label} inputMode="decimal" className={input} value={str} onChange={(e) => setValue(f.key, e.target.value)} />;
         break;
       case "date":
         control = (
@@ -181,7 +263,7 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
         );
     }
     const hint = f.key === "id" && !creating ? "non modificabile" : f.hint;
-    const isGroupLabel = f.type === "multi" || f.type === "refs";
+    const isGroupLabel = f.type === "multi" || f.type === "refs" || f.type === "rows";
     const Wrapper = isGroupLabel ? "div" : "label";
     return (
       <Wrapper key={f.key} className="block" data-field={f.key}>
@@ -229,6 +311,8 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
               {fields.map(renderField)}
             </section>
           ))}
+
+          {kind === "backlog_item" && <PriorityPreview meta={meta} />}
 
           <fieldset>
             <legend className="text-xs font-semibold tracking-wide text-stone-600 uppercase">Fonti</legend>

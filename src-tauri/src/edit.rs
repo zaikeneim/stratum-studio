@@ -43,6 +43,9 @@ pub fn folder(kind: &str) -> Option<&'static str> {
         "risk" => Some("risks"),
         "architecture" => Some("architecture"),
         "adr" => Some("decisions"),
+        "backlog_item" => Some("backlog"),
+        "raci" => Some("raci"),
+        "onboarding" => Some("onboarding"),
         _ => None,
     }
 }
@@ -129,6 +132,10 @@ pub fn save(root: &Path, index: &Index, mut req: SaveRequest) -> Result<Doc, Vec
         }
     };
 
+    // Completion date for the period report, unless the user wrote one.
+    if kind == "backlog_item" && req.meta["status"] == "done" && req.meta.get("closed_at").is_none() {
+        req.meta["closed_at"] = json!(req.today);
+    }
     if kind == "procedure" {
         apply_versioning(&mut req.meta, previous.as_ref(), req.bump, req.note.as_deref(), &req.today);
     }
@@ -177,6 +184,18 @@ mod tests {
     fn req(original: Option<&str>, rev: Option<String>, meta: Value) -> SaveRequest {
         SaveRequest { original_id: original.map(String::from), base_revision: rev, meta, body: "## Passi\n".into(),
                       bump: Some(Bump::Minor), note: Some("Aggiunto passo".into()), today: "2026-12-14".into() }
+    }
+
+    #[test]
+    fn done_backlog_items_get_a_closing_date() {
+        let (_d, root) = ws();
+        let idx = workspace::open(&root).unwrap().index;
+        let meta = json!({ "id": "BL-001", "kind": "backlog_item", "title": "B", "item_type": "ops", "status": "done" });
+        let mut r = req(None, None, meta);
+        r.bump = None;
+        let d = save(&root, &idx, r).unwrap();
+        assert_eq!(d.meta["closed_at"], "2026-12-14");
+        assert!(root.join("backlog/BL-001.md").exists());
     }
 
     #[test]

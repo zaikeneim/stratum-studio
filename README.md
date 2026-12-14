@@ -3,13 +3,14 @@
 Engineering & Product Operations: workstation local-first per Technical Product Owner e Production Engineer.
 Specifica: [docs/SPEC.md](docs/SPEC.md).
 
-Stato: **v0.5 Infrastructure Studio**.
+Stato: **v0.6 Product Governance**.
 
 - v0.1: workspace su cartella Git, indice SQLite/FTS5, Academy, glossario, Runbook, ricerca globale, import di procedure da YAML/JSON.
 - v0.2: editor di procedure e termini con validazione dal vivo, versioni con storico, export PDF A5, booklet A4 e A4 (Typst incorporato, offline).
 - v0.3: inventario asset con ownership, evidenze e dipendenze navigabili (impatto transitivo), registro rischi con matrice 5×5, editor a schema per tutti i tipi, import CSV/YAML/JSON e export CSV.
 - v0.4: canvas C4 con React Flow e layout ELK, viste AS-IS/TO-BE, confronto semantico, ADR collegati ad architetture e asset, review contestuale nel backend. Tutto nei file del workspace; nessun comando sull'infrastruttura.
 - v0.5: editor Monaco per manifest Kubernetes, chart Helm, moduli Terraform e bundle Fleet in `infrastructure/`; lint e render Helm locali, grafo delle dipendenze Terraform, template EKS e Rancher, blocco dei segreti in chiaro. Nessun binario esterno.
+- v0.6: backlog funzionale e infrastrutturale con priorità RICE, WSJF e pesata (formula sempre visibile, escalation in cima), roadmap, registro del debito tecnico, matrici RACI, piano dei primi 90 giorni e report periodico in Markdown per management e team tecnici.
 
 ## Requisiti di sviluppo
 
@@ -79,6 +80,12 @@ Il confronto usa gli id degli elementi: non cambiarli per rappresentare lo stess
 I file stanno in `infrastructure/` come sorgenti normali: Stratum li apre, li analizza e li salva, ma kubectl, helm, terraform e Git li usano così come sono. *Da template…* crea un servizio Kubernetes, un chart Helm, un modulo EKS o un bundle Fleet già puliti per l'analisi; i valori dimostrativi (immagini, host, bucket, CIDR) vanno sostituiti. Il template EKS usa `terraform-aws-modules/eks ~> 21.0` e `vpc ~> 6.0`: verificarne gli input sulla documentazione della versione scelta prima di un `terraform plan`.
 
 L'analisi è statica e gira dentro l'app: nessun cluster, nessun cloud, nessun comando. Il render Helm usa release `release-name`, namespace `default` e Kubernetes 1.33; `lookup` restituisce vuoto come in `helm template`. State, plan, `*.tfvars`, `.env`, kubeconfig e chiavi non vengono aperti e sono segnalati se presenti; un valore segreto scritto in chiaro blocca il salvataggio (usare `existingSecret`, riferimenti a Secret Manager o variabili).
+
+## Product Governance
+
+*Backlog → + Nuovo item* registra lavoro funzionale, debito, affidabilità, sicurezza. Le valutazioni (pesata 1–10, RICE, WSJF) sono facoltative e il calcolo si vede mentre si compilano. Un'escalation (incidente, obbligo normativo, vulnerabilità) richiede un motivo e precede qualsiasi punteggio. Collegare asset e rischi mostra la criticità operativa accanto alla priorità. *Roadmap* raggruppa gli item aperti per orizzonte; *Debito tecnico* elenca gli item di tipo debito con il costo del rinvio.
+
+*RACI* verifica che ogni attività abbia chi esegue e un solo responsabile del risultato. *Onboarding 90 giorni* crea un piano dai deliverable del ruolo con le domande da porre agli interlocutori; le attività si spuntano dalla vista. *Report* genera il riepilogo del periodo dai file del workspace e lo salva in Markdown, di default in `reports/` (file non indicizzati).
 
 ## Test desktop
 

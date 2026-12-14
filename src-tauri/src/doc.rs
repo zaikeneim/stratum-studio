@@ -18,7 +18,7 @@ pub struct Doc {
     pub revision: String,
 }
 
-pub const KINDS: &[&str] = &["track", "lesson", "term", "procedure", "asset", "risk", "architecture", "adr"];
+pub const KINDS: &[&str] = &["track", "lesson", "term", "procedure", "asset", "risk", "architecture", "adr", "backlog_item", "raci", "onboarding"];
 pub const RISKS: &[&str] = &["read-only", "write", "destructive"];
 pub const ENVIRONMENTS: &[&str] = &["lab", "dev", "staging", "prod"];
 pub const VALIDATIONS: &[&str] = &["draft", "doc-verified", "lab-tested", "prod-verified"];
@@ -34,7 +34,12 @@ pub const LIFECYCLE: &[&str] = &["planned", "active", "deprecated", "retired"];
 pub const EVIDENCE: &[&str] = &["declared", "detected", "to-verify"];
 pub const EXPOSURE: &[&str] = &["internal", "partner", "public"];
 pub const RISK_STATUS: &[&str] = &["open", "mitigating", "accepted", "closed"];
-const DATE_FIELDS: &[&str] = &["verified_at", "end_of_support", "last_restore_test", "evidence_date", "review_date"];
+const DATE_FIELDS: &[&str] = &["verified_at", "end_of_support", "last_restore_test", "evidence_date", "review_date", "closed_at", "start_date"];
+pub const BACKLOG_TYPES: &[&str] = &["feature", "tech-debt", "reliability", "security", "upgrade", "ops", "discovery"];
+pub const BACKLOG_STATUS: &[&str] = &["idea", "ready", "in-progress", "done", "dropped"];
+pub const HORIZONS: &[&str] = &["now", "next", "later"];
+/// Reasons that put an item on top whatever its score (SPEC §4.3.3).
+pub const ESCALATIONS: &[&str] = &["incident", "regulatory", "vulnerability"];
 
 /// Fields that hold ids of other documents, with the kind they must point to.
 const REFERENCES: &[(&str, &str, &str)] = &[
@@ -43,6 +48,10 @@ const REFERENCES: &[(&str, &str, &str)] = &[
     ("risk", "assets", "asset"),
     ("adr", "architectures", "architecture"),
     ("adr", "assets", "asset"),
+    ("backlog_item", "assets", "asset"),
+    ("backlog_item", "risks", "risk"),
+    ("backlog_item", "decisions", "adr"),
+    ("raci", "assets", "asset"),
 ];
 
 /// `(field, target kind, id)` for every typed reference in a document.
@@ -169,7 +178,7 @@ fn validate(map: &Map<String, Value>) -> Vec<String> {
             e.push(format!("campo obbligatorio mancante: {key}"));
         }
     }
-    for key in ["tags", "tech", "links", "aliases", "prerequisites", "depends_on", "assets", "architectures"] {
+    for key in ["tags", "tech", "links", "aliases", "prerequisites", "depends_on", "assets", "architectures", "risks", "decisions"] {
         if map.contains_key(key) && str_list(map, key).is_none() {
             e.push(format!("{key} deve essere una lista di stringhe"));
         }
@@ -243,6 +252,9 @@ fn validate(map: &Map<String, Value>) -> Vec<String> {
                 }
             }
         }
+        "backlog_item" => validate_backlog(map, &mut e),
+        "raci" => validate_raci(map, &mut e),
+        "onboarding" => validate_onboarding(map, &mut e),
         other => e.push(format!("kind sconosciuto: {other} (ammessi: {})", KINDS.join(", "))),
     }
     e
@@ -316,6 +328,102 @@ fn validate_risk(map: &Map<String, Value>, e: &mut Vec<String>) {
     enum_field(map, "status", RISK_STATUS, true, e);
     if matches!(str_field(map, "status"), Some("mitigating")) && str_field(map, "mitigation").is_none() {
         e.push("un rischio in mitigazione richiede mitigation".into());
+    }
+}
+
+fn validate_backlog(map: &Map<String, Value>, e: &mut Vec<String>) {
+    numbered_id(map, "BL", e);
+    enum_field(map, "item_type", BACKLOG_TYPES, true, e);
+    enum_field(map, "status", BACKLOG_STATUS, true, e);
+    enum_field(map, "horizon", HORIZONS, false, e);
+    enum_field(map, "escalation", ESCALATIONS, false, e);
+    for key in ["impact", "risk_reduction", "urgency", "effort"] {
+        number_in(map, key, e, "un intero da 1 a 10", |v| v.fract() == 0.0 && (1.0..=10.0).contains(&v));
+    }
+    number_in(map, "rice_reach", e, "un numero ≥ 0", |v| v >= 0.0);
+    number_in(map, "rice_impact", e, "0.25, 0.5, 1, 2 o 3", |v| [0.25, 0.5, 1.0, 2.0, 3.0].contains(&v));
+    number_in(map, "rice_confidence", e, "50, 80 o 100", |v| [50.0, 80.0, 100.0].contains(&v));
+    number_in(map, "rice_effort", e, "un numero > 0 (mesi persona)", |v| v > 0.0);
+    for key in ["wsjf_value", "wsjf_time", "wsjf_risk", "wsjf_size"] {
+        number_in(map, key, e, "un valore Fibonacci (1, 2, 3, 5, 8, 13, 20)", |v| [1.0, 2.0, 3.0, 5.0, 8.0, 13.0, 20.0].contains(&v));
+    }
+    if str_field(map, "status") == Some("done") && !map.contains_key("closed_at") {
+        e.push("un item completato richiede closed_at".into());
+    }
+    if str_field(map, "escalation").is_some() && str_field(map, "escalation_note").is_none() {
+        e.push("un'escalation richiede escalation_note (motivo e riferimento)".into());
+    }
+}
+
+fn validate_raci(map: &Map<String, Value>, e: &mut Vec<String>) {
+    numbered_id(map, "RACI", e);
+    let Some(rows) = map.get("activities").and_then(Value::as_array).filter(|a| !a.is_empty()) else {
+        e.push("activities deve essere una lista non vuota".into());
+        return;
+    };
+    for (i, row) in rows.iter().enumerate() {
+        let n = i + 1;
+        let text = |k: &str| row.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+        if row.as_object().is_none_or(|o| o.values().any(|v| !v.is_string())) {
+            e.push(format!("attività {n}: i campi devono essere testo"));
+            continue;
+        }
+        if text("activity").is_none() {
+            e.push(format!("attività {n}: manca la descrizione"));
+        }
+        if text("responsible").is_none() {
+            e.push(format!("attività {n}: serve almeno un Responsible"));
+        }
+        match text("accountable") {
+            None => e.push(format!("attività {n}: serve un Accountable")),
+            Some(a) if a.contains([',', ';']) => e.push(format!("attività {n}: l'Accountable è uno solo")),
+            _ => {}
+        }
+    }
+}
+
+fn validate_onboarding(map: &Map<String, Value>, e: &mut Vec<String>) {
+    numbered_id(map, "ONB", e);
+    if !map.contains_key("start_date") {
+        e.push("campo obbligatorio mancante: start_date".into());
+    }
+    let Some(rows) = map.get("tasks").and_then(Value::as_array) else {
+        e.push("tasks deve essere una lista".into());
+        return;
+    };
+    for (i, row) in rows.iter().enumerate() {
+        let n = i + 1;
+        if !row.get("phase").and_then(Value::as_i64).is_some_and(|p| (1..=3).contains(&p)) {
+            e.push(format!("attività {n}: phase deve essere 1, 2 o 3"));
+        }
+        if !row.get("task").and_then(Value::as_str).is_some_and(|t| !t.trim().is_empty()) {
+            e.push(format!("attività {n}: manca la descrizione"));
+        }
+        if row.get("done").is_some_and(|d| !d.is_boolean()) {
+            e.push(format!("attività {n}: done deve essere vero o falso"));
+        }
+        if row.get("deliverable").is_some_and(|d| !d.is_string()) {
+            e.push(format!("attività {n}: deliverable deve essere testo"));
+        }
+    }
+}
+
+/// `<PREFIX>-<3+ digits>`, as for risks and ADRs.
+fn numbered_id(map: &Map<String, Value>, prefix: &str, e: &mut Vec<String>) {
+    if let Some(id) = str_field(map, "id") {
+        let ok = id.strip_prefix(prefix).and_then(|r| r.strip_prefix('-')).is_some_and(|n| n.len() >= 3 && n.bytes().all(|c| c.is_ascii_digit()));
+        if !ok {
+            e.push(format!("id non valido: {id} (atteso {prefix}-<NNN>)"));
+        }
+    }
+}
+
+/// Optional numeric field checked by `ok`.
+fn number_in(map: &Map<String, Value>, key: &str, e: &mut Vec<String>, expected: &str, ok: impl Fn(f64) -> bool) {
+    if let Some(v) = map.get(key) {
+        if !v.as_f64().is_some_and(|x| x.is_finite() && ok(x)) {
+            e.push(format!("{key} deve essere {expected}"));
+        }
     }
 }
 
@@ -410,6 +518,32 @@ mod tests {
         let errs = check_references(&d.meta, |_| Some("term".into()));
         assert!(errs[0].contains("non un asset"), "{errs:?}");
         assert!(check_references(&d.meta, |_| None)[0].contains("non esiste"));
+    }
+
+    #[test]
+    fn governance_kinds() {
+        let item = "---\nid: BL-001\nkind: backlog_item\ntitle: B\nitem_type: tech-debt\nstatus: ready\nhorizon: now\nimpact: 8\nrisk_reduction: 9\nurgency: 7\neffort: 4\nrice_reach: 1200\nrice_impact: 0.5\nrice_confidence: 80\nrice_effort: 1.5\nwsjf_value: 8\nwsjf_time: 5\nwsjf_risk: 13\nwsjf_size: 3\nassets: [asset-db]\nrisks: [RISK-001]\ndecisions: [ADR-001]\n---\n";
+        let d = parse("b.md", item).unwrap();
+        assert_eq!(references(&d.meta).len(), 3);
+        for (from, to) in [("impact: 8", "impact: 11"), ("urgency: 7", "urgency: 2.5"), ("rice_impact: 0.5", "rice_impact: 4"), ("rice_confidence: 80", "rice_confidence: 70"),
+                           ("rice_effort: 1.5", "rice_effort: 0"), ("wsjf_size: 3", "wsjf_size: 4"), ("BL-001", "BL-1"), ("status: ready", "status: done"),
+                           ("horizon: now", "horizon: someday"), ("horizon: now", "escalation: incident")] {
+            assert!(parse("b.md", &item.replace(from, to)).is_err(), "{to}");
+        }
+        assert!(parse("b.md", &item.replace("status: ready", "status: done\nclosed_at: 2026-12-14")).is_ok());
+        assert!(parse("b.md", &item.replace("horizon: now", "escalation: regulatory\nescalation_note: NIS2 art. 21")).is_ok());
+
+        let raci = "---\nid: RACI-001\nkind: raci\ntitle: R\nactivities:\n  - { activity: Rilascio, responsible: Dev, accountable: PO, consulted: SRE, informed: Support }\n---\n";
+        assert!(parse("r.md", raci).is_ok());
+        assert!(parse("r.md", &raci.replace("accountable: PO", "accountable: PO, CTO")).is_err());
+        assert!(parse("r.md", &raci.replace("responsible: Dev", "responsible: ''")).is_err());
+        assert!(parse("r.md", &raci.replace("  - { activity: Rilascio, responsible: Dev, accountable: PO, consulted: SRE, informed: Support }\n", "")).is_err());
+
+        let plan = "---\nid: ONB-001\nkind: onboarding\ntitle: P\nstart_date: 2027-01-11\ntasks:\n  - { phase: 1, task: Censimento, deliverable: Inventario, done: false }\n---\n";
+        assert!(parse("o.md", plan).is_ok());
+        assert!(parse("o.md", &plan.replace("phase: 1", "phase: 4")).is_err());
+        assert!(parse("o.md", &plan.replace("done: false", "done: maybe")).is_err());
+        assert!(parse("o.md", &plan.replace("start_date: 2027-01-11\n", "")).is_err());
     }
 
     #[test]
