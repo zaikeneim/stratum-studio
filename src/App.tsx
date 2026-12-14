@@ -2,11 +2,12 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { Academy, Glossary, Issues, Runbook } from "./components/Areas";
+import { DocEditor } from "./components/DocEditor";
 import { ImportReportDialog } from "./components/ImportReportDialog";
 import { SearchPalette } from "./components/SearchPalette";
 import { Sidebar, type Area } from "./components/Sidebar";
 import { Welcome } from "./components/Welcome";
-import type { DocKind, ImportReport, Status } from "./types";
+import type { Doc, DocKind, ImportReport, Status } from "./types";
 
 const AREA_OF: Record<DocKind, Area> = { track: "academy", lesson: "academy", term: "glossary", procedure: "runbook" };
 
@@ -18,6 +19,7 @@ export default function App() {
   const [searching, setSearching] = useState(false);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ kind: "procedure" | "term"; doc?: Doc; existingIds: string[] } | null>(null);
 
   useEffect(() => {
     api.workspaceStatus().then(setStatus).finally(() => setLoaded(true));
@@ -25,14 +27,14 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && status) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && status && !editing) {
         e.preventDefault();
         setSearching(true);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [status]);
+  }, [status, editing]);
 
   const go = (a: Area, id: string | null = null) => {
     setArea(a);
@@ -58,7 +60,13 @@ export default function App() {
   if (!loaded) return null;
   if (!status) return <Welcome onOpened={(s) => { setStatus(s); go("academy"); }} />;
 
-  const props = { selected, onSelect: setSelected, onOpen: openDoc, refresh: status };
+  const props = {
+    selected,
+    onSelect: setSelected,
+    onOpen: openDoc,
+    onEdit: (kind: "procedure" | "term", doc: Doc | undefined, existingIds: string[]) => setEditing({ kind, doc, existingIds }),
+    refresh: status,
+  };
   return (
     <div className="flex h-full">
       <Sidebar
@@ -91,6 +99,17 @@ export default function App() {
         />
       )}
       {report && <ImportReportDialog report={report} onClose={() => setReport(null)} />}
+      {editing && (
+        <DocEditor
+          {...editing}
+          onCancel={() => setEditing(null)}
+          onSaved={(id, s) => {
+            setEditing(null);
+            setStatus(s);
+            go(editing.kind === "term" ? "glossary" : "runbook", id);
+          }}
+        />
+      )}
     </div>
   );
 }

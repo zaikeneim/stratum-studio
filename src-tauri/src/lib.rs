@@ -1,4 +1,6 @@
 mod doc;
+mod edit;
+mod export;
 mod import;
 mod index;
 mod workspace;
@@ -127,6 +129,57 @@ fn procedures_import(app: AppHandle, state: State<AppState>, path: String) -> Re
     Ok((report, status))
 }
 
+/// Validation errors for a draft, without writing anything.
+#[tauri::command]
+fn doc_validate(meta: serde_json::Value, body: String) -> Vec<String> {
+    doc::from_meta("", meta, body).err().unwrap_or_default()
+}
+
+/// Saves a new or edited document; errors are a list for the editor.
+#[tauri::command]
+fn doc_save(app: AppHandle, state: State<AppState>, request: edit::SaveRequest) -> Result<(String, Status), Vec<String>> {
+    let root = with_ws(&state, |ws| Ok(ws.root.clone())).map_err(|e| vec![e])?;
+    let saved = with_ws(&state, |ws| Ok(edit::save(&root, &ws.index, request))).map_err(|e| vec![e])??;
+    let status = load(&app, &state, &root).map_err(|e| vec![e])?;
+    Ok((saved.id, status))
+}
+
+#[derive(Deserialize)]
+struct ExportRequest {
+    ids: Vec<String>,
+    format: export::Format,
+    title: String,
+    selection: String,
+    today: String,
+    path: String,
+}
+
+/// Composes the PDF off the main thread so the window stays responsive.
+#[tauri::command]
+async fn runbook_export(state: State<'_, AppState>, request: ExportRequest) -> Result<(), String> {
+    if !request.path.to_ascii_lowercase().ends_with(".pdf") {
+        return Err("il file di destinazione deve avere estensione .pdf".into());
+    }
+    let mut docs = with_ws(&state, |ws| {
+        request
+            .ids
+            .iter()
+            .map(|id| ws.index.get(id)?.ok_or_else(|| format!("documento non trovato: {id}")))
+            .collect::<Result<Vec<_>, _>>()
+    })?;
+    if docs.iter().any(|d| d.kind != "procedure") {
+        return Err("si possono esportare solo procedure".into());
+    }
+    docs.sort_by(|a, b| a.id.cmp(&b.id));
+    tauri::async_runtime::spawn_blocking(move || {
+        let cover = export::Cover { title: &request.title, selection: &request.selection, today: &request.today };
+        let pdf = export::export(&docs, request.format, &cover)?;
+        std::fs::write(&request.path, pdf).map_err(workspace::io_err)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -142,7 +195,10 @@ pub fn run() {
             doc_list,
             doc_get,
             search,
-            procedures_import
+            procedures_import,
+            doc_validate,
+            doc_save,
+            runbook_export
         ])
         .run(tauri::generate_context!())
         .expect("error while running Stratum Studio");

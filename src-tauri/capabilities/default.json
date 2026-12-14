@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Main window: core IPC and open dialogs only.",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open", "opener:default"]
+  "permissions": ["core:default", "dialog:allow-open", "dialog:allow-save", "opener:default"]
 }

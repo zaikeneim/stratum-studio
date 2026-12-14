@@ -57,7 +57,18 @@ export interface Summary {
 export interface Doc extends Summary {
   tags: string[];
   body: string;
+  /** Hash of the file when indexed; sent back on save to detect external edits. */
+  revision: string;
 }
+
+export interface HistoryEntry {
+  version: string;
+  date: string;
+  note?: string;
+}
+
+export type Bump = "patch" | "minor" | "major";
+export type ExportFormat = "a5" | "a4" | "booklet";
 
 export interface Hit {
   id: string;

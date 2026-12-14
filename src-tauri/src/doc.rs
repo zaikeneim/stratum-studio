@@ -14,6 +14,8 @@ pub struct Doc {
     /// Full frontmatter, as written in the file.
     pub meta: Value,
     pub body: String,
+    /// Hash of the file text when read; detects external edits before saving.
+    pub revision: String,
 }
 
 pub const KINDS: &[&str] = &["track", "lesson", "term", "procedure"];
@@ -44,7 +46,15 @@ pub fn split_frontmatter(text: &str) -> Result<(&str, &str), String> {
 pub fn parse(path: &str, text: &str) -> Result<Doc, Vec<String>> {
     let (fm, body) = split_frontmatter(text).map_err(|e| vec![e])?;
     let meta: Value = serde_norway::from_str(fm).map_err(|e| vec![format!("YAML non valido: {e}")])?;
-    from_meta(path, meta, body.trim_start_matches(['\r', '\n']).to_string())
+    let mut d = from_meta(path, meta, body.trim_start_matches(['\r', '\n']).to_string())?;
+    d.revision = revision(text);
+    Ok(d)
+}
+
+/// FNV-1a 64 of the file text: stable across runs and platforms.
+pub fn revision(text: &str) -> String {
+    let h = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
+    format!("{h:016x}")
 }
 
 /// Validates frontmatter and builds a document.
@@ -64,6 +74,7 @@ pub fn from_meta(path: &str, meta: Value, body: String) -> Result<Doc, Vec<Strin
         tags: str_list(map, "tags").unwrap_or_default(),
         meta,
         body,
+        revision: String::new(),
     })
 }
 
@@ -104,6 +115,24 @@ fn validate(map: &Map<String, Value>) -> Vec<String> {
             .is_some_and(|a| a.iter().all(|s| s.get("title").and_then(Value::as_str).is_some()));
         if !ok {
             e.push("sources deve essere una lista di oggetti con 'title'".into());
+        }
+    }
+    if let Some(v) = map.get("verified_at") {
+        if !v.as_str().is_some_and(crate::edit::is_date) {
+            e.push("verified_at deve essere una data YYYY-MM-DD".into());
+        }
+    }
+    if let Some(v) = map.get("version") {
+        if !v.as_str().is_some_and(|v| crate::edit::parse_semver(v).is_some()) {
+            e.push("version deve essere semver, es. 1.2.0".into());
+        }
+    }
+    if let Some(h) = map.get("history") {
+        let ok = h.as_array().is_some_and(|a| {
+            a.iter().all(|x| x.get("version").and_then(Value::as_str).is_some() && x.get("date").and_then(Value::as_str).is_some())
+        });
+        if !ok {
+            e.push("history deve essere una lista di { version, date, note }".into());
         }
     }
     let Some(kind) = str_field(map, "kind") else { return e };

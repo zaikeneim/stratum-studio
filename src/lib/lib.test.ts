@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { domains, EMPTY_FILTER, filterProcedures } from "./runbook";
+import { describeFilter, domains, EMPTY_FILTER, filterProcedures } from "./runbook";
 import { snippetParts } from "./snippet";
 import type { Summary } from "../types";
 
@@ -8,7 +8,7 @@ const proc = (id: string, risk: string, validation: string, domain: string): Sum
   kind: "procedure",
   title: `Procedura ${id}`,
   path: `runbook/${id}.md`,
-  meta: { id, kind: "procedure", title: `Procedura ${id}`, risk, validation, domain },
+  meta: { id, kind: "procedure", title: `Procedura ${id}`, risk, validation, domain, environments: domain === "postgresql" ? ["prod"] : ["lab"] },
 });
 
 const procs = [
@@ -27,6 +27,13 @@ describe("filterProcedures", () => {
   });
   it("matches text on id and title, case-insensitive", () => {
     expect(filterProcedures(procs, { ...EMPTY_FILTER, text: "run-pg" })).toHaveLength(1);
+  });
+  it("filters by environment", () => {
+    expect(filterProcedures(procs, { ...EMPTY_FILTER, environment: "prod" }).map((p) => p.id)).toEqual(["RUN-PG-001"]);
+  });
+  it("describes the selection", () => {
+    expect(describeFilter(EMPTY_FILTER)).toBe("Tutte le procedure");
+    expect(describeFilter({ ...EMPTY_FILTER, domain: "kubernetes", risk: "read-only" })).toBe("Dominio: kubernetes · Rischio: Sola lettura");
   });
   it("lists root domains once, sorted", () => {
     expect(domains(procs)).toEqual(["kubernetes", "postgresql"]);

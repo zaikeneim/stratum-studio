@@ -1,6 +1,6 @@
 [package]
 name = "stratum-studio"
-version = "0.1.0"
+version = "0.2.0"
 description = "Stratum Studio — Engineering & Product Operations"
 edition = "2021"
 
@@ -20,6 +20,11 @@ serde_json = "1"
 serde_norway = "0.9"
 rusqlite = { version = "0.44", features = ["bundled"] }
 include_dir = "0.7"
+typst = "0.15"
+typst-pdf = "0.15"
+typst-layout = "0.15"
+typst-assets = { version = "0.15", features = ["fonts"] }
+pulldown-cmark = { version = "0.13", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"

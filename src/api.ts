@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Doc, DocKind, Hit, ImportReport, Recent, Status, Summary, WorkspaceKind } from "./types";
+import type { Bump, Doc, DocKind, ExportFormat, Hit, ImportReport, Meta, Recent, Status, Summary, WorkspaceKind } from "./types";
 
 export const api = {
   workspaceCreate: (path: string, name: string, kind: WorkspaceKind, starter: boolean) =>
@@ -12,9 +12,23 @@ export const api = {
   docGet: (id: string) => invoke<Doc>("doc_get", { id }),
   search: (query: string, limit?: number) => invoke<Hit[]>("search", { query, limit }),
   proceduresImport: (path: string) => invoke<[ImportReport, Status]>("procedures_import", { path }),
+  docValidate: (meta: Meta, body: string) => invoke<string[]>("doc_validate", { meta, body }),
+  docSave: (request: {
+    original_id: string | null;
+    base_revision: string | null;
+    meta: Meta;
+    body: string;
+    bump: Bump | null;
+    note: string | null;
+    today: string;
+  }) => invoke<[string, Status]>("doc_save", { request }),
+  runbookExport: (request: { ids: string[]; format: ExportFormat; title: string; selection: string; today: string; path: string }) =>
+    invoke<void>("runbook_export", { request }),
 };
 
 /** Tauri rejects with the Rust error string. */
 export function errorText(e: unknown): string {
-  return typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e);
+  if (typeof e === "string") return e;
+  if (Array.isArray(e)) return e.join("; ");
+  return e instanceof Error ? e.message : JSON.stringify(e);
 }

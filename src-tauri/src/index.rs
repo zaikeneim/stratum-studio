@@ -36,7 +36,8 @@ CREATE TABLE documents (
     title TEXT NOT NULL,
     path TEXT NOT NULL,
     meta TEXT NOT NULL,
-    body TEXT NOT NULL
+    body TEXT NOT NULL,
+    revision TEXT NOT NULL
 );
 CREATE INDEX documents_kind ON documents(kind);
 CREATE VIRTUAL TABLE documents_fts USING fts5(
@@ -57,14 +58,14 @@ impl Index {
         tx.execute_batch(SCHEMA).map_err(sql_err)?;
         {
             let mut doc_stmt = tx
-                .prepare("INSERT INTO documents (id, kind, title, path, meta, body) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
+                .prepare("INSERT INTO documents (id, kind, title, path, meta, body, revision) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)")
                 .map_err(sql_err)?;
             let mut fts_stmt = tx
                 .prepare("INSERT INTO documents_fts (id, title, tags, body) VALUES (?1, ?2, ?3, ?4)")
                 .map_err(sql_err)?;
             for d in docs {
                 doc_stmt
-                    .execute(params![d.id, d.kind, d.title, d.path, d.meta.to_string(), d.body])
+                    .execute(params![d.id, d.kind, d.title, d.path, d.meta.to_string(), d.body, d.revision])
                     .map_err(sql_err)?;
                 fts_stmt
                     .execute(params![d.id, d.title, d.tags.join(" "), d.body])
@@ -97,7 +98,7 @@ impl Index {
     pub fn get(&self, id: &str) -> Result<Option<Doc>, String> {
         self.conn
             .query_row(
-                "SELECT id, kind, title, path, meta, body FROM documents WHERE id = ?1",
+                "SELECT id, kind, title, path, meta, body, revision FROM documents WHERE id = ?1",
                 [id],
                 |r| {
                     let meta: serde_json::Value =
@@ -114,6 +115,7 @@ impl Index {
                         meta,
                         body: r.get(5)?,
                         tags,
+                        revision: r.get(6)?,
                     })
                 },
             )

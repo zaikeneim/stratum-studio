@@ -2,7 +2,7 @@
 
 Engineering & Product Operations. Workstation personale, local-first, per Technical Product Owner e Production Engineer.
 
-Stato: bozza 0.1 · 2026-12-14
+Stato: bozza 0.2 · 2026-12-14
 
 ## 1. Scopo
 
@@ -161,6 +161,26 @@ Al caricamento ogni documento viene validato. Un documento non valido **non bloc
 
 L'indice si ricostruisce all'apertura del workspace e su richiesta. Cancellarlo non perde dati.
 
+### 4.6 Modifica dei documenti (v0.2)
+
+Procedure e termini del glossario si creano e si modificano dall'app. Regole del backend, indipendenti dalla UI:
+
+- **Validazione prima della scrittura.** Le regole di §4.4 valgono anche in modifica; un documento non valido non viene scritto. L'editor mostra gli stessi errori mentre si scrive.
+- **Id stabile.** L'id di un documento esistente non cambia. Un nuovo documento diventa `runbook/<ID>.md` o `glossary/<id>.md`; l'id ammette solo lettere, cifre e `-`.
+- **Nessuna sovrascrittura silenziosa.** Ogni documento indicizzato porta una `revision` (hash FNV-1a del file). Se il file su disco è cambiato dopo l'apertura (Git, altro editor), il salvataggio viene rifiutato.
+- **Scrittura atomica.** File temporaneo e rinomina.
+- **Campi sconosciuti preservati.** L'editor modifica solo i campi che conosce.
+- **Versioni delle procedure.** Alla creazione `version: 0.1.0`. A ogni modifica l'utente sceglie correzione (patch), integrazione (minor) o revisione (major); il backend calcola la nuova versione e aggiunge una voce a `history`:
+
+```yaml
+version: 0.2.0
+history:
+  - { version: 0.1.0, date: 2026-12-14, note: Prima stesura }
+  - { version: 0.2.0, date: 2026-12-20, note: Aggiunto controllo NetworkPolicy }
+```
+
+La storia completa del file resta in Git; `history` è il registro leggibile anche su carta. Validazione aggiuntiva: `version` semver, `history` lista di `{ version, date }`, `verified_at` data `YYYY-MM-DD`.
+
 ## 5. Import del Pocket Runbook
 
 Il Production Engineering Pocket Runbook v1.1.0 (PDF) è la base del Runbook Studio. Migrazione in due passi:
@@ -169,6 +189,20 @@ Il Production Engineering Pocket Runbook v1.1.0 (PDF) è la base del Runbook Stu
 2. **Nell'app:** comando *Importa procedure* che accetta YAML/JSON, valida ogni voce, scrive un file `runbook/<ID>.md` per procedura e produce un report (importate, saltate perché già esistenti, non valide con motivo). Non sovrascrive mai un file esistente.
 
 Import da PDF dentro l'app: fuori scope. Il PDF non è un formato di scambio.
+
+### 5.2 Export PDF (v0.2)
+
+Dal Runbook si esporta la selezione corrente (filtri per dominio, ambiente, rischio, validazione, testo). Formati:
+
+| Formato | Impaginazione |
+|---|---|
+| A5 tascabile | pagine A5, copertina, indice, una procedura per pagina nuova |
+| Booklet A4 | le stesse pagine A5 imposte due per foglio A4 orizzontale, ordine a quartino, padding a multiplo di 4. Stampa fronte-retro sul lato corto, piega, pinzatura |
+| A4 | stesso contenuto su A4 |
+
+Ogni procedura stampa id, titolo, dominio, badge di rischio/validazione/categoria, ambienti, prerequisiti, rollback, versione con data, verifica, corpo, fonti. La copertina riporta titolo, numero di procedure, descrizione della selezione, data.
+
+Composizione con Typst incorporato come libreria: nessun download, font inclusi (Libertinus Serif, DejaVu Sans Mono). Il Markdown viene convertito in Typst con tutto il testo come letterale stringa, così nessun carattere del contenuto può essere interpretato come codice Typst.
 
 ## 6. Architettura software
 
@@ -181,8 +215,8 @@ Import da PDF dentro l'app: fuori scope. Il PDF non è un formato di scambio.
 | Markdown | react-markdown + remark-gfm | |
 | DB | SQLite via rusqlite (bundled, FTS5) | solo indice |
 | Diagrammi | React Flow + ELK.js | v0.4 |
-| Editor | Monaco | v0.2 |
-| Export PDF | Typst | v0.2 |
+| Editor | textarea Markdown + anteprima (v0.2); Monaco per YAML/HCL | v0.5 |
+| Export PDF | Typst 0.15 come libreria + typst-pdf | v0.2 |
 | Test | cargo test, Vitest, Playwright | Playwright da v0.2 |
 | CI | GitHub Actions | build matrix Windows/macOS/Linux |
 
@@ -200,6 +234,9 @@ Comandi v0.1:
 | `doc_get(id)` | documento completo |
 | `search(query, limit)` | risultati FTS con snippet |
 | `procedures_import(path)` | import §5, restituisce report |
+| `doc_validate(meta, body)` | errori di validazione, senza scrivere (v0.2) |
+| `doc_save(request)` | crea o modifica secondo §4.6 (v0.2) |
+| `runbook_export(request)` | PDF §5.2, composto fuori dal thread UI (v0.2) |
 
 L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servono solo ai Lab e ai connettori.
 
@@ -216,7 +253,7 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 | Versione | Contenuto | Criterio di uscita |
 |---|---|---|
 | **v0.1 Foundation** | App desktop, workspace, indice SQLite/FTS5, navigazione, ricerca, Academy (lettura), Runbook (lettura), import procedure YAML/JSON, contenuto starter | §9 |
-| v0.2 Runbook Studio | Editor procedure, glossario, versioni, export PDF A5 e booklet A4 | procedura creata, validata, esportata in booklet stampabile |
+| **v0.2 Runbook Studio** | Editor procedure e glossario, versioni, export PDF A5, booklet A4, A4 | §9.1 |
 | v0.3 Asset Inventory | Censimento manuale, ownership, dipendenze, evidenze, rischi, import/export | 50 asset con dipendenze navigabili |
 | v0.4 Architecture Studio | Canvas C4, AS-IS/TO-BE, diff, ADR, review engine | review contestuale su architettura demo |
 | v0.5 Infrastructure Studio | Editor K8s/Helm/Terraform, template EKS/Rancher | lint e render locali |
@@ -238,6 +275,17 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 9. Cancellare `.stratum/` e riaprire ricostruisce tutto.
 10. Aree v0.2+ visibili in navigazione come roadmap, non cliccabili come funzioni.
 11. `cargo test` e `npm test` verdi.
+
+## 9.1 Criteri di accettazione v0.2
+
+1. *Nuova procedura* propone il prossimo id libero; la procedura salvata compare nel Runbook come `0.1.0`.
+2. L'editor mostra gli errori di validazione mentre si scrive e non salva finché ce ne sono (es. `destructive` senza rollback, `prod-verified` senza data).
+3. *Modifica* con scelta correzione/integrazione/revisione aggiorna `version` e `history`; la scheda mostra le versioni.
+4. Un file modificato fuori dall'app dopo l'apertura non viene sovrascritto.
+5. Campi del frontmatter non gestiti dall'editor sopravvivono al salvataggio.
+6. Termini del glossario creabili e modificabili.
+7. Export della selezione filtrata in A5, booklet A4 e A4; il booklet stampato fronte-retro e piegato dà le pagine in ordine.
+8. `cargo test` e `npm test` verdi.
 
 ## 10. Fuori scope dichiarato
 

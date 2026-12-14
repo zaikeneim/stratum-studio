@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
-import { domains, EMPTY_FILTER, filterProcedures, RISK_LABEL, RISKS, VALIDATION_LABEL, VALIDATIONS } from "../lib/runbook";
-import type { DocKind, Issue, Summary } from "../types";
+import { describeFilter, domains, EMPTY_FILTER, ENVIRONMENTS, filterProcedures, RISK_LABEL, RISKS, VALIDATION_LABEL, VALIDATIONS } from "../lib/runbook";
+import type { Doc, DocKind, Issue, Summary } from "../types";
 import { DocView, RiskBadge, ValidationBadge } from "./DocView";
+import { ExportDialog } from "./ExportDialog";
 
 /** Loads a kind's summaries; reloads when `refresh` changes (e.g. after import). */
 function useDocs(kind: DocKind, refresh: unknown, compare?: (a: Summary, b: Summary) => number): Summary[] {
@@ -34,6 +35,8 @@ interface AreaProps {
   selected: string | null;
   onSelect: (id: string) => void;
   onOpen: (id: string) => void;
+  /** Opens the editor; `doc` absent means "create", with the ids already in use. */
+  onEdit: (kind: "procedure" | "term", doc: Doc | undefined, existingIds: string[]) => void;
   refresh: unknown;
 }
 
@@ -58,7 +61,7 @@ export function Academy({ selected, onSelect, onOpen, refresh }: AreaProps) {
       </aside>
       <main className="flex-1 overflow-y-auto">
         {selectedLesson ? (
-          <DocView id={selectedLesson.id} onOpen={onOpen} />
+          <DocView id={selectedLesson.id} onOpen={onOpen} refresh={refresh} />
         ) : track ? (
           <div className="px-10 py-8">
             <div className="font-mono text-xs text-stone-500">PERCORSO {String(order(track)).padStart(2, "0")}</div>
@@ -86,25 +89,33 @@ export function Academy({ selected, onSelect, onOpen, refresh }: AreaProps) {
   );
 }
 
-export function Glossary({ selected, onSelect, onOpen, refresh }: AreaProps) {
+export function Glossary({ selected, onSelect, onOpen, onEdit, refresh }: AreaProps) {
   const terms = useDocs("term", refresh, byTitle);
   const current = selected ?? terms[0]?.id;
-  if (terms.length === 0) return <Empty>Nessun termine nel glossario.</Empty>;
+  const ids = terms.map((t) => t.id);
   return (
     <div className="flex h-full">
       <aside className="w-64 shrink-0 overflow-y-auto border-r border-stone-200 bg-white py-2">
+        <div className="px-3 pb-2">
+          <button onClick={() => onEdit("term", undefined, ids)} className="w-full rounded border border-stone-300 px-3 py-1 text-sm hover:border-teal-600">
+            + Nuovo termine
+          </button>
+        </div>
+        {terms.length === 0 && <p className="px-4 text-sm text-stone-500">Nessun termine nel glossario.</p>}
         {terms.map((t) => (
           <ListButton key={t.id} active={t.id === current} onClick={() => onSelect(t.id)}>{t.title}</ListButton>
         ))}
       </aside>
-      <main className="flex-1 overflow-y-auto">{current && <DocView id={current} onOpen={onOpen} />}</main>
+      <main className="flex-1 overflow-y-auto">{current && <DocView id={current} onOpen={onOpen} refresh={refresh} onEdit={(d) => onEdit("term", d, ids)} />}</main>
     </div>
   );
 }
 
-export function Runbook({ selected, onSelect, onOpen, refresh }: AreaProps) {
+export function Runbook({ selected, onSelect, onOpen, onEdit, refresh }: AreaProps) {
   const procs = useDocs("procedure", refresh);
   const [filter, setFilter] = useState(EMPTY_FILTER);
+  const [exporting, setExporting] = useState(false);
+  const ids = procs.map((p) => p.id);
   const visible = useMemo(() => filterProcedures(procs, filter), [procs, filter]);
   const set = (k: keyof typeof filter) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setFilter({ ...filter, [k]: e.target.value });
@@ -125,12 +136,24 @@ export function Runbook({ selected, onSelect, onOpen, refresh }: AreaProps) {
               {RISKS.map((r) => <option key={r} value={r}>{RISK_LABEL[r]}</option>)}
             </select>
           </div>
-          <select value={filter.validation} onChange={set("validation")} className={`${select} w-full`} aria-label="Validazione">
-            <option value="">Ogni stato di validazione</option>
-            {VALIDATIONS.map((v) => <option key={v} value={v}>{VALIDATION_LABEL[v]}</option>)}
-          </select>
+          <div className="flex gap-2">
+            <select value={filter.validation} onChange={set("validation")} className={`${select} min-w-0 flex-1`} aria-label="Validazione">
+              <option value="">Ogni stato di validazione</option>
+              {VALIDATIONS.map((v) => <option key={v} value={v}>{VALIDATION_LABEL[v]}</option>)}
+            </select>
+            <select value={filter.environment} onChange={set("environment")} className={select} aria-label="Ambiente">
+              <option value="">Ogni ambiente</option>
+              {ENVIRONMENTS.map((e) => <option key={e} value={e}>{e}</option>)}
+            </select>
+          </div>
         </div>
-        <div className="px-4 py-2 text-xs text-stone-500">{visible.length} di {procs.length} procedure</div>
+        <div className="flex items-center justify-between px-4 py-2 text-xs text-stone-500">
+          <span>{visible.length} di {procs.length} procedure</span>
+          <span className="flex gap-3">
+            <button onClick={() => setExporting(true)} disabled={visible.length === 0} className="text-teal-700 hover:underline disabled:opacity-40">Esporta PDF…</button>
+            <button onClick={() => onEdit("procedure", undefined, ids)} className="text-teal-700 hover:underline">+ Nuova</button>
+          </span>
+        </div>
         <ul className="flex-1 overflow-y-auto">
           {visible.map((p) => (
             <li key={p.id}>
@@ -147,8 +170,9 @@ export function Runbook({ selected, onSelect, onOpen, refresh }: AreaProps) {
         </ul>
       </aside>
       <main className="flex-1 overflow-y-auto">
-        {selected ? <DocView id={selected} onOpen={onOpen} /> : <Empty>Seleziona una procedura.</Empty>}
+        {selected ? <DocView id={selected} onOpen={onOpen} refresh={refresh} onEdit={(d) => onEdit("procedure", d, ids)} /> : <Empty>Seleziona una procedura.</Empty>}
       </main>
+      {exporting && <ExportDialog ids={visible.map((p) => p.id)} selection={describeFilter(filter)} onClose={() => setExporting(false)} />}
     </div>
   );
 }

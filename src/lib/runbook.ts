@@ -16,14 +16,17 @@ export const VALIDATION_LABEL: Record<string, string> = {
   "prod-verified": "Verificata in produzione",
 };
 
+export const ENVIRONMENTS = ["lab", "dev", "staging", "prod"] as const;
+
 export interface RunbookFilter {
   risk: string;
   validation: string;
   domain: string;
+  environment: string;
   text: string;
 }
 
-export const EMPTY_FILTER: RunbookFilter = { risk: "", validation: "", domain: "", text: "" };
+export const EMPTY_FILTER: RunbookFilter = { risk: "", validation: "", domain: "", environment: "", text: "" };
 
 /** Top-level domain: "kubernetes/networking" -> "kubernetes". */
 export function rootDomain(domain: unknown): string {
@@ -41,6 +44,19 @@ export function filterProcedures(procs: Summary[], f: RunbookFilter): Summary[] 
       (!f.risk || p.meta.risk === f.risk) &&
       (!f.validation || p.meta.validation === f.validation) &&
       (!f.domain || rootDomain(p.meta.domain) === f.domain) &&
+      (!f.environment || (Array.isArray(p.meta.environments) && p.meta.environments.includes(f.environment))) &&
       (!text || p.id.toLowerCase().includes(text) || p.title.toLowerCase().includes(text)),
   );
+}
+
+/** Cover line describing what an export contains. */
+export function describeFilter(f: RunbookFilter): string {
+  const parts = [
+    f.domain && `Dominio: ${f.domain}`,
+    f.environment && `Ambiente: ${f.environment}`,
+    f.risk && `Rischio: ${RISK_LABEL[f.risk] ?? f.risk}`,
+    f.validation && `Validazione: ${VALIDATION_LABEL[f.validation] ?? f.validation}`,
+    f.text.trim() && `Testo: "${f.text.trim()}"`,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : "Tutte le procedure";
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, errorText } from "../api";
 import { RISK_LABEL, VALIDATION_LABEL } from "../lib/runbook";
-import type { Doc } from "../types";
+import type { Doc, HistoryEntry } from "../types";
 import { ExternalLink } from "./ExternalLink";
 import { Markdown } from "./Markdown";
 
@@ -43,7 +43,15 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
-export function DocView({ id, onOpen }: { id: string; onOpen: (id: string) => void }) {
+interface DocViewProps {
+  id: string;
+  onOpen: (id: string) => void;
+  onEdit?: (doc: Doc) => void;
+  /** Changes after a save or reload: the document is read again. */
+  refresh?: unknown;
+}
+
+export function DocView({ id, onOpen, onEdit, refresh }: DocViewProps) {
   const [doc, setDoc] = useState<Doc | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,7 +59,7 @@ export function DocView({ id, onOpen }: { id: string; onOpen: (id: string) => vo
     setDoc(null);
     setError(null);
     api.docGet(id).then(setDoc, (e) => setError(errorText(e)));
-  }, [id]);
+  }, [id, refresh]);
 
   if (error) return <p className="p-8 text-red-700">{error}</p>;
   if (!doc) return null;
@@ -60,10 +68,19 @@ export function DocView({ id, onOpen }: { id: string; onOpen: (id: string) => vo
 
   return (
     <article className="px-10 py-8">
-      <div className="text-xs font-medium tracking-wide text-stone-500">
-        {isProc ? `${doc.id} · ${String(m.domain)}` : doc.path}
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <div className="text-xs font-medium tracking-wide text-stone-500">
+            {isProc ? `${doc.id} · ${String(m.domain)}` : doc.path}
+          </div>
+          <h1 className="mt-1 text-2xl font-semibold">{doc.title}</h1>
+        </div>
+        {onEdit && (doc.kind === "procedure" || doc.kind === "term") && (
+          <button onClick={() => onEdit(doc)} className="shrink-0 rounded border border-stone-300 bg-white px-3 py-1.5 text-sm hover:border-teal-600">
+            Modifica
+          </button>
+        )}
       </div>
-      <h1 className="mt-1 text-2xl font-semibold">{doc.title}</h1>
 
       <div className="mt-3 flex flex-wrap gap-2">
         {isProc && <RiskBadge risk={m.risk} />}
@@ -122,6 +139,19 @@ export function DocView({ id, onOpen }: { id: string; onOpen: (id: string) => vo
                 </li>
               ))}
             </ul>
+          </div>
+        )}
+        {Array.isArray(m.history) && m.history.length > 0 && (
+          <div>
+            <h2 className="font-semibold">Versioni</h2>
+            <ol className="mt-2 space-y-1">
+              {[...(m.history as HistoryEntry[])].reverse().map((h) => (
+                <li key={h.version + h.date}>
+                  <span className="font-mono text-xs">{h.version}</span> <span className="text-stone-500">· {h.date}</span>
+                  {h.note && <span> · {h.note}</span>}
+                </li>
+              ))}
+            </ol>
           </div>
         )}
         <p className="text-stone-500">
