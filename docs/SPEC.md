@@ -2,7 +2,7 @@
 
 Engineering & Product Operations. Workstation personale, local-first, per Technical Product Owner e Production Engineer.
 
-Stato: bozza 0.2 · 2026-12-14
+Stato: bozza 0.3 · 2026-12-14
 
 ## 1. Scopo
 
@@ -69,12 +69,14 @@ Cartella con questa struttura:
       <lesson-slug>.md      # lezioni
   glossary/<term-slug>.md
   runbook/<ID>.md           # una procedura per file
+  inventory/<id>.md         # un asset per file (v0.3)
+  risks/<RISK-NNN>.md       # un rischio per file (v0.3)
   .stratum/                 # locale, in .gitignore
     index.db                # indice SQLite + FTS5, ricostruibile
   .gitignore
 ```
 
-Aree successive aggiungono cartelle (`inventory/`, `architecture/`, `decisions/`, `backlog/`, `labs/`) con la stessa convenzione.
+Aree successive aggiungono cartelle (`architecture/`, `decisions/`, `backlog/`, `labs/`) con la stessa convenzione.
 
 `stratum.yaml`:
 
@@ -91,7 +93,7 @@ Ogni file è un **documento**: frontmatter YAML + corpo Markdown. Campi comuni:
 | Campo | Tipo | Note |
 |---|---|---|
 | `id` | string | unico nel workspace, stabile |
-| `kind` | enum | `track`, `lesson`, `term`, `procedure` (poi `asset`, `adr`, `risk`, `backlog_item`, `lab`, `architecture`) |
+| `kind` | enum | `track`, `lesson`, `term`, `procedure`, `asset`, `risk` (poi `adr`, `backlog_item`, `lab`, `architecture`) |
 | `title` | string | |
 | `tags` | string[] | |
 | `tech` | string[] | tecnologie (`kubernetes`, `helm`, `mongodb`…) |
@@ -99,7 +101,7 @@ Ogni file è un **documento**: frontmatter YAML + corpo Markdown. Campi comuni:
 | `verified_at` | date? | ultima verifica umana del contenuto |
 | `links` | string[] | id di altri documenti (relazioni tra aree) |
 
-Le relazioni tra aree sono `links` per id. Il tipo di relazione nasce quando serve (v0.3+), non prima.
+Le relazioni generiche tra aree sono `links` per id, senza controllo. Le relazioni tipizzate sono campi dedicati con kind di destinazione verificato (§4.3): `asset.depends_on → asset`, `risk.assets → asset`.
 
 ### 4.3 Specializzazioni v0.1
 
@@ -143,6 +145,28 @@ sources:
 ...
 ```
 
+### 4.3.1 Specializzazioni v0.3
+
+**asset** — scheda di censimento. Id libero (lettere, cifre, `-`), proposto come `asset-<slug del nome>`.
+
+| Gruppo | Campi |
+|---|---|
+| Identificazione | `asset_type` (`service`, `database`, `queue`, `cache`, `cluster`, `storage`, `network`, `gateway`, `pipeline`, `repository`, `cloud`, `external`, `other`), `criticality` (`low`, `medium`, `high`, `critical`) |
+| Evidenza | `evidence` (`declared`, `detected`, `to-verify`), `evidence_date` (obbligatoria per `detected`) |
+| Ownership | `owner_team`, `technical_contact`, `functional_contact` |
+| Ciclo di vita | `lifecycle` (`planned`, `active`, `deprecated`, `retired`), `version` (versione software, testo libero), `end_of_support` |
+| Infrastruttura | `environments`, `cluster`, `namespace`, `aws_account`, `region` |
+| Deployment | `repository`, `pipeline`, `helm_chart` |
+| Dipendenze | `depends_on` (id di asset; un asset non dipende da sé stesso) |
+| Sicurezza | `exposure` (`internal`, `partner`, `public`), `auth` |
+| Affidabilità | `sla`, `slo` |
+| Backup | `backup_frequency`, `backup_retention`, `rpo`, `rto`, `last_restore_test` |
+| Qualità | `quality_gate`, `coverage` |
+
+Obbligatori: `asset_type`, `criticality`, `evidence`. Il corpo Markdown è la descrizione.
+
+**risk** — registro dei rischi. Id `RISK-<NNN>`. `probability` e `impact` interi 1–5, `status` (`open`, `mitigating`, `accepted`, `closed`), `owner`, `assets` (id di asset), `mitigation` (obbligatoria per `mitigating`), `review_date`. Punteggio = probabilità × impatto; livello alto ≥ 15, medio ≥ 8, basso altrimenti.
+
 ### 4.4 Validazione
 
 Al caricamento ogni documento viene validato. Un documento non valido **non blocca** il workspace: viene escluso dall'indice e segnalato con file, campo ed errore. Regole v0.1:
@@ -151,6 +175,8 @@ Al caricamento ogni documento viene validato. Un documento non valido **non bloc
 - `procedure.id` nel formato `RUN-<DOMINIO>-<NNN>`.
 - `procedure.risk = destructive` richiede `rollback` non vuoto.
 - `procedure.validation = prod-verified` richiede `verified_at`.
+- Campi data (`verified_at`, `end_of_support`, `last_restore_test`, `evidence_date`, `review_date`) in formato `YYYY-MM-DD`.
+- Riferimenti tipizzati (v0.3): l'id deve esistere ed essere del kind atteso. Un documento con un riferimento rotto è escluso dall'indice; l'esclusione si propaga a chi dipende da lui, fino a stabilità. Lo stesso controllo vale al salvataggio e all'import.
 
 ### 4.5 Indice
 
@@ -190,6 +216,10 @@ Il Production Engineering Pocket Runbook v1.1.0 (PDF) è la base del Runbook Stu
 
 Import da PDF dentro l'app: fuori scope. Il PDF non è un formato di scambio.
 
+### 5.1 Import generalizzato (v0.3)
+
+Lo stesso comando importa procedure, termini, asset e rischi, da YAML/JSON (`procedures:`, `terms:`, `assets:`, `risks:` o lista semplice) e da CSV. Nel CSV la prima riga sono i nomi dei campi, le liste usano `;` (`depends_on`, `environments`, `tags`…), `probability`/`impact` sono interi, la colonna `body` è il corpo. I riferimenti possono puntare al workspace o ad altre righe dello stesso file; una riga con riferimenti rotti è segnalata e non scritta, con propagazione a chi ne dipende.
+
 ### 5.2 Export PDF (v0.2)
 
 Dal Runbook si esporta la selezione corrente (filtri per dominio, ambiente, rischio, validazione, testo). Formati:
@@ -203,6 +233,10 @@ Dal Runbook si esporta la selezione corrente (filtri per dominio, ambiente, risc
 Ogni procedura stampa id, titolo, dominio, badge di rischio/validazione/categoria, ambienti, prerequisiti, rollback, versione con data, verifica, corpo, fonti. La copertina riporta titolo, numero di procedure, descrizione della selezione, data.
 
 Composizione con Typst incorporato come libreria: nessun download, font inclusi (Libertinus Serif, DejaVu Sans Mono). Il Markdown viene convertito in Typst con tutto il testo come letterale stringa, così nessun carattere del contenuto può essere interpretato come codice Typst.
+
+### 5.3 Export CSV dell'inventario (v0.3)
+
+L'inventario completo si esporta in CSV con colonne fisse (tutti i campi di §4.3.1 più `body`). Il file reimportato in un workspace vuoto ricrea gli stessi asset.
 
 ## 6. Architettura software
 
@@ -234,6 +268,8 @@ Comandi v0.1:
 | `doc_get(id)` | documento completo |
 | `search(query, limit)` | risultati FTS con snippet |
 | `procedures_import(path)` | import §5, restituisce report |
+| `documents_import(path, kind)` | import §5.1 per procedure, termini, asset, rischi (v0.3, sostituisce `procedures_import`) |
+| `inventory_export_csv(path)` | export §5.3 (v0.3) |
 | `doc_validate(meta, body)` | errori di validazione, senza scrivere (v0.2) |
 | `doc_save(request)` | crea o modifica secondo §4.6 (v0.2) |
 | `runbook_export(request)` | PDF §5.2, composto fuori dal thread UI (v0.2) |
@@ -254,7 +290,7 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 |---|---|---|
 | **v0.1 Foundation** | App desktop, workspace, indice SQLite/FTS5, navigazione, ricerca, Academy (lettura), Runbook (lettura), import procedure YAML/JSON, contenuto starter | §9 |
 | **v0.2 Runbook Studio** | Editor procedure e glossario, versioni, export PDF A5, booklet A4, A4 | §9.1 |
-| v0.3 Asset Inventory | Censimento manuale, ownership, dipendenze, evidenze, rischi, import/export | 50 asset con dipendenze navigabili |
+| **v0.3 Asset Inventory** | Censimento manuale, ownership, dipendenze, evidenze, rischi, import/export CSV | §9.2 |
 | v0.4 Architecture Studio | Canvas C4, AS-IS/TO-BE, diff, ADR, review engine | review contestuale su architettura demo |
 | v0.5 Infrastructure Studio | Editor K8s/Helm/Terraform, template EKS/Rancher | lint e render locali |
 | v0.6 Product Governance | Backlog, debito, rischi, RACI, prioritizzazione, onboarding 90 gg, report | report periodico generato dal workspace |
@@ -286,6 +322,18 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 6. Termini del glossario creabili e modificabili.
 7. Export della selezione filtrata in A5, booklet A4 e A4; il booklet stampato fronte-retro e piegato dà le pagine in ordine.
 8. `cargo test` e `npm test` verdi.
+
+## 9.2 Criteri di accettazione v0.3
+
+1. Asset e rischi si creano e si modificano dall'editor; l'editor è guidato da uno schema per kind (procedure, termini, asset, rischi).
+2. Le dipendenze si scelgono da un elenco degli asset esistenti; un riferimento a un asset inesistente blocca il salvataggio.
+3. La scheda di un asset mostra: dipende da, usato da, impatto transitivo se non disponibile (con distanza), rischi collegati; ogni voce porta all'asset o al rischio.
+4. Cruscotto: asset censiti, da verificare, senza team, database/storage critici senza restore test, rischi aperti; conteggio per tipo.
+5. Filtri per tipo, criticità, evidenza, team, testo.
+6. Registro rischi ordinato per punteggio, matrice 5×5 dei rischi aperti, chiusi nascosti per default.
+7. Import CSV/YAML di asset e rischi con report; export CSV dell'inventario reimportabile.
+8. Con 50+ asset la navigazione delle dipendenze resta immediata.
+9. `cargo test` e `npm test` verdi.
 
 ## 10. Fuori scope dichiarato
 

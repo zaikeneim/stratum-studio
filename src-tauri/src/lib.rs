@@ -6,7 +6,6 @@ mod index;
 mod workspace;
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State};
@@ -118,15 +117,27 @@ fn search(state: State<AppState>, query: String, limit: Option<u32>) -> Result<V
     with_ws(&state, |ws| ws.index.search(&query, limit.unwrap_or(20).min(100)))
 }
 
+/// Imports YAML/JSON/CSV documents of one kind (procedure, term, asset, risk).
 #[tauri::command]
-fn procedures_import(app: AppHandle, state: State<AppState>, path: String) -> Result<(import::Report, Status), String> {
+fn documents_import(app: AppHandle, state: State<AppState>, path: String, kind: String) -> Result<(import::Report, Status), String> {
     let root = with_ws(&state, |ws| Ok(ws.root.clone()))?;
-    let existing: HashSet<String> = with_ws(&state, |ws| {
-        Ok(ws.index.list("procedure")?.into_iter().map(|s| s.id).collect())
-    })?;
-    let report = import::import_procedures(&root, Path::new(&path), &existing)?;
+    let existing = with_ws(&state, |ws| ws.index.kinds())?;
+    let report = import::import_documents(&root, Path::new(&path), &kind, &existing)?;
     let status = load(&app, &state, &root)?;
     Ok((report, status))
+}
+
+/// Writes the whole inventory as CSV (SPEC §5.3).
+#[tauri::command]
+fn inventory_export_csv(state: State<AppState>, path: String) -> Result<usize, String> {
+    if !path.to_ascii_lowercase().ends_with(".csv") {
+        return Err("il file di destinazione deve avere estensione .csv".into());
+    }
+    let assets = with_ws(&state, |ws| {
+        ws.index.list("asset")?.into_iter().map(|s| ws.index.get(&s.id)?.ok_or("indice incoerente".to_string())).collect::<Result<Vec<_>, _>>()
+    })?;
+    std::fs::write(&path, import::assets_csv(&assets)?).map_err(workspace::io_err)?;
+    Ok(assets.len())
 }
 
 /// Validation errors for a draft, without writing anything.
@@ -195,7 +206,8 @@ pub fn run() {
             doc_list,
             doc_get,
             search,
-            procedures_import,
+            documents_import,
+            inventory_export_csv,
             doc_validate,
             doc_save,
             runbook_export

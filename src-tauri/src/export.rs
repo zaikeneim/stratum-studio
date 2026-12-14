@@ -431,7 +431,7 @@ fn write_samples() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut docs = vec![crate::doc::parse("r.md", &std::fs::read_to_string(root.join("content/starter/runbook/RUN-K8S-023.md")).unwrap()).unwrap()];
     let tmp = tempfile::tempdir().unwrap();
-    crate::import::import_procedures(tmp.path(), &root.join("examples/procedures.sample.yaml"), &Default::default()).unwrap();
+    crate::import::import_documents(tmp.path(), &root.join("examples/procedures.sample.yaml"), "procedure", &Default::default()).unwrap();
     for f in std::fs::read_dir(tmp.path().join("runbook")).unwrap() {
         let p = f.unwrap().path();
         docs.push(crate::doc::parse("r.md", &std::fs::read_to_string(p).unwrap()).unwrap());

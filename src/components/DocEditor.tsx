@@ -1,17 +1,24 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, errorText } from "../api";
-import { formFromMeta, localToday, metaFromForm, nextProcedureId, termId, type Form } from "../lib/editor";
-import { RISK_LABEL, RISKS, VALIDATION_LABEL, VALIDATIONS } from "../lib/runbook";
-import type { Bump, Doc, Status } from "../types";
+import { formFromMeta, groups, initialId, localToday, metaFromForm, slugId, type EditableKind, type Field, type Form } from "../lib/editor";
+import type { Bump, Doc, Status, Summary } from "../types";
 import { Markdown } from "./Markdown";
 
-const CATEGORIES = ["triage", "diagnosis", "remediation", "backup", "dr", "checklist"];
-const ENVIRONMENTS = ["lab", "dev", "staging", "prod"];
+const TEMPLATES: Partial<Record<EditableKind, string>> = {
+  procedure: "## Obiettivo\n\n\n## Procedura\n\n1. \n\n```\n\n```\n\n## Verifica\n\n",
+  asset: "## Descrizione\n\n\n## Note operative\n\n",
+  risk: "## Scenario\n\n\n## Conseguenze\n\n",
+};
 
-const PROCEDURE_TEMPLATE = "## Obiettivo\n\n\n## Procedura\n\n1. \n\n```\n\n```\n\n## Verifica\n\n";
+const NEW_TITLE: Record<EditableKind, string> = {
+  procedure: "Nuova procedura",
+  term: "Nuovo termine",
+  asset: "Nuovo asset",
+  risk: "Nuovo rischio",
+};
 
 interface Props {
-  kind: "procedure" | "term";
+  kind: EditableKind;
   /** Document being edited; absent when creating. */
   doc?: Doc;
   existingIds: string[];
@@ -21,26 +28,43 @@ interface Props {
 
 const input = "w-full rounded border border-stone-300 bg-white px-2 py-1.5 text-sm";
 
-function Label({ text, children, hint }: { text: string; children: React.ReactNode; hint?: string }) {
+function RefsPicker({ value, options, onChange, self }: { value: string[]; options: Summary[]; onChange: (v: string[]) => void; self?: string }) {
+  const [filter, setFilter] = useState("");
+  const q = filter.trim().toLowerCase();
+  const visible = options.filter((o) => o.id !== self && (!q || o.id.includes(q) || o.title.toLowerCase().includes(q)));
+  const missing = value.filter((v) => !options.some((o) => o.id === v));
   return (
-    <label className="block">
-      <span className="text-xs font-semibold tracking-wide text-stone-600 uppercase">{text}</span>
-      {hint && <span className="ml-2 text-xs text-stone-500">{hint}</span>}
-      <div className="mt-1">{children}</div>
-    </label>
+    <div className="rounded border border-stone-300 bg-white">
+      <input className="w-full border-b border-stone-200 px-2 py-1 text-sm outline-none" placeholder={`Filtra (${value.length} selezionati)`} value={filter} onChange={(e) => setFilter(e.target.value)} />
+      <div className="max-h-40 overflow-y-auto py-1">
+        {missing.map((m) => (
+          <label key={m} className="flex items-center gap-2 px-2 py-0.5 text-sm text-red-700">
+            <input type="checkbox" checked onChange={() => onChange(value.filter((v) => v !== m))} />
+            <span className="font-mono text-xs">{m}</span> (non esiste)
+          </label>
+        ))}
+        {visible.map((o) => (
+          <label key={o.id} className="flex items-center gap-2 px-2 py-0.5 text-sm">
+            <input type="checkbox" checked={value.includes(o.id)} onChange={(e) => onChange(e.target.checked ? [...value, o.id] : value.filter((v) => v !== o.id))} />
+            <span className="truncate">{o.title}</span>
+            <span className="ml-auto shrink-0 font-mono text-xs text-stone-400">{o.id}</span>
+          </label>
+        ))}
+        {options.length === 0 && <p className="px-2 py-1 text-sm text-stone-500">Nessun asset nel workspace.</p>}
+      </div>
+    </div>
   );
 }
 
 export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) {
   const creating = !doc;
-  const initial = useMemo(
-    () =>
-      doc
-        ? formFromMeta(doc.meta, doc.body)
-        : formFromMeta({ id: kind === "procedure" ? nextProcedureId(existingIds, "K8S") : "" }, kind === "procedure" ? PROCEDURE_TEMPLATE : ""),
-    [doc, kind, existingIds],
+  const start = useMemo(() => initialId(kind, existingIds), [kind, existingIds]);
+  const initial = useMemo<Form>(
+    () => (doc ? formFromMeta(kind, doc.meta, doc.body) : formFromMeta(kind, { id: start.id }, TEMPLATES[kind] ?? "", true)),
+    [doc, kind, start],
   );
   const [form, setForm] = useState<Form>(initial);
+  const [assets, setAssets] = useState<Summary[]>([]);
   const [bump, setBump] = useState<Bump>("patch");
   const [note, setNote] = useState("");
   const [preview, setPreview] = useState(false);
@@ -52,6 +76,11 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
   const meta = useMemo(() => metaFromForm(kind, doc?.meta ?? {}, form), [kind, doc, form]);
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
   const today = localToday();
+  const values = form.values;
+
+  useEffect(() => {
+    api.docList("asset").then(setAssets, () => setAssets([]));
+  }, []);
 
   // Live validation by the backend: the same rules that guard the save.
   useEffect(() => {
@@ -59,9 +88,15 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
     return () => clearTimeout(t);
   }, [meta, form.body]);
 
-  const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
-  const text = (key: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
-    set(key, e.target.value as never);
+  const setValue = (key: string, value: string | string[]) =>
+    setForm((f) => {
+      const next = { ...f.values, [key]: value };
+      // New terms and assets: the id follows the title until edited by hand.
+      if (key === "title" && creating && start.fromTitle && (f.values.id === "" || f.values.id === slugId(start.fromTitle, String(f.values.title)))) {
+        next.id = slugId(start.fromTitle, String(value));
+      }
+      return { ...f, values: next };
+    });
 
   const save = async () => {
     setSaving(true);
@@ -85,14 +120,78 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
   };
 
   const cancel = () => (dirty && !confirmDiscard ? setConfirmDiscard(true) : onCancel());
-  const isProc = kind === "procedure";
+
+  const renderField = (f: Field) => {
+    const v = values[f.key];
+    const str = typeof v === "string" ? v : "";
+    const list = Array.isArray(v) ? v : [];
+    let control: React.ReactNode;
+    switch (f.type) {
+      case "textarea":
+      case "lines":
+        control = <textarea className={input} rows={f.type === "lines" ? 3 : 2} value={str} onChange={(e) => setValue(f.key, e.target.value)} />;
+        break;
+      case "select":
+      case "int":
+        control = (
+          <select className={input} value={str} onChange={(e) => setValue(f.key, e.target.value)}>
+            {f.optional && <option value="">—</option>}
+            {f.options?.map((o) => <option key={o} value={o}>{f.labels?.[o] ?? o}</option>)}
+          </select>
+        );
+        break;
+      case "multi":
+        control = (
+          <div className="flex flex-wrap gap-x-4 text-sm">
+            {f.options?.map((o) => (
+              <label key={o} className="flex items-center gap-1.5">
+                <input type="checkbox" checked={list.includes(o)} onChange={(e) => setValue(f.key, e.target.checked ? f.options!.filter((x) => x === o || list.includes(x)) : list.filter((x) => x !== o))} />
+                {o}
+              </label>
+            ))}
+          </div>
+        );
+        break;
+      case "refs":
+        control = <RefsPicker value={list} options={assets} self={String(values.id)} onChange={(x) => setValue(f.key, x)} />;
+        break;
+      case "date":
+        control = (
+          <div className="flex gap-2">
+            <input type="date" className={input} value={str} onChange={(e) => setValue(f.key, e.target.value)} />
+            <button type="button" onClick={() => setValue(f.key, today)} className="rounded border border-stone-300 px-2 text-sm hover:bg-stone-100">Oggi</button>
+          </div>
+        );
+        break;
+      default:
+        control = (
+          <input
+            className={`${input} ${f.key === "id" ? "font-mono" : ""}`}
+            placeholder={f.placeholder}
+            value={str}
+            readOnly={f.key === "id" && !creating}
+            onChange={(e) => setValue(f.key, e.target.value)}
+          />
+        );
+    }
+    const hint = f.key === "id" && !creating ? "non modificabile" : f.hint;
+    const isGroupLabel = f.type === "multi" || f.type === "refs";
+    const Wrapper = isGroupLabel ? "div" : "label";
+    return (
+      <Wrapper key={f.key} className="block" data-field={f.key}>
+        <span className="text-xs font-semibold tracking-wide text-stone-600 uppercase">{f.label}</span>
+        {hint && <span className="ml-2 text-xs text-stone-500">{hint}</span>}
+        <div className="mt-1">{control}</div>
+      </Wrapper>
+    );
+  };
 
   return (
     <div className="fixed inset-0 z-20 flex flex-col bg-stone-50" role="dialog" aria-label="Editor">
       <header className="flex items-center justify-between border-b border-stone-200 bg-white px-6 py-3">
         <div>
-          <div className="text-xs text-stone-500">{creating ? (isProc ? "Nuova procedura" : "Nuovo termine") : `Modifica ${doc.path}`}</div>
-          <div className="font-semibold">{form.title || "Senza titolo"}</div>
+          <div className="text-xs text-stone-500">{creating ? NEW_TITLE[kind] : `Modifica ${doc.path}`}</div>
+          <div className="font-semibold">{String(values.title) || "Senza titolo"}</div>
         </div>
         <div className="flex items-center gap-2">
           {confirmDiscard && <span className="text-sm text-amber-800">Modifiche non salvate.</span>}
@@ -117,92 +216,13 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
       )}
 
       <div className="flex min-h-0 flex-1">
-        <aside className="w-[420px] shrink-0 space-y-4 overflow-y-auto border-r border-stone-200 p-5">
-          <Label text="Id" hint={creating ? (isProc ? "RUN-<DOMINIO>-<NNN>" : "lettere, cifre, '-'") : "non modificabile"}>
-            <input className={`${input} font-mono`} value={form.id} onChange={text("id")} readOnly={!creating} />
-          </Label>
-          <Label text="Titolo">
-            <input
-              className={input}
-              value={form.title}
-              onChange={(e) => {
-                const title = e.target.value;
-                setForm((f) => ({ ...f, title, id: creating && !isProc && (f.id === "" || f.id === termId(f.title)) ? termId(title) : f.id }));
-              }}
-            />
-          </Label>
-
-          {isProc && (
-            <>
-              <div className="grid grid-cols-2 gap-3">
-                <Label text="Dominio">
-                  <input className={input} placeholder="kubernetes/networking" value={form.domain} onChange={text("domain")} />
-                </Label>
-                <Label text="Categoria">
-                  <select className={input} value={form.category} onChange={text("category")}>
-                    {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-                  </select>
-                </Label>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <Label text="Rischio">
-                  <select className={input} value={form.risk} onChange={text("risk")}>
-                    {RISKS.map((r) => <option key={r} value={r}>{RISK_LABEL[r]}</option>)}
-                  </select>
-                </Label>
-                <Label text="Validazione">
-                  <select className={input} value={form.validation} onChange={text("validation")}>
-                    {VALIDATIONS.map((v) => <option key={v} value={v}>{VALIDATION_LABEL[v]}</option>)}
-                  </select>
-                </Label>
-              </div>
-              <fieldset>
-                <legend className="text-xs font-semibold tracking-wide text-stone-600 uppercase">Ambienti</legend>
-                <div className="mt-1 flex gap-4 text-sm">
-                  {ENVIRONMENTS.map((env) => (
-                    <label key={env} className="flex items-center gap-1.5">
-                      <input
-                        type="checkbox"
-                        checked={form.environments.includes(env)}
-                        onChange={(e) =>
-                          set("environments", e.target.checked ? ENVIRONMENTS.filter((x) => x === env || form.environments.includes(x)) : form.environments.filter((x) => x !== env))
-                        }
-                      />
-                      {env}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              <Label text="Prerequisiti" hint="uno per riga">
-                <textarea className={input} rows={3} value={form.prerequisites} onChange={text("prerequisites")} />
-              </Label>
-              <Label text="Rollback" hint={form.risk === "destructive" ? "obbligatorio" : undefined}>
-                <textarea className={input} rows={2} value={form.rollback} onChange={text("rollback")} />
-              </Label>
-            </>
-          )}
-
-          <Label text="Verificato il" hint={form.validation === "prod-verified" && isProc ? "obbligatorio per prod-verified" : undefined}>
-            <div className="flex gap-2">
-              <input type="date" className={input} value={form.verified_at} onChange={text("verified_at")} />
-              <button type="button" onClick={() => set("verified_at", today)} className="rounded border border-stone-300 px-2 text-sm hover:bg-stone-100">Oggi</button>
-            </div>
-          </Label>
-
-          {!isProc && (
-            <Label text="Sinonimi" hint="separati da virgola">
-              <input className={input} value={form.aliases} onChange={text("aliases")} />
-            </Label>
-          )}
-          <Label text="Tecnologie" hint="separate da virgola">
-            <input className={input} value={form.tech} onChange={text("tech")} />
-          </Label>
-          <Label text="Tag" hint="separati da virgola">
-            <input className={input} value={form.tags} onChange={text("tags")} />
-          </Label>
-          <Label text="Collegati" hint="id separati da virgola">
-            <input className={`${input} font-mono`} value={form.links} onChange={text("links")} />
-          </Label>
+        <aside className="w-[440px] shrink-0 space-y-5 overflow-y-auto border-r border-stone-200 p-5">
+          {groups(kind).map(([group, fields]) => (
+            <section key={group || "main"} className="space-y-3">
+              {group && <h3 className="border-b border-stone-200 pb-1 text-sm font-semibold text-stone-800">{group}</h3>}
+              {fields.map(renderField)}
+            </section>
+          ))}
 
           <fieldset>
             <legend className="text-xs font-semibold tracking-wide text-stone-600 uppercase">Fonti</legend>
@@ -210,17 +230,17 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
               {form.sources.map((s, i) => (
                 <div key={i} className="flex gap-2">
                   <div className="min-w-0 flex-1 space-y-1">
-                    <input className={input} placeholder="Titolo" value={s.title} onChange={(e) => set("sources", form.sources.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
-                    <input className={input} placeholder="https://…" value={s.url ?? ""} onChange={(e) => set("sources", form.sources.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)))} />
+                    <input className={input} placeholder="Titolo" value={s.title} onChange={(e) => setForm((f) => ({ ...f, sources: f.sources.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) }))} />
+                    <input className={input} placeholder="https://…" value={s.url ?? ""} onChange={(e) => setForm((f) => ({ ...f, sources: f.sources.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) }))} />
                   </div>
-                  <button type="button" aria-label="Rimuovi fonte" onClick={() => set("sources", form.sources.filter((_, j) => j !== i))} className="self-start px-2 text-stone-500 hover:text-red-700">✕</button>
+                  <button type="button" aria-label="Rimuovi fonte" onClick={() => setForm((f) => ({ ...f, sources: f.sources.filter((_, j) => j !== i) }))} className="self-start px-2 text-stone-500 hover:text-red-700">✕</button>
                 </div>
               ))}
-              <button type="button" onClick={() => set("sources", [...form.sources, { title: "", url: "" }])} className="text-sm text-teal-700 hover:underline">+ Aggiungi fonte</button>
+              <button type="button" onClick={() => setForm((f) => ({ ...f, sources: [...f.sources, { title: "", url: "" }] }))} className="text-sm text-teal-700 hover:underline">+ Aggiungi fonte</button>
             </div>
           </fieldset>
 
-          {isProc && (
+          {kind === "procedure" && (
             <div className="space-y-3 rounded-lg border border-stone-200 bg-white p-3">
               <div className="text-xs font-semibold tracking-wide text-stone-600 uppercase">Versione</div>
               {creating ? (
@@ -257,7 +277,7 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
               aria-label="Corpo Markdown"
               className="flex-1 resize-none bg-white p-6 font-mono text-[13px] leading-6 outline-none"
               value={form.body}
-              onChange={text("body")}
+              onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))}
               spellCheck={false}
             />
           )}

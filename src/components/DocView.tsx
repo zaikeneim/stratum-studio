@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, errorText } from "../api";
+import { ASSET_TYPE_LABEL, CRITICALITY_LABEL, EVIDENCE_LABEL, groups, RISK_STATUS_LABEL, type EditableKind } from "../lib/editor";
 import { RISK_LABEL, VALIDATION_LABEL } from "../lib/runbook";
-import type { Doc, HistoryEntry } from "../types";
+import type { Doc, HistoryEntry, Meta } from "../types";
 import { ExternalLink } from "./ExternalLink";
 import { Markdown } from "./Markdown";
 
@@ -20,6 +21,23 @@ const VALIDATION_STYLE: Record<string, string> = {
 
 export function Badge({ className, children }: { className?: string; children: React.ReactNode }) {
   return <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${className ?? "bg-stone-200 text-stone-700"}`}>{children}</span>;
+}
+
+const CRITICALITY_STYLE: Record<string, string> = {
+  critical: "bg-red-100 text-red-800",
+  high: "bg-amber-100 text-amber-900",
+  medium: "bg-sky-100 text-sky-800",
+  low: "bg-stone-200 text-stone-700",
+};
+
+export function CriticalityBadge({ value }: { value: unknown }) {
+  const v = String(value);
+  return <Badge className={CRITICALITY_STYLE[v]}>{CRITICALITY_LABEL[v] ?? v}</Badge>;
+}
+
+export function EvidenceBadge({ value }: { value: unknown }) {
+  const v = String(value);
+  return <Badge className={v === "to-verify" ? "bg-amber-50 text-amber-800 ring-1 ring-amber-300" : "bg-white text-stone-600 ring-1 ring-stone-200"}>{EVIDENCE_LABEL[v] ?? v}</Badge>;
 }
 
 export function RiskBadge({ risk }: { risk: unknown }) {
@@ -41,6 +59,41 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
+/** Fields shown in a card elsewhere (header, badges, relations panels). */
+const SHOWN_ELSEWHERE = new Set([
+  "id", "title", "tags", "tech", "links", "depends_on", "assets", // header and relation panels
+  "asset_type", "criticality", "evidence", "status", "probability", "impact", // badges and score panel
+]);
+
+/** Schema-driven card of the filled-in fields of an asset or risk. */
+function SchemaCard({ kind, meta }: { kind: EditableKind; meta: Meta }) {
+  const sections = groups(kind)
+    .map(([group, fields]) => [group, fields.filter((f) => !SHOWN_ELSEWHERE.has(f.key) && meta[f.key] !== undefined && meta[f.key] !== "")] as const)
+    .filter(([, fields]) => fields.length > 0);
+  if (sections.length === 0) return null;
+  return (
+    <div className="mt-6 grid max-w-3xl grid-cols-2 gap-x-8 gap-y-4 rounded-lg border border-stone-200 bg-white p-5">
+      {sections.map(([group, fields]) => (
+        <div key={group || "main"}>
+          {group && <div className="mb-1 text-xs font-semibold tracking-wide text-stone-500 uppercase">{group}</div>}
+          <dl className="space-y-0.5 text-sm">
+            {fields.map((f) => {
+              const v = meta[f.key];
+              const text = Array.isArray(v) ? v.join(", ") : f.labels?.[String(v)] ?? String(v);
+              return (
+                <div key={f.key} className="flex gap-2">
+                  <dt className="shrink-0 text-stone-500">{f.label}:</dt>
+                  <dd>{text}</dd>
+                </div>
+              );
+            })}
+          </dl>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
 interface DocViewProps {
@@ -49,9 +102,11 @@ interface DocViewProps {
   onEdit?: (doc: Doc) => void;
   /** Changes after a save or reload: the document is read again. */
   refresh?: unknown;
+  /** Area-specific panels, shown between the card and the body. */
+  children?: React.ReactNode;
 }
 
-export function DocView({ id, onOpen, onEdit, refresh }: DocViewProps) {
+export function DocView({ id, onOpen, onEdit, refresh, children }: DocViewProps) {
   const [doc, setDoc] = useState<Doc | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -75,7 +130,7 @@ export function DocView({ id, onOpen, onEdit, refresh }: DocViewProps) {
           </div>
           <h1 className="mt-1 text-2xl font-semibold">{doc.title}</h1>
         </div>
-        {onEdit && (doc.kind === "procedure" || doc.kind === "term") && (
+        {onEdit && ["procedure", "term", "asset", "risk"].includes(doc.kind) && (
           <button onClick={() => onEdit(doc)} className="shrink-0 rounded border border-stone-300 bg-white px-3 py-1.5 text-sm hover:border-teal-600">
             Modifica
           </button>
@@ -86,6 +141,10 @@ export function DocView({ id, onOpen, onEdit, refresh }: DocViewProps) {
         {isProc && <RiskBadge risk={m.risk} />}
         {isProc && <ValidationBadge validation={m.validation} />}
         {isProc && <Badge>{String(m.category)}</Badge>}
+        {doc.kind === "asset" && <CriticalityBadge value={m.criticality} />}
+        {doc.kind === "asset" && <Badge>{ASSET_TYPE_LABEL[String(m.asset_type)] ?? String(m.asset_type)}</Badge>}
+        {doc.kind === "asset" && <EvidenceBadge value={m.evidence} />}
+        {doc.kind === "risk" && <Badge>{RISK_STATUS_LABEL[String(m.status)] ?? String(m.status)}</Badge>}
         {typeof m.level === "string" && <Badge>{m.level}</Badge>}
         {strings(m.tech).map((t) => (
           <Badge key={t} className="bg-indigo-50 text-indigo-800">{t}</Badge>
@@ -107,6 +166,9 @@ export function DocView({ id, onOpen, onEdit, refresh }: DocViewProps) {
           <Field label="Rollback">{typeof m.rollback === "string" ? m.rollback : "—"}</Field>
         </dl>
       )}
+
+      {(doc.kind === "asset" || doc.kind === "risk") && <SchemaCard kind={doc.kind} meta={m} />}
+      {children}
 
       {strings(m.aliases).length > 0 && <p className="mt-4 text-sm text-stone-600">Anche: {strings(m.aliases).join(", ")}</p>}
 

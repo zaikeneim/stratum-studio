@@ -4,7 +4,7 @@ use crate::doc::{self, Doc};
 use crate::index::Index;
 use include_dir::{include_dir, Dir};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -101,17 +101,28 @@ fn load_docs(root: &Path) -> Result<(Vec<Doc>, Vec<Issue>), String> {
         }
     }
 
-    // Cross-document rule: a lesson must point to an existing track.
-    let tracks: HashSet<String> =
-        docs.iter().filter(|d| d.kind == "track").map(|d| d.id.clone()).collect();
-    docs.retain(|d| {
-        let track = d.meta["track"].as_str().unwrap_or_default();
-        if d.kind == "lesson" && !tracks.contains(track) {
-            issues.push(Issue { path: d.path.clone(), errors: vec![format!("track inesistente: {track}")] });
-            return false;
+    // Cross-document rules: lessons point to an existing track, typed
+    // references point to existing documents of the right kind. Excluding a
+    // document can break references to it, so repeat until nothing changes.
+    loop {
+        let kinds: HashMap<String, String> = docs.iter().map(|d| (d.id.clone(), d.kind.clone())).collect();
+        let before = docs.len();
+        docs.retain(|d| {
+            let mut errors = doc::check_references(&d.meta, |id| kinds.get(id).cloned());
+            let track = d.meta["track"].as_str().unwrap_or_default();
+            if d.kind == "lesson" && kinds.get(track).map(String::as_str) != Some("track") {
+                errors.push(format!("track inesistente: {track}"));
+            }
+            if errors.is_empty() {
+                return true;
+            }
+            issues.push(Issue { path: d.path.clone(), errors });
+            false
+        });
+        if docs.len() == before {
+            break;
         }
-        true
-    });
+    }
     Ok((docs, issues))
 }
 
@@ -153,6 +164,22 @@ mod tests {
         assert_eq!(ws.index.list("track").unwrap().len(), 12);
         assert!(!ws.index.list("lesson").unwrap().is_empty());
         assert!(!ws.index.list("procedure").unwrap().is_empty());
+    }
+
+    #[test]
+    fn broken_references_exclude_in_cascade() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("ws");
+        create(&root, "T", WorkspaceKind::Company, false).unwrap();
+        fs::create_dir_all(root.join("inventory")).unwrap();
+        let asset = |id: &str, deps: &str| format!("---\nid: {id}\nkind: asset\ntitle: {id}\nasset_type: service\ncriticality: low\nevidence: declared\ndepends_on: [{deps}]\n---\n");
+        fs::write(root.join("inventory/a.md"), asset("asset-a", "asset-b")).unwrap();
+        fs::write(root.join("inventory/b.md"), asset("asset-b", "asset-missing")).unwrap();
+        fs::write(root.join("inventory/c.md"), asset("asset-c", "")).unwrap();
+        let ws = open(&root).unwrap();
+        let ids: Vec<String> = ws.index.list("asset").unwrap().into_iter().map(|s| s.id).collect();
+        assert_eq!(ids, vec!["asset-c"]);
+        assert_eq!(ws.issues.len(), 2, "{:?}", ws.issues);
     }
 
     #[test]

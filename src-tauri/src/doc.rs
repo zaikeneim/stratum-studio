@@ -18,12 +18,58 @@ pub struct Doc {
     pub revision: String,
 }
 
-pub const KINDS: &[&str] = &["track", "lesson", "term", "procedure"];
+pub const KINDS: &[&str] = &["track", "lesson", "term", "procedure", "asset", "risk"];
 pub const RISKS: &[&str] = &["read-only", "write", "destructive"];
 pub const ENVIRONMENTS: &[&str] = &["lab", "dev", "staging", "prod"];
 pub const VALIDATIONS: &[&str] = &["draft", "doc-verified", "lab-tested", "prod-verified"];
 pub const CATEGORIES: &[&str] = &["triage", "diagnosis", "remediation", "backup", "dr", "checklist"];
 pub const LEVELS: &[&str] = &["base", "intermedio", "avanzato"];
+pub const ASSET_TYPES: &[&str] = &[
+    "service", "database", "queue", "cache", "cluster", "storage", "network", "gateway",
+    "pipeline", "repository", "cloud", "external", "other",
+];
+pub const CRITICALITY: &[&str] = &["low", "medium", "high", "critical"];
+pub const LIFECYCLE: &[&str] = &["planned", "active", "deprecated", "retired"];
+/// Provenance of inventory data (SPEC §2.4).
+pub const EVIDENCE: &[&str] = &["declared", "detected", "to-verify"];
+pub const EXPOSURE: &[&str] = &["internal", "partner", "public"];
+pub const RISK_STATUS: &[&str] = &["open", "mitigating", "accepted", "closed"];
+const DATE_FIELDS: &[&str] = &["verified_at", "end_of_support", "last_restore_test", "evidence_date", "review_date"];
+
+/// Fields that hold ids of other documents, with the kind they must point to.
+const REFERENCES: &[(&str, &str, &str)] = &[
+    // (document kind, field, target kind)
+    ("asset", "depends_on", "asset"),
+    ("risk", "assets", "asset"),
+];
+
+/// `(field, target kind, id)` for every typed reference in a document.
+pub fn references(meta: &Value) -> Vec<(&'static str, &'static str, String)> {
+    let kind = meta["kind"].as_str().unwrap_or_default();
+    REFERENCES
+        .iter()
+        .filter(|(k, _, _)| *k == kind)
+        .flat_map(|(_, field, target)| {
+            meta[*field]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v.as_str().map(|id| (*field, *target, id.to_string())))
+        })
+        .collect()
+}
+
+/// Checks references against existing documents; `kind_of(id)` returns the kind of a known id.
+pub fn check_references(meta: &Value, kind_of: impl Fn(&str) -> Option<String>) -> Vec<String> {
+    references(meta)
+        .into_iter()
+        .filter_map(|(field, target, id)| match kind_of(&id) {
+            Some(k) if k == target => None,
+            Some(k) => Some(format!("{field}: {id} è un {k}, non un {target}")),
+            None => Some(format!("{field}: {id} non esiste")),
+        })
+        .collect()
+}
 
 /// Splits `---\n<yaml>\n---\n<body>` into frontmatter and body.
 pub fn split_frontmatter(text: &str) -> Result<(&str, &str), String> {
@@ -104,7 +150,7 @@ fn validate(map: &Map<String, Value>) -> Vec<String> {
             e.push(format!("campo obbligatorio mancante: {key}"));
         }
     }
-    for key in ["tags", "tech", "links", "aliases", "prerequisites"] {
+    for key in ["tags", "tech", "links", "aliases", "prerequisites", "depends_on", "assets"] {
         if map.contains_key(key) && str_list(map, key).is_none() {
             e.push(format!("{key} deve essere una lista di stringhe"));
         }
@@ -117,14 +163,11 @@ fn validate(map: &Map<String, Value>) -> Vec<String> {
             e.push("sources deve essere una lista di oggetti con 'title'".into());
         }
     }
-    if let Some(v) = map.get("verified_at") {
-        if !v.as_str().is_some_and(crate::edit::is_date) {
-            e.push("verified_at deve essere una data YYYY-MM-DD".into());
-        }
-    }
-    if let Some(v) = map.get("version") {
-        if !v.as_str().is_some_and(|v| crate::edit::parse_semver(v).is_some()) {
-            e.push("version deve essere semver, es. 1.2.0".into());
+    for key in DATE_FIELDS {
+        if let Some(v) = map.get(*key) {
+            if !v.as_str().is_some_and(crate::edit::is_date) {
+                e.push(format!("{key} deve essere una data YYYY-MM-DD"));
+            }
         }
     }
     if let Some(h) = map.get("history") {
@@ -147,6 +190,8 @@ fn validate(map: &Map<String, Value>) -> Vec<String> {
         }
         "term" => {}
         "procedure" => validate_procedure(map, &mut e),
+        "asset" => validate_asset(map, &mut e),
+        "risk" => validate_risk(map, &mut e),
         other => e.push(format!("kind sconosciuto: {other} (ammessi: {})", KINDS.join(", "))),
     }
     e
@@ -160,6 +205,12 @@ fn validate_procedure(map: &Map<String, Value>, e: &mut Vec<String>) {
     }
     if str_field(map, "domain").is_none() {
         e.push("campo obbligatorio mancante: domain".into());
+    }
+    // Content version of the procedure (assets use `version` for software versions).
+    if let Some(v) = map.get("version") {
+        if !v.as_str().is_some_and(|v| crate::edit::parse_semver(v).is_some()) {
+            e.push("version deve essere semver, es. 1.2.0".into());
+        }
     }
     enum_field(map, "category", CATEGORIES, true, e);
     enum_field(map, "risk", RISKS, true, e);
@@ -178,6 +229,48 @@ fn validate_procedure(map: &Map<String, Value>, e: &mut Vec<String>) {
     if str_field(map, "validation") == Some("prod-verified") && !map.contains_key("verified_at") {
         e.push("validation prod-verified richiede verified_at".into());
     }
+}
+
+fn validate_asset(map: &Map<String, Value>, e: &mut Vec<String>) {
+    enum_field(map, "asset_type", ASSET_TYPES, true, e);
+    enum_field(map, "criticality", CRITICALITY, true, e);
+    enum_field(map, "evidence", EVIDENCE, true, e);
+    enum_field(map, "lifecycle", LIFECYCLE, false, e);
+    enum_field(map, "exposure", EXPOSURE, false, e);
+    if let Some(envs) = str_list(map, "environments") {
+        for env in envs.iter().filter(|v| !ENVIRONMENTS.contains(&v.as_str())) {
+            e.push(format!("ambiente non valido: {env}"));
+        }
+    }
+    if str_field(map, "evidence") == Some("detected") && !map.contains_key("evidence_date") {
+        e.push("evidence detected richiede evidence_date".into());
+    }
+    let id = str_field(map, "id").unwrap_or_default();
+    if str_list(map, "depends_on").unwrap_or_default().iter().any(|d| d == id) {
+        e.push("un asset non può dipendere da sé stesso".into());
+    }
+}
+
+fn validate_risk(map: &Map<String, Value>, e: &mut Vec<String>) {
+    if let Some(id) = str_field(map, "id") {
+        if !is_risk_id(id) {
+            e.push(format!("id rischio non valido: {id} (atteso RISK-<NNN>)"));
+        }
+    }
+    for key in ["probability", "impact"] {
+        if !map.get(key).and_then(Value::as_i64).is_some_and(|v| (1..=5).contains(&v)) {
+            e.push(format!("{key} deve essere un intero da 1 a 5"));
+        }
+    }
+    enum_field(map, "status", RISK_STATUS, true, e);
+    if matches!(str_field(map, "status"), Some("mitigating")) && str_field(map, "mitigation").is_none() {
+        e.push("un rischio in mitigazione richiede mitigation".into());
+    }
+}
+
+/// `RISK-<3+ digits>`.
+pub fn is_risk_id(id: &str) -> bool {
+    id.strip_prefix("RISK-").is_some_and(|n| n.len() >= 3 && n.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// `RUN-<A-Z0-9>+-<3 digits>`; also guarantees a safe file name.
@@ -244,6 +337,28 @@ mod tests {
         assert!(!is_procedure_id("RUN-../-001"));
         let text = PROC.replace("environments: [lab]", "environments: [moon]");
         assert!(parse("x.md", &text).is_err());
+    }
+
+    #[test]
+    fn assets_and_risks() {
+        let asset = "---\nid: asset-api\nkind: asset\ntitle: API\nasset_type: service\ncriticality: high\nevidence: declared\ndepends_on: [asset-db]\n---\n";
+        let d = parse("a.md", asset).unwrap();
+        assert_eq!(references(&d.meta), vec![("depends_on", "asset", "asset-db".to_string())]);
+        assert!(parse("a.md", &asset.replace("[asset-db]", "[asset-api]")).is_err(), "self dependency");
+        assert!(parse("a.md", &asset.replace("evidence: declared", "evidence: detected")).is_err(), "detected needs date");
+        assert!(parse("a.md", &asset.replace("criticality: high", "criticality: huge")).is_err());
+
+        let risk = "---\nid: RISK-001\nkind: risk\ntitle: R\nprobability: 4\nimpact: 5\nstatus: open\nassets: [asset-db]\n---\n";
+        assert!(parse("r.md", risk).is_ok());
+        assert!(parse("r.md", &risk.replace("impact: 5", "impact: 6")).is_err());
+        assert!(parse("r.md", &risk.replace("RISK-001", "RISK-1")).is_err());
+        assert!(parse("r.md", &risk.replace("status: open", "status: mitigating")).is_err());
+
+        let kinds = |id: &str| (id == "asset-db").then(|| "asset".to_string());
+        assert!(check_references(&d.meta, kinds).is_empty());
+        let errs = check_references(&d.meta, |_| Some("term".into()));
+        assert!(errs[0].contains("non un asset"), "{errs:?}");
+        assert!(check_references(&d.meta, |_| None)[0].contains("non esiste"));
     }
 
     #[test]

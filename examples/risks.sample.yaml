@@ -1,0 +1,31 @@
+# Registro rischi dimostrativo, collegato a examples/inventory.sample.csv.
+risks:
+  - id: RISK-001
+    title: Restore di PostgreSQL mai provato
+    probability: 3
+    impact: 5
+    status: open
+    owner: data
+    assets: [asset-postgres-main]
+    review_date: 2027-01-15
+    tags: [demo, backup]
+    body: Esiste un backup giornaliero ma nessuna evidenza di restore riuscito. RTO dichiarato 4h non dimostrato.
+  - id: RISK-002
+    title: Code RabbitMQ non replicate
+    probability: 2
+    impact: 5
+    status: mitigating
+    owner: platform
+    assets: [asset-rabbitmq]
+    mitigation: Migrazione a quorum queues per le code ordini e billing.
+    tags: [demo, messaging]
+    body: La perdita del nodo RabbitMQ interrompe ordini e billing e può perdere messaggi non ancora consumati.
+  - id: RISK-003
+    title: Quality Gate fallito su Orders API
+    probability: 4
+    impact: 3
+    status: accepted
+    owner: checkout
+    assets: [asset-orders-api]
+    tags: [demo, quality]
+    body: Il gate è fallito per coverage sotto soglia. Accettato fino al rilascio 3.13.

@@ -44,7 +44,7 @@ export interface Meta {
   [key: string]: unknown;
 }
 
-export type DocKind = "track" | "lesson" | "term" | "procedure";
+export type DocKind = "track" | "lesson" | "term" | "procedure" | "asset" | "risk";
 
 export interface Summary {
   id: string;

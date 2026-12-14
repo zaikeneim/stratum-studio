@@ -35,16 +35,18 @@ pub struct SaveRequest {
 }
 
 /// Folder for newly created documents of a kind.
-fn folder(kind: &str) -> Option<&'static str> {
+pub fn folder(kind: &str) -> Option<&'static str> {
     match kind {
         "procedure" => Some("runbook"),
         "term" => Some("glossary"),
+        "asset" => Some("inventory"),
+        "risk" => Some("risks"),
         _ => None,
     }
 }
 
 /// Ids of new documents become file names: keep them portable.
-fn safe_id(id: &str) -> bool {
+pub fn safe_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 100 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
@@ -129,6 +131,10 @@ pub fn save(root: &Path, index: &Index, mut req: SaveRequest) -> Result<Doc, Vec
         apply_versioning(&mut req.meta, previous.as_ref(), req.bump, req.note.as_deref(), &req.today);
     }
     let d = doc::from_meta(&path, req.meta, req.body)?;
+    let ref_errors = doc::check_references(&d.meta, |id| index.get(id).ok().flatten().map(|d| d.kind));
+    if !ref_errors.is_empty() {
+        return Err(ref_errors);
+    }
     let text = doc::render(&d.meta, &d.body);
     write_atomic(&root.join(&path), &text).map_err(fail)?;
     Ok(d)
@@ -226,6 +232,19 @@ mod tests {
         let t = save(&root, &idx, req(None, None, json!({"id": "term-pvc", "kind": "term", "title": "PVC"}))).unwrap();
         assert_eq!(t.path, "glossary/term-pvc.md");
         assert!(t.meta.get("version").is_none(), "terms are not versioned");
+    }
+
+    #[test]
+    fn asset_references_must_exist() {
+        let (_d, root) = ws();
+        let idx = workspace::open(&root).unwrap().index;
+        let asset = |id: &str, deps: Value| json!({"id": id, "kind": "asset", "title": id, "asset_type": "database",
+                                                    "criticality": "high", "evidence": "declared", "depends_on": deps});
+        assert!(save(&root, &idx, req(None, None, asset("asset-api", json!(["asset-db"])))).unwrap_err()[0].contains("non esiste"));
+        let db = save(&root, &idx, req(None, None, asset("asset-db", json!([])))).unwrap();
+        assert_eq!(db.path, "inventory/asset-db.md");
+        let idx = workspace::open(&root).unwrap().index;
+        assert!(save(&root, &idx, req(None, None, asset("asset-api", json!(["asset-db"])))).is_ok());
     }
 
     #[test]

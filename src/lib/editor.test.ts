@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { formFromMeta, localToday, metaFromForm, nextProcedureId, termId } from "./editor";
+import { formFromMeta, groups, initialId, localToday, metaFromForm, nextProcedureId, nextRiskId, slugId } from "./editor";
 import type { Meta } from "../types";
 
-const base: Meta = {
+const proc: Meta = {
   id: "RUN-K8S-001",
   kind: "procedure",
   title: "T",
@@ -19,34 +19,53 @@ const base: Meta = {
 
 describe("form <-> meta", () => {
   it("round-trips and keeps unknown fields", () => {
-    const m = metaFromForm("procedure", base, formFromMeta(base, "body"));
-    expect(m).toEqual(base);
+    expect(metaFromForm("procedure", proc, formFromMeta("procedure", proc, "body"))).toEqual(proc);
   });
   it("splits lists and drops empty optional fields", () => {
-    const f = { ...formFromMeta(base, ""), prerequisites: "uno\n\n due ", tags: "", tech: "k8s, helm", rollback: "  " };
-    const m = metaFromForm("procedure", base, f);
+    const f = formFromMeta("procedure", proc, "");
+    f.values = { ...f.values, prerequisites: "uno\n\n due ", tags: "", tech: "k8s, helm", rollback: "  " };
+    const m = metaFromForm("procedure", proc, f);
     expect(m.prerequisites).toEqual(["uno", "due"]);
     expect(m.tech).toEqual(["k8s", "helm"]);
     expect("tags" in m).toBe(false);
     expect("rollback" in m).toBe(false);
   });
   it("cleans sources", () => {
-    const f = { ...formFromMeta(base, ""), sources: [{ title: " Doc ", url: " " }, { title: "", url: "x" }] };
-    expect(metaFromForm("procedure", base, f).sources).toEqual([{ title: "Doc" }]);
+    const f = { ...formFromMeta("procedure", proc, ""), sources: [{ title: " Doc ", url: " " }, { title: "", url: "x" }] };
+    expect(metaFromForm("procedure", proc, f).sources).toEqual([{ title: "Doc" }]);
+  });
+  it("new documents get schema defaults", () => {
+    const asset = metaFromForm("asset", { id: "asset-x", title: "X" }, formFromMeta("asset", { id: "asset-x", title: "X" }, "", true));
+    expect(asset).toEqual({ id: "asset-x", kind: "asset", title: "X", asset_type: "service", criticality: "medium", evidence: "to-verify" });
+    const risk = metaFromForm("risk", { id: "RISK-001", title: "R" }, formFromMeta("risk", { id: "RISK-001", title: "R" }, "", true));
+    expect(risk).toMatchObject({ probability: 3, impact: 3, status: "open" });
+    expect(formFromMeta("procedure", {}, "", true).values.environments).toEqual(["lab"]);
+  });
+  it("refs and ints round-trip", () => {
+    const r: Meta = { id: "RISK-002", kind: "risk", title: "R", probability: 5, impact: 1, status: "open", assets: ["asset-db"] };
+    expect(metaFromForm("risk", r, formFromMeta("risk", r, ""))).toEqual(r);
   });
   it("terms carry no procedure fields", () => {
-    const m = metaFromForm("term", {}, { ...formFromMeta({}, ""), id: "term-x", title: "X", aliases: "a, b" });
-    expect(m).toEqual({ id: "term-x", kind: "term", title: "X", aliases: ["a", "b"] });
+    const f = formFromMeta("term", {}, "", true);
+    f.values = { ...f.values, id: "term-x", title: "X", aliases: "a, b" };
+    expect(metaFromForm("term", {}, f)).toEqual({ id: "term-x", kind: "term", title: "X", aliases: ["a", "b"] });
+  });
+  it("groups follow schema order", () => {
+    expect(groups("asset").map(([g]) => g).slice(0, 3)).toEqual(["Identificazione", "Evidenza", "Ownership"]);
   });
 });
 
-describe("helpers", () => {
-  it("next procedure id", () => {
+describe("ids and dates", () => {
+  it("next numbered ids", () => {
     expect(nextProcedureId(["RUN-K8S-001", "RUN-K8S-023", "RUN-PG-050"], "k8s")).toBe("RUN-K8S-024");
     expect(nextProcedureId([], "pg")).toBe("RUN-PG-001");
+    expect(nextRiskId(["RISK-001", "RISK-009"])).toBe("RISK-010");
+    expect(initialId("risk", [])).toEqual({ id: "RISK-001" });
+    expect(initialId("asset", [])).toEqual({ id: "", fromTitle: "asset" });
   });
-  it("local date and term ids", () => {
+  it("local date and slugs", () => {
     expect(localToday(new Date(2026, 0, 5))).toBe("2026-01-05");
-    expect(termId("Disponibilità  Zone")).toBe("term-disponibilita-zone");
+    expect(slugId("term", "Disponibilità  Zone")).toBe("term-disponibilita-zone");
+    expect(slugId("asset", "Orders API")).toBe("asset-orders-api");
   });
 });

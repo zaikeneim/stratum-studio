@@ -95,6 +95,13 @@ impl Index {
         rows.collect::<Result<_, _>>().map_err(sql_err)
     }
 
+    /// Every indexed id with its kind.
+    pub fn kinds(&self) -> Result<std::collections::HashMap<String, String>, String> {
+        let mut stmt = self.conn.prepare("SELECT id, kind FROM documents").map_err(sql_err)?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql_err)?;
+        rows.collect::<Result<_, _>>().map_err(sql_err)
+    }
+
     pub fn get(&self, id: &str) -> Result<Option<Doc>, String> {
         self.conn
             .query_row(

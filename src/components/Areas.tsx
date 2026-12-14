@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
+import type { EditableKind } from "../lib/editor";
 import { describeFilter, domains, EMPTY_FILTER, ENVIRONMENTS, filterProcedures, RISK_LABEL, RISKS, VALIDATION_LABEL, VALIDATIONS } from "../lib/runbook";
 import type { Doc, DocKind, Issue, Summary } from "../types";
 import { DocView, RiskBadge, ValidationBadge } from "./DocView";
@@ -36,7 +37,7 @@ interface AreaProps {
   onSelect: (id: string) => void;
   onOpen: (id: string) => void;
   /** Opens the editor; `doc` absent means "create", with the ids already in use. */
-  onEdit: (kind: "procedure" | "term", doc: Doc | undefined, existingIds: string[]) => void;
+  onEdit: (kind: EditableKind, doc: Doc | undefined, existingIds: string[]) => void;
   refresh: unknown;
 }
 

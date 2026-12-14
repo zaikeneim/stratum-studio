@@ -11,7 +11,8 @@ export const api = {
   docList: (kind: DocKind) => invoke<Summary[]>("doc_list", { kind }),
   docGet: (id: string) => invoke<Doc>("doc_get", { id }),
   search: (query: string, limit?: number) => invoke<Hit[]>("search", { query, limit }),
-  proceduresImport: (path: string) => invoke<[ImportReport, Status]>("procedures_import", { path }),
+  documentsImport: (path: string, kind: DocKind) => invoke<[ImportReport, Status]>("documents_import", { path, kind }),
+  inventoryExportCsv: (path: string) => invoke<number>("inventory_export_csv", { path }),
   docValidate: (meta: Meta, body: string) => invoke<string[]>("doc_validate", { meta, body }),
   docSave: (request: {
     original_id: string | null;

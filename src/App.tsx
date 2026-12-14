@@ -4,12 +4,21 @@ import { api, errorText } from "./api";
 import { Academy, Glossary, Issues, Runbook } from "./components/Areas";
 import { DocEditor } from "./components/DocEditor";
 import { ImportReportDialog } from "./components/ImportReportDialog";
+import { Inventory, Risks } from "./components/Inventory";
+import type { EditableKind } from "./lib/editor";
 import { SearchPalette } from "./components/SearchPalette";
 import { Sidebar, type Area } from "./components/Sidebar";
 import { Welcome } from "./components/Welcome";
 import type { Doc, DocKind, ImportReport, Status } from "./types";
 
-const AREA_OF: Record<DocKind, Area> = { track: "academy", lesson: "academy", term: "glossary", procedure: "runbook" };
+const AREA_OF: Record<DocKind, Area> = {
+  track: "academy",
+  lesson: "academy",
+  term: "glossary",
+  procedure: "runbook",
+  asset: "inventory",
+  risk: "risks",
+};
 
 export default function App() {
   const [status, setStatus] = useState<Status | null>(null);
@@ -19,7 +28,7 @@ export default function App() {
   const [searching, setSearching] = useState(false);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{ kind: "procedure" | "term"; doc?: Doc; existingIds: string[] } | null>(null);
+  const [editing, setEditing] = useState<{ kind: EditableKind; doc?: Doc; existingIds: string[] } | null>(null);
 
   useEffect(() => {
     api.workspaceStatus().then(setStatus).finally(() => setLoaded(true));
@@ -45,11 +54,11 @@ export default function App() {
   const openDoc = (id: string) =>
     api.docGet(id).then((d) => go(AREA_OF[d.kind], id), (e) => setError(errorText(e)));
 
-  const importProcedures = async () => {
-    const file = await open({ title: "Importa procedure", filters: [{ name: "Procedure", extensions: ["yaml", "yml", "json"] }] });
+  const importDocuments = async (kind: DocKind) => {
+    const file = await open({ title: "Importa", filters: [{ name: "YAML, JSON, CSV", extensions: ["yaml", "yml", "json", "csv"] }] });
     if (typeof file !== "string") return;
     try {
-      const [r, s] = await api.proceduresImport(file);
+      const [r, s] = await api.documentsImport(file, kind);
       setStatus(s);
       setReport(r);
     } catch (e) {
@@ -64,7 +73,8 @@ export default function App() {
     selected,
     onSelect: setSelected,
     onOpen: openDoc,
-    onEdit: (kind: "procedure" | "term", doc: Doc | undefined, existingIds: string[]) => setEditing({ kind, doc, existingIds }),
+    onEdit: (kind: EditableKind, doc: Doc | undefined, existingIds: string[]) => setEditing({ kind, doc, existingIds }),
+    onImport: importDocuments,
     refresh: status,
   };
   return (
@@ -74,7 +84,7 @@ export default function App() {
         area={area}
         onArea={(a) => go(a)}
         onSearch={() => setSearching(true)}
-        onImport={importProcedures}
+        onImport={() => importDocuments("procedure")}
         onClose={() => api.workspaceClose().then(() => setStatus(null))}
       />
       <div className="relative min-w-0 flex-1">
@@ -87,6 +97,8 @@ export default function App() {
         {area === "academy" && <Academy {...props} />}
         {area === "glossary" && <Glossary {...props} />}
         {area === "runbook" && <Runbook {...props} />}
+        {area === "inventory" && <Inventory {...props} />}
+        {area === "risks" && <Risks {...props} />}
         {area === "issues" && <Issues issues={status.issues} />}
       </div>
       {searching && (
@@ -106,7 +118,7 @@ export default function App() {
           onSaved={(id, s) => {
             setEditing(null);
             setStatus(s);
-            go(editing.kind === "term" ? "glossary" : "runbook", id);
+            go(AREA_OF[editing.kind], id);
           }}
         />
       )}
