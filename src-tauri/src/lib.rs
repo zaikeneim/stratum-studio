@@ -1,3 +1,4 @@
+mod architecture;
 mod doc;
 mod edit;
 mod export;
@@ -142,8 +143,27 @@ fn inventory_export_csv(state: State<AppState>, path: String) -> Result<usize, S
 
 /// Validation errors for a draft, without writing anything.
 #[tauri::command]
-fn doc_validate(meta: serde_json::Value, body: String) -> Vec<String> {
-    doc::from_meta("", meta, body).err().unwrap_or_default()
+fn doc_validate(state: State<AppState>, meta: serde_json::Value, body: String) -> Vec<String> {
+    if let Err(errors) = doc::from_meta("", meta.clone(), body) {
+        return errors;
+    }
+    with_ws(&state, |ws| {
+        let mut errors = doc::check_references(&meta, |id| ws.index.get(id).ok().flatten().map(|d| d.kind));
+        errors.extend(architecture::check_baseline(&meta, |id| ws.index.get(id).ok().flatten().map(|d| d.meta)));
+        Ok(errors)
+    }).unwrap_or_else(|e| vec![e])
+}
+
+/// Reviews a draft with the same structural and reference validation as a save.
+#[tauri::command]
+fn architecture_review(state: State<AppState>, meta: serde_json::Value) -> Result<Vec<architecture::Finding>, String> {
+    with_ws(&state, |ws| architecture::review(&meta, &ws.index))
+}
+
+/// Compares saved documents, ignoring canvas positions and array order.
+#[tauri::command]
+fn architecture_compare(state: State<AppState>, id: String) -> Result<Vec<architecture::Change>, String> {
+    with_ws(&state, |ws| architecture::compare(&ws.index, &id))
 }
 
 /// Saves a new or edited document; errors are a list for the editor.
@@ -209,6 +229,8 @@ pub fn run() {
             documents_import,
             inventory_export_csv,
             doc_validate,
+            architecture_review,
+            architecture_compare,
             doc_save,
             runbook_export
         ])

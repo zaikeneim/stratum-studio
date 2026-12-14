@@ -2,7 +2,7 @@ import type { Meta, Source } from "../types";
 import { RISK_LABEL, VALIDATION_LABEL } from "./runbook";
 
 /** Kinds the app can create and edit. */
-export type EditableKind = "procedure" | "term" | "asset" | "risk";
+export type EditableKind = "procedure" | "term" | "asset" | "risk" | "adr";
 
 export type FieldType =
   | "text"
@@ -27,7 +27,7 @@ export interface Field {
   optional?: boolean;
   hint?: string;
   placeholder?: string;
-  refKind?: "asset";
+  refKind?: "asset" | "architecture";
   group?: string;
 }
 
@@ -50,6 +50,17 @@ export const LIFECYCLE_LABEL: Record<string, string> = { planned: "Pianificato",
 export const RISK_STATUS_LABEL: Record<string, string> = { open: "Aperto", mitigating: "In mitigazione", accepted: "Accettato", closed: "Chiuso" };
 
 export const SCHEMAS: Record<EditableKind, Field[]> = {
+  adr: [
+    { key: "id", label: "Id", type: "text", hint: "ADR-<NNN>" },
+    { key: "title", label: "Titolo", type: "text" },
+    { key: "status", label: "Stato", type: "select", options: ["proposed", "accepted", "deprecated", "superseded"], labels: { proposed: "Proposto", accepted: "Accettato", deprecated: "Deprecato", superseded: "Sostituito" } },
+    { key: "date", label: "Data decisione", type: "date" },
+    { key: "decision", label: "Decisione", type: "textarea" },
+    { key: "architectures", label: "Architetture", type: "refs", refKind: "architecture" },
+    { key: "assets", label: "Asset coinvolti", type: "refs", refKind: "asset" },
+    { key: "superseded_by", label: "Sostituito da ADR", type: "text", hint: "Id ADR, obbligatorio per stato Sostituito" },
+    ...COMMON_TAIL,
+  ],
   procedure: [
     { key: "id", label: "Id", type: "text", hint: "RUN-<DOMINIO>-<NNN>" },
     { key: "title", label: "Titolo", type: "text" },
@@ -225,5 +236,6 @@ export function slugId(prefix: string, title: string): string {
 export function initialId(kind: EditableKind, existing: string[]): { id: string; fromTitle?: string } {
   if (kind === "procedure") return { id: nextProcedureId(existing, "K8S") };
   if (kind === "risk") return { id: nextRiskId(existing) };
+  if (kind === "adr") return { id: nextNumbered(existing, "ADR-") };
   return { id: "", fromTitle: kind === "term" ? "term" : "asset" };
 }

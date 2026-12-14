@@ -3,11 +3,12 @@
 Engineering & Product Operations: workstation local-first per Technical Product Owner e Production Engineer.
 Specifica: [docs/SPEC.md](docs/SPEC.md).
 
-Stato: **v0.3 Asset Inventory**.
+Stato: **v0.4 Architecture Studio**.
 
 - v0.1: workspace su cartella Git, indice SQLite/FTS5, Academy, glossario, Runbook, ricerca globale, import di procedure da YAML/JSON.
 - v0.2: editor di procedure e termini con validazione dal vivo, versioni con storico, export PDF A5, booklet A4 e A4 (Typst incorporato, offline).
 - v0.3: inventario asset con ownership, evidenze e dipendenze navigabili (impatto transitivo), registro rischi con matrice 5×5, editor a schema per tutti i tipi, import CSV/YAML/JSON e export CSV.
+- v0.4: canvas C4 con React Flow e layout ELK, viste AS-IS/TO-BE, confronto semantico, ADR collegati ad architetture e asset, review contestuale nel backend. Tutto nei file del workspace; nessun comando sull'infrastruttura.
 
 ## Requisiti di sviluppo
 
@@ -23,6 +24,7 @@ npm run tauri dev        # app desktop in sviluppo
 npm test                 # test frontend (Vitest)
 cd src-tauri && cargo test   # test backend
 npm run tauri build      # installer per l'OS corrente
+npm run test:desktop     # Windows: build debug e Playwright sull'app Tauri reale
 ```
 
 ## Struttura
@@ -38,6 +40,7 @@ src-tauri/src/            backend Rust
   workspace.rs            creazione, apertura, scansione del workspace
   import.rs               import YAML/JSON/CSV, export CSV dell'inventario
   edit.rs                 creazione e modifica, versioni, scrittura sicura
+  architecture.rs         validazione C4, confronto e review contestuale
   export.rs               export PDF via Typst, imposizione booklet
   lib.rs                  comandi Tauri
 ```
@@ -56,3 +59,13 @@ Il PDF non si importa direttamente. Va convertito una volta in YAML secondo SPEC
 ## Inventario
 
 *Asset Inventory → Importa CSV/YAML…* accetta il formato di `examples/inventory.sample.csv` (16 asset dimostrativi): prima riga con i nomi dei campi (SPEC §4.3.1), liste separate da `;`. *Esporta CSV…* produce lo stesso formato, reimportabile. I rischi si importano dal *Registro rischi* (`examples/risks.sample.yaml`).
+
+## Architecture Studio
+
+*Crea demo* apre una bozza con dati dichiaratamente inventati. Salvarla, eseguire *Review contestuale*, poi *Crea proposta TO-BE* per progettare alternative e confrontarle. *Nuova architettura* parte da una vista vuota. Si possono usare trascinamento e maniglie oppure i moduli per elementi e relazioni. Le viste C4 rappresentano contesto, container applicativi e componenti; il tipo Container non indica Docker.
+
+Dal dettaglio di un elemento si apre l'asset collegato. I fatti dichiarati nella vista sostituiscono quelli dell'inventario solo per la review del progetto. La review segnala rischi e lacune documentali; non controlla sistemi reali e non certifica l'affidabilità. Le decisioni si registrano in *Decisioni (ADR)* con contesto, alternative e conseguenze. I file `architecture/*.md` e `decisions/*.md` seguono le stesse protezioni contro conflitti delle procedure.
+
+Il confronto usa gli id degli elementi: non cambiarli per rappresentare lo stesso componente. Posizioni e ordine delle liste non producono differenze. Git resta lo strumento per la storia completa dei file.
+
+`npm run test:desktop` richiede Windows e WebView2; avvia una build debug con porta CDP locale 9228, esegue Playwright tramite IPC Tauri reale e chiude il processo. Non richiede Chromium scaricato. Workspace e screenshot dimostrativi restano in `.test-artifacts/`, esclusa da Git. Nessun mock del filesystem o del backend. Per non contendere il profilo WebView, eseguire un solo test desktop alla volta.

@@ -3,7 +3,7 @@ import { api } from "../api";
 import { snippetParts } from "../lib/snippet";
 import type { Hit } from "../types";
 
-const KIND_LABEL: Record<string, string> = { track: "Percorso", lesson: "Lezione", term: "Glossario", procedure: "Procedura" };
+const KIND_LABEL: Record<string, string> = { track: "Percorso", lesson: "Lezione", term: "Glossario", procedure: "Procedura", asset: "Asset", risk: "Rischio", architecture: "Architettura", adr: "ADR" };
 
 export function SearchPalette({ onPick, onClose }: { onPick: (h: Hit) => void; onClose: () => void }) {
   const [query, setQuery] = useState("");
@@ -41,10 +41,11 @@ export function SearchPalette({ onPick, onClose }: { onPick: (h: Hit) => void; o
       <div className="w-[640px] overflow-hidden rounded-lg bg-white shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
         <input
           ref={input}
+          aria-label="Ricerca globale"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKey}
-          placeholder="Cerca in Academy, glossario, runbook…"
+          placeholder="Cerca in tutti i documenti del workspace…"
           className="w-full border-b border-stone-200 px-4 py-3 outline-none"
           role="combobox"
           aria-expanded={hits.length > 0}

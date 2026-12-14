@@ -130,7 +130,7 @@ export function DocView({ id, onOpen, onEdit, refresh, children }: DocViewProps)
           </div>
           <h1 className="mt-1 text-2xl font-semibold">{doc.title}</h1>
         </div>
-        {onEdit && ["procedure", "term", "asset", "risk"].includes(doc.kind) && (
+        {onEdit && ["procedure", "term", "asset", "risk", "adr"].includes(doc.kind) && (
           <button onClick={() => onEdit(doc)} className="shrink-0 rounded border border-stone-300 bg-white px-3 py-1.5 text-sm hover:border-teal-600">
             Modifica
           </button>
@@ -167,7 +167,7 @@ export function DocView({ id, onOpen, onEdit, refresh, children }: DocViewProps)
         </dl>
       )}
 
-      {(doc.kind === "asset" || doc.kind === "risk") && <SchemaCard kind={doc.kind} meta={m} />}
+      {(doc.kind === "asset" || doc.kind === "risk" || doc.kind === "adr") && <SchemaCard kind={doc.kind} meta={m} />}
       {children}
 
       {strings(m.aliases).length > 0 && <p className="mt-4 text-sm text-stone-600">Anche: {strings(m.aliases).join(", ")}</p>}

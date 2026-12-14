@@ -8,6 +8,7 @@ const TEMPLATES: Partial<Record<EditableKind, string>> = {
   procedure: "## Obiettivo\n\n\n## Procedura\n\n1. \n\n```\n\n```\n\n## Verifica\n\n",
   asset: "## Descrizione\n\n\n## Note operative\n\n",
   risk: "## Scenario\n\n\n## Conseguenze\n\n",
+  adr: "## Contesto\n\n\n## Alternative considerate\n\n\n## Conseguenze\n\n\n## Verifica\n\n",
 };
 
 const NEW_TITLE: Record<EditableKind, string> = {
@@ -15,6 +16,7 @@ const NEW_TITLE: Record<EditableKind, string> = {
   term: "Nuovo termine",
   asset: "Nuovo asset",
   risk: "Nuovo rischio",
+  adr: "Nuovo ADR",
 };
 
 interface Props {
@@ -50,7 +52,7 @@ function RefsPicker({ value, options, onChange, self }: { value: string[]; optio
             <span className="ml-auto shrink-0 font-mono text-xs text-stone-400">{o.id}</span>
           </label>
         ))}
-        {options.length === 0 && <p className="px-2 py-1 text-sm text-stone-500">Nessun asset nel workspace.</p>}
+        {options.length === 0 && <p className="px-2 py-1 text-sm text-stone-500">Nessun documento disponibile nel workspace.</p>}
       </div>
     </div>
   );
@@ -65,6 +67,7 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
   );
   const [form, setForm] = useState<Form>(initial);
   const [assets, setAssets] = useState<Summary[]>([]);
+  const [architectures, setArchitectures] = useState<Summary[]>([]);
   const [bump, setBump] = useState<Bump>("patch");
   const [note, setNote] = useState("");
   const [preview, setPreview] = useState(false);
@@ -80,12 +83,14 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
 
   useEffect(() => {
     api.docList("asset").then(setAssets, () => setAssets([]));
+    if (kind === "adr") api.docList("architecture").then(setArchitectures, (e) => setErrors([errorText(e)]));
   }, []);
 
   // Live validation by the backend: the same rules that guard the save.
   useEffect(() => {
-    const t = setTimeout(() => api.docValidate(meta, form.body).then(setErrors, (e) => setErrors([errorText(e)])), 250);
-    return () => clearTimeout(t);
+    let current = true;
+    const t = setTimeout(() => api.docValidate(meta, form.body).then((errors) => { if (current) setErrors(errors); }, (e) => { if (current) setErrors([errorText(e)]); }), 250);
+    return () => { current = false; clearTimeout(t); };
   }, [meta, form.body]);
 
   const setValue = (key: string, value: string | string[]) =>
@@ -129,12 +134,12 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
     switch (f.type) {
       case "textarea":
       case "lines":
-        control = <textarea className={input} rows={f.type === "lines" ? 3 : 2} value={str} onChange={(e) => setValue(f.key, e.target.value)} />;
+        control = <textarea aria-label={f.label} className={input} rows={f.type === "lines" ? 3 : 2} value={str} onChange={(e) => setValue(f.key, e.target.value)} />;
         break;
       case "select":
       case "int":
         control = (
-          <select className={input} value={str} onChange={(e) => setValue(f.key, e.target.value)}>
+          <select aria-label={f.label} className={input} value={str} onChange={(e) => setValue(f.key, e.target.value)}>
             {f.optional && <option value="">—</option>}
             {f.options?.map((o) => <option key={o} value={o}>{f.labels?.[o] ?? o}</option>)}
           </select>
@@ -153,12 +158,12 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
         );
         break;
       case "refs":
-        control = <RefsPicker value={list} options={assets} self={String(values.id)} onChange={(x) => setValue(f.key, x)} />;
+        control = <RefsPicker value={list} options={f.refKind === "architecture" ? architectures : assets} self={String(values.id)} onChange={(x) => setValue(f.key, x)} />;
         break;
       case "date":
         control = (
           <div className="flex gap-2">
-            <input type="date" className={input} value={str} onChange={(e) => setValue(f.key, e.target.value)} />
+            <input aria-label={f.label} type="date" className={input} value={str} onChange={(e) => setValue(f.key, e.target.value)} />
             <button type="button" onClick={() => setValue(f.key, today)} className="rounded border border-stone-300 px-2 text-sm hover:bg-stone-100">Oggi</button>
           </div>
         );
@@ -166,6 +171,7 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
       default:
         control = (
           <input
+            aria-label={f.label}
             className={`${input} ${f.key === "id" ? "font-mono" : ""}`}
             placeholder={f.placeholder}
             value={str}

@@ -2,6 +2,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { Academy, Glossary, Issues, Runbook } from "./components/Areas";
+import { Architecture, Decisions } from "./components/Architecture";
+import { ArchitectureEditor, type ArchitectureDraft } from "./components/ArchitectureEditor";
 import { DocEditor } from "./components/DocEditor";
 import { ImportReportDialog } from "./components/ImportReportDialog";
 import { Inventory, Risks } from "./components/Inventory";
@@ -18,6 +20,8 @@ const AREA_OF: Record<DocKind, Area> = {
   procedure: "runbook",
   asset: "inventory",
   risk: "risks",
+  architecture: "architecture",
+  adr: "decisions",
 };
 
 export default function App() {
@@ -29,6 +33,7 @@ export default function App() {
   const [report, setReport] = useState<ImportReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ kind: EditableKind; doc?: Doc; existingIds: string[] } | null>(null);
+  const [architectureDraft, setArchitectureDraft] = useState<ArchitectureDraft | null>(null);
 
   useEffect(() => {
     api.workspaceStatus().then(setStatus).finally(() => setLoaded(true));
@@ -36,14 +41,14 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && status && !editing) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && status && !editing && !architectureDraft) {
         e.preventDefault();
         setSearching(true);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [status, editing]);
+  }, [status, editing, architectureDraft]);
 
   const go = (a: Area, id: string | null = null) => {
     setArea(a);
@@ -99,6 +104,8 @@ export default function App() {
         {area === "runbook" && <Runbook {...props} />}
         {area === "inventory" && <Inventory {...props} />}
         {area === "risks" && <Risks {...props} />}
+        {area === "architecture" && <Architecture {...props} onEdit={setArchitectureDraft} />}
+        {area === "decisions" && <Decisions {...props} />}
         {area === "issues" && <Issues issues={status.issues} />}
       </div>
       {searching && (
@@ -122,6 +129,7 @@ export default function App() {
           }}
         />
       )}
+      {architectureDraft && <ArchitectureEditor draft={architectureDraft} onCancel={() => setArchitectureDraft(null)} onSaved={(id, s) => { setArchitectureDraft(null); setStatus(s); go("architecture", id); }} />}
     </div>
   );
 }

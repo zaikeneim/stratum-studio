@@ -2,7 +2,7 @@
 
 Engineering & Product Operations. Workstation personale, local-first, per Technical Product Owner e Production Engineer.
 
-Stato: bozza 0.3 · 2026-12-14
+Stato: bozza 0.4 · 2026-12-14
 
 ## 1. Scopo
 
@@ -101,7 +101,7 @@ Ogni file è un **documento**: frontmatter YAML + corpo Markdown. Campi comuni:
 | `verified_at` | date? | ultima verifica umana del contenuto |
 | `links` | string[] | id di altri documenti (relazioni tra aree) |
 
-Le relazioni generiche tra aree sono `links` per id, senza controllo. Le relazioni tipizzate sono campi dedicati con kind di destinazione verificato (§4.3): `asset.depends_on → asset`, `risk.assets → asset`.
+Le relazioni generiche tra aree sono `links` per id, senza controllo. Le relazioni tipizzate sono campi dedicati con kind di destinazione verificato (§4.3): `asset.depends_on → asset`, `risk.assets → asset`, `architecture.nodes[].asset_id → asset`, `architecture.baseline → architecture`, `adr.architectures → architecture`, `adr.assets → asset`, `adr.superseded_by → adr`.
 
 ### 4.3 Specializzazioni v0.1
 
@@ -166,6 +166,22 @@ sources:
 Obbligatori: `asset_type`, `criticality`, `evidence`. Il corpo Markdown è la descrizione.
 
 **risk** — registro dei rischi. Id `RISK-<NNN>`. `probability` e `impact` interi 1–5, `status` (`open`, `mitigating`, `accepted`, `closed`), `owner`, `assets` (id di asset), `mitigation` (obbligatoria per `mitigating`), `review_date`. Punteggio = probabilità × impatto; livello alto ≥ 15, medio ≥ 8, basso altrimenti.
+
+### 4.3.2 Specializzazioni v0.4
+
+**architecture** — vista C4 in `architecture/<id>.md`. Campi obbligatori: `scenario` (`as-is`, `to-be`), `level` (`context`, `container`, `component`), `environment` (`lab`, `dev`, `staging`, `prod`), `criticality` e liste `nodes`, `relationships`. Una proposta può indicare `baseline`: un'altra vista AS-IS dello stesso livello C4. La copia TO-BE mantiene gli id locali degli elementi, senza modificare la baseline.
+
+Ogni nodo ha `id` locale univoco e stabile, `name`, `element_type` (`person`, `system`, `container`, `component`), `position: {x, y}`; facoltativi `technology`, `description`, `asset_id`, `facts`. Contesto ammette persone/sistemi; container aggiunge applicazioni e archivi dati; componenti aggiunge i moduli interni. Container C4 non significa container Docker. Limiti per vista: 500 nodi e 2000 relazioni. Coordinate finite entro ±100000.
+
+Ogni relazione ha `id` locale univoco, `source`, `target`, `label` non vuota e `technology` facoltativa. Gli estremi devono esistere ed essere distinti. Rimuovere un nodo dall'editor rimuove anche le sue relazioni.
+
+`facts` contiene fatti dichiarati di progetto: `asset_type`, `replicas` (intero 1–100000), `resource_limits` (booleano), `exposure`, `auth`, `owner_team`, `last_restore_test`, `quality_gate`. I campi omessi ereditano l'inventario collegato; quelli dichiarati lo sostituiscono nella vista, senza modificare l'asset. Dati mancanti non sono evidenze positive.
+
+**adr** — Architecture Decision Record, decisione architetturale in `decisions/ADR-<NNN>.md`. Campi: `status` (`proposed`, `accepted`, `deprecated`, `superseded`), `date`, `decision`, `architectures` (id di viste), `assets` (id di asset), `superseded_by` (id ADR). Lo stato accettato richiede data e decisione; lo stato sostituito richiede un altro ADR. Il corpo Markdown documenta contesto, alternative, conseguenze e verifica. Id stabile, revisione e campi sconosciuti seguono §4.6. Il versionamento completo rimane nei file tramite Git.
+
+La review backend segnala ownership assente, singola istanza dati, restore senza evidenza, esposizione pubblica senza autenticazione documentata, resource limits assenti e Quality Gate fallito. Per ridondanza, restore, limiti e qualità: dev/lab bassa, staging media, prod alta oppure critica per criticità alta/critica. Informazioni non dichiarate sono richieste di verifica. La review non esegue comandi e non certifica l'affidabilità.
+
+Il confronto usa due documenti salvati e gli id locali stabili: nodi/relazioni aggiunti, rimossi e modificati, contesto e corpo Markdown. Esclude posizioni, ordine delle liste, identità del documento, titolo della vista, scenario e collegamento alla baseline. Niente migrazioni o operazioni remote.
 
 ### 4.4 Validazione
 
@@ -272,6 +288,8 @@ Comandi v0.1:
 | `inventory_export_csv(path)` | export §5.3 (v0.3) |
 | `doc_validate(meta, body)` | errori di validazione, senza scrivere (v0.2) |
 | `doc_save(request)` | crea o modifica secondo §4.6 (v0.2) |
+| `architecture_review(meta)` | review contestuale backend su una vista validata (v0.4) |
+| `architecture_compare(id)` | confronto TO-BE salvato con la sua baseline AS-IS (v0.4) |
 | `runbook_export(request)` | PDF §5.2, composto fuori dal thread UI (v0.2) |
 
 L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servono solo ai Lab e ai connettori.
@@ -291,7 +309,7 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 | **v0.1 Foundation** | App desktop, workspace, indice SQLite/FTS5, navigazione, ricerca, Academy (lettura), Runbook (lettura), import procedure YAML/JSON, contenuto starter | §9 |
 | **v0.2 Runbook Studio** | Editor procedure e glossario, versioni, export PDF A5, booklet A4, A4 | §9.1 |
 | **v0.3 Asset Inventory** | Censimento manuale, ownership, dipendenze, evidenze, rischi, import/export CSV | §9.2 |
-| v0.4 Architecture Studio | Canvas C4, AS-IS/TO-BE, diff, ADR, review engine | review contestuale su architettura demo |
+| **v0.4 Architecture Studio** | Canvas C4, AS-IS/TO-BE, diff, ADR, review engine | §9.3 |
 | v0.5 Infrastructure Studio | Editor K8s/Helm/Terraform, template EKS/Rancher | lint e render locali |
 | v0.6 Product Governance | Backlog, debito, rischi, RACI, prioritizzazione, onboarding 90 gg, report | report periodico generato dal workspace |
 | v0.7 Engineering Lab | Lab riproducibili con test, incidenti simulati | lab HTTP 503 e OOMKilled end-to-end |
@@ -334,6 +352,16 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 7. Import CSV/YAML di asset e rischi con report; export CSV dell'inventario reimportabile.
 8. Con 50+ asset la navigazione delle dipendenze resta immediata.
 9. `cargo test` e `npm test` verdi.
+
+## 9.3 Criteri di accettazione v0.4
+
+1. Architecture Studio e Decisioni sono accessibili dalla navigazione principale. Le release successive restano roadmap.
+2. Nodi e relazioni si creano e modificano dal canvas e dai moduli; il layout automatico ELK e le posizioni si salvano nei file Markdown.
+3. La copia TO-BE conserva gli id locali e la baseline AS-IS; il confronto rileva differenze semantiche e ignora modifiche al solo layout.
+4. Collegamenti all'inventario e ADR navigabili. Riferimenti errati o di kind errato impediscono il salvataggio e vengono isolati al caricamento con propagazione.
+5. La review della demo distingue sviluppo e produzione critica; provenienza e informazioni mancanti sono esplicite.
+6. Bozze protette dall'abbandono accidentale; un file modificato esternamente non viene sovrascritto.
+7. Ricostruire l'indice conserva viste, proposte e ADR. `cargo test`, `npm test` e build verdi; test desktop Windows con IPC Tauri e file reali.
 
 ## 10. Fuori scope dichiarato
 

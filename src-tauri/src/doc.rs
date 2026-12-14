@@ -18,7 +18,7 @@ pub struct Doc {
     pub revision: String,
 }
 
-pub const KINDS: &[&str] = &["track", "lesson", "term", "procedure", "asset", "risk"];
+pub const KINDS: &[&str] = &["track", "lesson", "term", "procedure", "asset", "risk", "architecture", "adr"];
 pub const RISKS: &[&str] = &["read-only", "write", "destructive"];
 pub const ENVIRONMENTS: &[&str] = &["lab", "dev", "staging", "prod"];
 pub const VALIDATIONS: &[&str] = &["draft", "doc-verified", "lab-tested", "prod-verified"];
@@ -41,12 +41,14 @@ const REFERENCES: &[(&str, &str, &str)] = &[
     // (document kind, field, target kind)
     ("asset", "depends_on", "asset"),
     ("risk", "assets", "asset"),
+    ("adr", "architectures", "architecture"),
+    ("adr", "assets", "asset"),
 ];
 
 /// `(field, target kind, id)` for every typed reference in a document.
 pub fn references(meta: &Value) -> Vec<(&'static str, &'static str, String)> {
     let kind = meta["kind"].as_str().unwrap_or_default();
-    REFERENCES
+    let mut refs: Vec<_> = REFERENCES
         .iter()
         .filter(|(k, _, _)| *k == kind)
         .flat_map(|(_, field, target)| {
@@ -56,7 +58,24 @@ pub fn references(meta: &Value) -> Vec<(&'static str, &'static str, String)> {
                 .flatten()
                 .filter_map(|v| v.as_str().map(|id| (*field, *target, id.to_string())))
         })
-        .collect()
+        .collect();
+    for (field, target) in match kind {
+        "architecture" => vec![("baseline", "architecture")],
+        "adr" => vec![("superseded_by", "adr")],
+        _ => vec![],
+    } {
+        if let Some(id) = meta[field].as_str() {
+            refs.push((field, target, id.to_string()));
+        }
+    }
+    if kind == "architecture" {
+        for node in meta["nodes"].as_array().into_iter().flatten() {
+            if let Some(id) = node["asset_id"].as_str() {
+                refs.push(("nodes.asset_id", "asset", id.to_string()));
+            }
+        }
+    }
+    refs
 }
 
 /// Checks references against existing documents; `kind_of(id)` returns the kind of a known id.
@@ -150,7 +169,7 @@ fn validate(map: &Map<String, Value>) -> Vec<String> {
             e.push(format!("campo obbligatorio mancante: {key}"));
         }
     }
-    for key in ["tags", "tech", "links", "aliases", "prerequisites", "depends_on", "assets"] {
+    for key in ["tags", "tech", "links", "aliases", "prerequisites", "depends_on", "assets", "architectures"] {
         if map.contains_key(key) && str_list(map, key).is_none() {
             e.push(format!("{key} deve essere una lista di stringhe"));
         }
@@ -192,6 +211,38 @@ fn validate(map: &Map<String, Value>) -> Vec<String> {
         "procedure" => validate_procedure(map, &mut e),
         "asset" => validate_asset(map, &mut e),
         "risk" => validate_risk(map, &mut e),
+        "architecture" => e.extend(crate::architecture::validate(&Value::Object(map.clone()))),
+        "adr" => {
+            enum_field(map, "status", &["proposed", "accepted", "deprecated", "superseded"], true, &mut e);
+            for field in ["decision", "superseded_by"] {
+                if map.get(field).is_some_and(|v| !v.is_string()) {
+                    e.push(format!("{field} deve essere una stringa"));
+                }
+            }
+            if !str_field(map, "id").is_some_and(|id| id.strip_prefix("ADR-").is_some_and(|n| n.len() >= 3 && n.bytes().all(|c| c.is_ascii_digit()))) {
+                e.push("id ADR non valido (atteso ADR-<NNN>)".into());
+            }
+            if let Some(date) = map.get("date") {
+                if !date.as_str().is_some_and(crate::edit::is_date) {
+                    e.push("date deve essere una data YYYY-MM-DD".into());
+                }
+            }
+            if str_field(map, "status") == Some("accepted") {
+                for field in ["date", "decision"] {
+                    if str_field(map, field).is_none() {
+                        e.push(format!("un ADR accepted richiede {field}"));
+                    }
+                }
+            }
+            if str_field(map, "status") == Some("superseded") && str_field(map, "superseded_by").is_none() {
+                e.push("un ADR superseded richiede superseded_by".into());
+            }
+            if let Some(id) = str_field(map, "superseded_by") {
+                if Some(id) == str_field(map, "id") {
+                    e.push("un ADR non può sostituire sé stesso".into());
+                }
+            }
+        }
         other => e.push(format!("kind sconosciuto: {other} (ammessi: {})", KINDS.join(", "))),
     }
     e

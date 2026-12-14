@@ -44,6 +44,9 @@ pub const ASSET_COLUMNS: &[&str] = &[
 
 /// `existing` maps every id in the workspace to its kind.
 pub fn import_documents(root: &Path, source: &Path, kind: &str, existing: &HashMap<String, String>) -> Result<Report, String> {
+    if !["procedure", "term", "asset", "risk"].contains(&kind) {
+        return Err(format!("import non supportato per kind {kind}"));
+    }
     let dir = edit::folder(kind).ok_or_else(|| format!("import non supportato per kind {kind}"))?;
     let entries = read_entries(source)?;
     let mut report = Report::default();

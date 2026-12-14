@@ -41,6 +41,8 @@ pub fn folder(kind: &str) -> Option<&'static str> {
         "term" => Some("glossary"),
         "asset" => Some("inventory"),
         "risk" => Some("risks"),
+        "architecture" => Some("architecture"),
+        "adr" => Some("decisions"),
         _ => None,
     }
 }
@@ -131,7 +133,8 @@ pub fn save(root: &Path, index: &Index, mut req: SaveRequest) -> Result<Doc, Vec
         apply_versioning(&mut req.meta, previous.as_ref(), req.bump, req.note.as_deref(), &req.today);
     }
     let d = doc::from_meta(&path, req.meta, req.body)?;
-    let ref_errors = doc::check_references(&d.meta, |id| index.get(id).ok().flatten().map(|d| d.kind));
+    let mut ref_errors = doc::check_references(&d.meta, |id| index.get(id).ok().flatten().map(|d| d.kind));
+    ref_errors.extend(crate::architecture::check_baseline(&d.meta, |id| index.get(id).ok().flatten().map(|d| d.meta)));
     if !ref_errors.is_empty() {
         return Err(ref_errors);
     }

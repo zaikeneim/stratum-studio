@@ -7,3 +7,6 @@ src-tauri/gen/schemas/
 *.tfplan
 .env
 .env.*
+.test-artifacts/
+test-results/
+playwright-report/

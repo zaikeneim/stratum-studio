@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { ArchitectureChange, ArchitectureMeta, Finding } from "./lib/architecture";
 import type { Bump, Doc, DocKind, ExportFormat, Hit, ImportReport, Meta, Recent, Status, Summary, WorkspaceKind } from "./types";
 
 export const api = {
@@ -14,6 +15,8 @@ export const api = {
   documentsImport: (path: string, kind: DocKind) => invoke<[ImportReport, Status]>("documents_import", { path, kind }),
   inventoryExportCsv: (path: string) => invoke<number>("inventory_export_csv", { path }),
   docValidate: (meta: Meta, body: string) => invoke<string[]>("doc_validate", { meta, body }),
+  architectureReview: (meta: ArchitectureMeta) => invoke<Finding[]>("architecture_review", { meta }),
+  architectureCompare: (id: string) => invoke<ArchitectureChange[]>("architecture_compare", { id }),
   docSave: (request: {
     original_id: string | null;
     base_revision: string | null;

@@ -106,9 +106,11 @@ fn load_docs(root: &Path) -> Result<(Vec<Doc>, Vec<Issue>), String> {
     // document can break references to it, so repeat until nothing changes.
     loop {
         let kinds: HashMap<String, String> = docs.iter().map(|d| (d.id.clone(), d.kind.clone())).collect();
+        let metadata: HashMap<String, serde_json::Value> = docs.iter().map(|d| (d.id.clone(), d.meta.clone())).collect();
         let before = docs.len();
         docs.retain(|d| {
             let mut errors = doc::check_references(&d.meta, |id| kinds.get(id).cloned());
+            errors.extend(crate::architecture::check_baseline(&d.meta, |id| metadata.get(id).cloned()));
             let track = d.meta["track"].as_str().unwrap_or_default();
             if d.kind == "lesson" && kinds.get(track).map(String::as_str) != Some("track") {
                 errors.push(format!("track inesistente: {track}"));

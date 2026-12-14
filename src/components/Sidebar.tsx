@@ -1,6 +1,6 @@
 import type { Status } from "../types";
 
-export type Area = "academy" | "glossary" | "runbook" | "inventory" | "risks" | "issues";
+export type Area = "academy" | "glossary" | "runbook" | "inventory" | "risks" | "architecture" | "decisions" | "issues";
 
 const AREAS: { id: Area; label: string }[] = [
   { id: "academy", label: "Academy" },
@@ -8,11 +8,12 @@ const AREAS: { id: Area; label: string }[] = [
   { id: "runbook", label: "Runbook Studio" },
   { id: "inventory", label: "Asset Inventory" },
   { id: "risks", label: "Registro rischi" },
+  { id: "architecture", label: "Architecture Studio" },
+  { id: "decisions", label: "Decisioni (ADR)" },
 ];
 
 /** Areas not built yet: shown as roadmap, never as clickable screens (SPEC §2.8). */
 const ROADMAP = [
-  ["Architecture Studio", "v0.4"],
   ["Infrastructure Studio", "v0.5"],
   ["Product Governance", "v0.6"],
   ["Quality & Reliability", "v0.6"],
