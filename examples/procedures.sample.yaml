@@ -1,0 +1,53 @@
+# Esempio di file di import (SPEC §5). Il campo `body` è Markdown.
+# La terza voce è volutamente non valida: compare nel report con il motivo.
+procedures:
+  - id: RUN-K8S-031
+    title: Pod in stato OOMKilled
+    domain: kubernetes/workloads
+    category: diagnosis
+    risk: read-only
+    environments: [lab, dev, staging, prod]
+    validation: doc-verified
+    prerequisites: [Accesso RBAC in lettura al namespace]
+    rollback: Non richiesto, procedura solo diagnostica.
+    tech: [kubernetes]
+    tags: [memoria, oom, limits]
+    sources:
+      - title: Kubernetes docs — Resource Management for Pods and Containers
+        url: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+    body: |
+      ## Obiettivo
+      Confermare un OOMKill e capire se il limite di memoria è sottodimensionato o se c'è un leak.
+
+      ## Procedura
+      ```
+      kubectl get pods -n NS
+      kubectl describe pod POD -n NS
+      kubectl top pod POD -n NS --containers
+      ```
+      In `describe`, cercare `Last State: Terminated, Reason: OOMKilled` e confrontare con `Limits.memory`.
+
+  - id: RUN-K8S-032
+    title: Rollback di un Deployment
+    domain: kubernetes/workloads
+    category: remediation
+    risk: write
+    environments: [lab, dev, staging, prod]
+    validation: draft
+    rollback: Rieseguire il rollout alla revisione precedente al rollback.
+    tech: [kubernetes]
+    body: |
+      ```
+      kubectl rollout history deployment/DEPLOYMENT -n NS
+      kubectl rollout undo deployment/DEPLOYMENT -n NS --to-revision=N
+      kubectl rollout status deployment/DEPLOYMENT -n NS
+      ```
+
+  - id: RUN-K8S-033
+    title: Eliminazione di un PVC
+    domain: kubernetes/storage
+    category: remediation
+    risk: destructive
+    environments: [lab]
+    validation: draft
+    body: Manca il rollback, quindi l'import la rifiuta.

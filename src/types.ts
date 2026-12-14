@@ -1,0 +1,73 @@
+// Mirrors the Rust command payloads (src-tauri/src).
+
+export type WorkspaceKind = "personal" | "company";
+
+export interface Manifest {
+  name: string;
+  kind: WorkspaceKind;
+  schema_version: number;
+}
+
+export interface Issue {
+  path: string;
+  errors: string[];
+}
+
+export interface Status {
+  path: string;
+  manifest: Manifest;
+  issues: Issue[];
+}
+
+export interface Recent {
+  path: string;
+  name: string;
+}
+
+export interface Source {
+  title: string;
+  url?: string;
+  version?: string;
+  checked_at?: string;
+}
+
+/** Frontmatter. Common fields typed; the rest depends on `kind`. */
+export interface Meta {
+  id: string;
+  kind: DocKind;
+  title: string;
+  tags?: string[];
+  tech?: string[];
+  links?: string[];
+  sources?: Source[];
+  verified_at?: string;
+  [key: string]: unknown;
+}
+
+export type DocKind = "track" | "lesson" | "term" | "procedure";
+
+export interface Summary {
+  id: string;
+  kind: DocKind;
+  title: string;
+  path: string;
+  meta: Meta;
+}
+
+export interface Doc extends Summary {
+  tags: string[];
+  body: string;
+}
+
+export interface Hit {
+  id: string;
+  kind: DocKind;
+  title: string;
+  snippet: string;
+}
+
+export interface ImportReport {
+  imported: string[];
+  skipped: string[];
+  invalid: { entry: string; errors: string[] }[];
+}

@@ -1,0 +1,149 @@
+mod doc;
+mod import;
+mod index;
+mod workspace;
+
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use tauri::{AppHandle, Manager, State};
+use workspace::{Issue, Manifest, Workspace, WorkspaceKind};
+
+#[derive(Default)]
+struct AppState(Mutex<Option<Workspace>>);
+
+#[derive(Serialize)]
+struct Status {
+    path: String,
+    manifest: Manifest,
+    issues: Vec<Issue>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Recent {
+    path: String,
+    name: String,
+}
+
+const MAX_RECENT: usize = 10;
+
+fn recent_file(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(workspace::io_err)?;
+    Ok(dir.join("recent.json"))
+}
+
+fn read_recent(app: &AppHandle) -> Vec<Recent> {
+    recent_file(app)
+        .ok()
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+fn remember(app: &AppHandle, ws: &Workspace) -> Result<(), String> {
+    let path = ws.root.to_string_lossy().to_string();
+    let mut list = read_recent(app);
+    list.retain(|r| r.path != path);
+    list.insert(0, Recent { path, name: ws.manifest.name.clone() });
+    list.truncate(MAX_RECENT);
+    let json = serde_json::to_string_pretty(&list).map_err(|e| e.to_string())?;
+    std::fs::write(recent_file(app)?, json).map_err(workspace::io_err)
+}
+
+fn status_of(ws: &Workspace) -> Status {
+    Status {
+        path: ws.root.to_string_lossy().to_string(),
+        manifest: ws.manifest.clone(),
+        issues: ws.issues.clone(),
+    }
+}
+
+fn with_ws<T>(state: &State<AppState>, f: impl FnOnce(&Workspace) -> Result<T, String>) -> Result<T, String> {
+    let guard = state.0.lock().map_err(|_| "stato interno non disponibile")?;
+    f(guard.as_ref().ok_or("nessun workspace aperto")?)
+}
+
+fn load(app: &AppHandle, state: &State<AppState>, root: &Path) -> Result<Status, String> {
+    let ws = workspace::open(root)?;
+    remember(app, &ws)?;
+    let status = status_of(&ws);
+    *state.0.lock().map_err(|_| "stato interno non disponibile")? = Some(ws);
+    Ok(status)
+}
+
+#[tauri::command]
+fn workspace_create(app: AppHandle, state: State<AppState>, path: String, name: String, kind: WorkspaceKind, starter: bool) -> Result<Status, String> {
+    workspace::create(Path::new(&path), &name, kind, starter)?;
+    load(&app, &state, Path::new(&path))
+}
+
+#[tauri::command]
+fn workspace_open(app: AppHandle, state: State<AppState>, path: String) -> Result<Status, String> {
+    load(&app, &state, Path::new(&path))
+}
+
+#[tauri::command]
+fn workspace_recent(app: AppHandle) -> Vec<Recent> {
+    read_recent(&app)
+}
+
+#[tauri::command]
+fn workspace_status(state: State<AppState>) -> Result<Option<Status>, String> {
+    let guard = state.0.lock().map_err(|_| "stato interno non disponibile")?;
+    Ok(guard.as_ref().map(status_of))
+}
+
+#[tauri::command]
+fn workspace_close(state: State<AppState>) -> Result<(), String> {
+    *state.0.lock().map_err(|_| "stato interno non disponibile")? = None;
+    Ok(())
+}
+
+#[tauri::command]
+fn doc_list(state: State<AppState>, kind: String) -> Result<Vec<index::Summary>, String> {
+    with_ws(&state, |ws| ws.index.list(&kind))
+}
+
+#[tauri::command]
+fn doc_get(state: State<AppState>, id: String) -> Result<doc::Doc, String> {
+    with_ws(&state, |ws| ws.index.get(&id)?.ok_or_else(|| format!("documento non trovato: {id}")))
+}
+
+#[tauri::command]
+fn search(state: State<AppState>, query: String, limit: Option<u32>) -> Result<Vec<index::Hit>, String> {
+    with_ws(&state, |ws| ws.index.search(&query, limit.unwrap_or(20).min(100)))
+}
+
+#[tauri::command]
+fn procedures_import(app: AppHandle, state: State<AppState>, path: String) -> Result<(import::Report, Status), String> {
+    let root = with_ws(&state, |ws| Ok(ws.root.clone()))?;
+    let existing: HashSet<String> = with_ws(&state, |ws| {
+        Ok(ws.index.list("procedure")?.into_iter().map(|s| s.id).collect())
+    })?;
+    let report = import::import_procedures(&root, Path::new(&path), &existing)?;
+    let status = load(&app, &state, &root)?;
+    Ok((report, status))
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(AppState::default())
+        .invoke_handler(tauri::generate_handler![
+            workspace_create,
+            workspace_open,
+            workspace_recent,
+            workspace_status,
+            workspace_close,
+            doc_list,
+            doc_get,
+            search,
+            procedures_import
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Stratum Studio");
+}

@@ -1,0 +1,133 @@
+import { useEffect, useState } from "react";
+import { api, errorText } from "../api";
+import { RISK_LABEL, VALIDATION_LABEL } from "../lib/runbook";
+import type { Doc } from "../types";
+import { ExternalLink } from "./ExternalLink";
+import { Markdown } from "./Markdown";
+
+const RISK_STYLE: Record<string, string> = {
+  "read-only": "bg-emerald-100 text-emerald-800",
+  write: "bg-amber-100 text-amber-900",
+  destructive: "bg-red-100 text-red-800",
+};
+
+const VALIDATION_STYLE: Record<string, string> = {
+  draft: "bg-stone-200 text-stone-700",
+  "doc-verified": "bg-sky-100 text-sky-800",
+  "lab-tested": "bg-teal-100 text-teal-800",
+  "prod-verified": "bg-emerald-100 text-emerald-800",
+};
+
+export function Badge({ className, children }: { className?: string; children: React.ReactNode }) {
+  return <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${className ?? "bg-stone-200 text-stone-700"}`}>{children}</span>;
+}
+
+export function RiskBadge({ risk }: { risk: unknown }) {
+  const r = String(risk);
+  return <Badge className={RISK_STYLE[r]}>{RISK_LABEL[r] ?? r}</Badge>;
+}
+
+export function ValidationBadge({ validation }: { validation: unknown }) {
+  const v = String(validation);
+  return <Badge className={VALIDATION_STYLE[v]}>{VALIDATION_LABEL[v] ?? v}</Badge>;
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs font-semibold tracking-wide text-stone-500 uppercase">{label}</dt>
+      <dd className="mt-1 text-sm">{children}</dd>
+    </div>
+  );
+}
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+export function DocView({ id, onOpen }: { id: string; onOpen: (id: string) => void }) {
+  const [doc, setDoc] = useState<Doc | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDoc(null);
+    setError(null);
+    api.docGet(id).then(setDoc, (e) => setError(errorText(e)));
+  }, [id]);
+
+  if (error) return <p className="p-8 text-red-700">{error}</p>;
+  if (!doc) return null;
+  const m = doc.meta;
+  const isProc = doc.kind === "procedure";
+
+  return (
+    <article className="px-10 py-8">
+      <div className="text-xs font-medium tracking-wide text-stone-500">
+        {isProc ? `${doc.id} · ${String(m.domain)}` : doc.path}
+      </div>
+      <h1 className="mt-1 text-2xl font-semibold">{doc.title}</h1>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        {isProc && <RiskBadge risk={m.risk} />}
+        {isProc && <ValidationBadge validation={m.validation} />}
+        {isProc && <Badge>{String(m.category)}</Badge>}
+        {typeof m.level === "string" && <Badge>{m.level}</Badge>}
+        {strings(m.tech).map((t) => (
+          <Badge key={t} className="bg-indigo-50 text-indigo-800">{t}</Badge>
+        ))}
+        {doc.tags.map((t) => (
+          <Badge key={t} className="bg-white text-stone-600 ring-1 ring-stone-200">#{t}</Badge>
+        ))}
+      </div>
+
+      {isProc && (
+        <dl className="mt-6 grid max-w-3xl grid-cols-2 gap-x-8 gap-y-4 rounded-lg border border-stone-200 bg-white p-5">
+          <Field label="Ambienti">{strings(m.environments).join(", ")}</Field>
+          <Field label="Versione">{typeof m.version === "string" ? m.version : "—"}</Field>
+          <Field label="Prerequisiti">
+            {strings(m.prerequisites).length ? (
+              <ul className="list-disc pl-5">{strings(m.prerequisites).map((p) => <li key={p}>{p}</li>)}</ul>
+            ) : "—"}
+          </Field>
+          <Field label="Rollback">{typeof m.rollback === "string" ? m.rollback : "—"}</Field>
+        </dl>
+      )}
+
+      {strings(m.aliases).length > 0 && <p className="mt-4 text-sm text-stone-600">Anche: {strings(m.aliases).join(", ")}</p>}
+
+      <div className="mt-6">
+        <Markdown text={doc.body} />
+      </div>
+
+      <footer className="mt-10 max-w-3xl space-y-4 border-t border-stone-200 pt-6 text-sm">
+        {strings(m.links).length > 0 && (
+          <div>
+            <h2 className="font-semibold">Collegati</h2>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {strings(m.links).map((l) => (
+                <button key={l} onClick={() => onOpen(l)} className="rounded border border-stone-300 bg-white px-2 py-1 font-mono text-xs hover:border-teal-600">
+                  {l}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {m.sources && m.sources.length > 0 && (
+          <div>
+            <h2 className="font-semibold">Fonti</h2>
+            <ul className="mt-2 space-y-1">
+              {m.sources.map((s) => (
+                <li key={s.title}>
+                  {s.url ? <ExternalLink className="text-teal-700 underline" href={s.url}>{s.title}</ExternalLink> : s.title}
+                  {s.version && <span className="text-stone-500"> · v{s.version}</span>}
+                  {s.checked_at && <span className="text-stone-500"> · verificata {s.checked_at}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <p className="text-stone-500">
+          Ultima verifica del contenuto: {m.verified_at ? String(m.verified_at) : "mai verificato"}
+        </p>
+      </footer>
+    </article>
+  );
+}

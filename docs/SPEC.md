@@ -1,0 +1,254 @@
+# Stratum Studio — Specifica
+
+Engineering & Product Operations. Workstation personale, local-first, per Technical Product Owner e Production Engineer.
+
+Stato: bozza 0.1 · 2026-12-14
+
+## 1. Scopo
+
+Uno strumento per **comprendere, censire, progettare, decidere, documentare e verificare** un'infrastruttura di produzione. Non è una GUI per Kubernetes e non sostituisce Rancher, Backstage o SonarQube: legge da quei sistemi, non li comanda.
+
+Ciclo che tiene insieme le aree:
+
+```
+studio (Academy) -> progetto (Architecture) -> verifica (Lab) -> patrimonio (Runbook, ADR)
+            ^                                                          |
+            +---------------- criticità dal censimento (Inventory) <---+
+```
+
+Una criticità del censimento deve poter diventare proposta architetturale, item di backlog, esercitazione e procedura di runbook. Per questo tutte le aree condividono un unico modello dati (§4).
+
+## 2. Principi vincolanti
+
+1. **Local-first.** L'app funziona offline. Nessuna dipendenza da server.
+2. **File come fonte di verità.** Il workspace è una cartella di file Markdown/YAML versionabile con Git. SQLite è un indice ricostruibile, mai l'unica copia di un dato.
+3. **Sola lettura verso l'esterno.** Nessuna modalità di modifica della produzione. I connettori (v0.8) leggono.
+4. **Evidenza esplicita.** Ogni dato porta la sua provenienza: dichiarato a mano, rilevato da connettore, da verificare. Ogni contenuto formativo porta fonti, versione tecnologica, data di ultima verifica.
+5. **Regole contestuali, non dogmi.** Le regole di review tengono conto di ambiente e criticità.
+6. **Niente segreti nel workspace.** Credenziali nel portachiavi OS. State e plan Terraform mai copiati nel workspace.
+7. **Nessun dato infrastrutturale verso AI esterne** senza azione esplicita dell'utente.
+8. **Ogni release consegna funzionalità usabili.** Niente pulsanti senza comportamento: le aree non ancora implementate appaiono come roadmap, non come schermate vuote.
+
+## 3. Aree funzionali
+
+| Area | Scopo | Release |
+|---|---|---|
+| Academy | Percorsi formativi 01–12, lezioni, glossario, autovalutazione | v0.1 (lettura), poi esercizi |
+| Runbook Studio | Procedure operative con ciclo di vita, export PDF A5/booklet/A4, MD, HTML, DOCX, JSON/YAML | v0.1 (lettura + import), v0.2 (editor, export) |
+| Asset Inventory | Censimento asset, ownership, dipendenze, evidenze, registro rischi | v0.3 |
+| Architecture Studio | Canvas C4, AS-IS/TO-BE, diff, ADR, review engine a regole | v0.4 |
+| Infrastructure Studio | Editor Kubernetes, Helm, Terraform, EKS, Rancher, pipeline, secret | v0.5 |
+| Product Governance | Roadmap, backlog, debito tecnico, RACI, prioritizzazione (RICE, WSJF, pesata), onboarding 90 giorni, report | v0.6 |
+| Engineering Lab | Laboratori Docker Compose / kind / K3d, incidenti simulati, validazione runbook | v0.7 |
+| Quality & Reliability | SonarQube, SLO, correlazione qualità/incidenti/criticità | v0.6–v0.8 |
+| Live Discovery | Connettori read-only (K8s, AWS, Rancher, SonarQube, DB, RabbitMQ) | v0.8 |
+
+Modalità operative (gate di sicurezza, applicate dal backend, non solo dalla UI):
+
+| Modalità | Può | Non può |
+|---|---|---|
+| Study | leggere contenuti, simulazioni | rete verso sistemi aziendali |
+| Design | generare configurazioni, analisi statica | eseguire comandi |
+| Discovery | connessioni read-only ad ambienti autorizzati | scrivere su sistemi remoti |
+| Lab | eseguire comandi su ambienti locali isolati | toccare contesti non-lab |
+
+v0.1 implementa solo Study.
+
+## 4. Modello dati comune
+
+### 4.1 Workspace
+
+Cartella con questa struttura:
+
+```
+<workspace>/
+  stratum.yaml              # manifest: nome, tipo, schema_version
+  academy/
+    <NN-slug>/
+      _track.md             # descrittore del percorso
+      <lesson-slug>.md      # lezioni
+  glossary/<term-slug>.md
+  runbook/<ID>.md           # una procedura per file
+  .stratum/                 # locale, in .gitignore
+    index.db                # indice SQLite + FTS5, ricostruibile
+  .gitignore
+```
+
+Aree successive aggiungono cartelle (`inventory/`, `architecture/`, `decisions/`, `backlog/`, `labs/`) con la stessa convenzione.
+
+`stratum.yaml`:
+
+```yaml
+name: Personale
+kind: personal          # personal | company — mai mescolati nello stesso workspace
+schema_version: 1
+```
+
+### 4.2 Documento
+
+Ogni file è un **documento**: frontmatter YAML + corpo Markdown. Campi comuni:
+
+| Campo | Tipo | Note |
+|---|---|---|
+| `id` | string | unico nel workspace, stabile |
+| `kind` | enum | `track`, `lesson`, `term`, `procedure` (poi `asset`, `adr`, `risk`, `backlog_item`, `lab`, `architecture`) |
+| `title` | string | |
+| `tags` | string[] | |
+| `tech` | string[] | tecnologie (`kubernetes`, `helm`, `mongodb`…) |
+| `sources` | Source[] | `{ title, url?, version?, checked_at? }` |
+| `verified_at` | date? | ultima verifica umana del contenuto |
+| `links` | string[] | id di altri documenti (relazioni tra aree) |
+
+Le relazioni tra aree sono `links` per id. Il tipo di relazione nasce quando serve (v0.3+), non prima.
+
+### 4.3 Specializzazioni v0.1
+
+**track**: `order` (1–12), `summary`.
+
+**lesson**: `track` (id del percorso), `order`, `level` (`base` | `intermedio` | `avanzato`).
+
+**term**: `aliases` (string[]).
+
+**procedure** — classificazione a tre assi indipendenti, che estende la classificazione RO/RW/PROD del Pocket Runbook:
+
+| Asse | Campo | Valori |
+|---|---|---|
+| Rischio del comando | `risk` | `read-only`, `write`, `destructive` |
+| Ambiente ammesso | `environments` | sottoinsieme di `lab`, `dev`, `staging`, `prod` |
+| Stato di validazione | `validation` | `draft`, `doc-verified`, `lab-tested`, `prod-verified` |
+
+Altri campi: `domain` (es. `kubernetes/networking`), `category` (`triage`, `diagnosis`, `remediation`, `backup`, `dr`, `checklist`), `prerequisites` (string[]), `rollback` (string), `version` (semver del contenuto).
+
+Esempio:
+
+```markdown
+---
+id: RUN-K8S-023
+kind: procedure
+title: Diagnosi di un errore HTTP 503
+domain: kubernetes/networking
+category: triage
+risk: read-only
+environments: [lab, dev, staging, prod]
+validation: draft
+prerequisites: [Accesso RBAC in lettura al namespace]
+rollback: Non richiesto, procedura solo diagnostica.
+tech: [kubernetes]
+sources:
+  - title: Kubernetes docs — Debug Services
+    url: https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/
+---
+
+## Obiettivo
+...
+```
+
+### 4.4 Validazione
+
+Al caricamento ogni documento viene validato. Un documento non valido **non blocca** il workspace: viene escluso dall'indice e segnalato con file, campo ed errore. Regole v0.1:
+
+- `id`, `kind`, `title` obbligatori; `id` unico.
+- `procedure.id` nel formato `RUN-<DOMINIO>-<NNN>`.
+- `procedure.risk = destructive` richiede `rollback` non vuoto.
+- `procedure.validation = prod-verified` richiede `verified_at`.
+
+### 4.5 Indice
+
+`.stratum/index.db` (SQLite, FTS5):
+
+- `documents(id PK, kind, title, path, frontmatter JSON, body, mtime)`
+- `documents_fts(title, tags, body)` con tokenizer `unicode61 remove_diacritics 2`.
+
+L'indice si ricostruisce all'apertura del workspace e su richiesta. Cancellarlo non perde dati.
+
+## 5. Import del Pocket Runbook
+
+Il Production Engineering Pocket Runbook v1.1.0 (PDF) è la base del Runbook Studio. Migrazione in due passi:
+
+1. **Una tantum, fuori dall'app:** estrazione del PDF in un file YAML di procedure (`procedures: [...]`) conforme a §4.3, preservando fonti, licenza e stato di validazione originale. Mappatura: comandi "testati" → `lab-tested`, "verificati documentalmente" → `doc-verified`; RO → `read-only`, RW → `write`, operazioni potenzialmente distruttive → `destructive`; PROD → `environments` include `prod`.
+2. **Nell'app:** comando *Importa procedure* che accetta YAML/JSON, valida ogni voce, scrive un file `runbook/<ID>.md` per procedura e produce un report (importate, saltate perché già esistenti, non valide con motivo). Non sovrascrive mai un file esistente.
+
+Import da PDF dentro l'app: fuori scope. Il PDF non è un formato di scambio.
+
+## 6. Architettura software
+
+| Componente | Scelta | Note |
+|---|---|---|
+| Shell desktop | Tauri 2 | build per OS/arch separate |
+| Backend | Rust | parsing, validazione, indice, I/O file, gate di modalità |
+| Frontend | React + TypeScript + Vite | |
+| Stile | Tailwind CSS | shadcn/ui quando servono componenti complessi (v0.2+) |
+| Markdown | react-markdown + remark-gfm | |
+| DB | SQLite via rusqlite (bundled, FTS5) | solo indice |
+| Diagrammi | React Flow + ELK.js | v0.4 |
+| Editor | Monaco | v0.2 |
+| Export PDF | Typst | v0.2 |
+| Test | cargo test, Vitest, Playwright | Playwright da v0.2 |
+| CI | GitHub Actions | build matrix Windows/macOS/Linux |
+
+Confine frontend/backend: il frontend non tocca mai il filesystem direttamente. Tutto passa da comandi Tauri tipizzati.
+
+Comandi v0.1:
+
+| Comando | Effetto |
+|---|---|
+| `workspace_create(path, name, kind, starter)` | crea cartella, manifest, `.gitignore`, contenuto starter opzionale |
+| `workspace_open(path)` | valida manifest, ricostruisce indice, ricorda tra i recenti |
+| `workspace_recent()` | lista workspace recenti |
+| `workspace_status()` | workspace aperto + documenti non validi |
+| `doc_list(kind)` | sommari dei documenti di un tipo |
+| `doc_get(id)` | documento completo |
+| `search(query, limit)` | risultati FTS con snippet |
+| `procedures_import(path)` | import §5, restituisce report |
+
+L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servono solo ai Lab e ai connettori.
+
+## 7. Sicurezza
+
+- Workspace `personal` e `company` separati: stesso workspace, stesso tipo, per sempre.
+- Import e connettori sanitizzano: chiavi che contengono `password`, `passwd`, `token`, `secret`, `apikey`, `api_key`, `private_key`, `credential` vengono rimosse (a ogni livello di annidamento).
+- File `*.tfstate`, `*.tfplan`, `.env` rifiutati dall'import e presenti nel `.gitignore` generato.
+- Credenziali (v0.8) nel portachiavi OS, mai su file.
+- Audit log locale delle operazioni in modalità Discovery e Lab (v0.7+).
+
+## 8. Roadmap
+
+| Versione | Contenuto | Criterio di uscita |
+|---|---|---|
+| **v0.1 Foundation** | App desktop, workspace, indice SQLite/FTS5, navigazione, ricerca, Academy (lettura), Runbook (lettura), import procedure YAML/JSON, contenuto starter | §9 |
+| v0.2 Runbook Studio | Editor procedure, glossario, versioni, export PDF A5 e booklet A4 | procedura creata, validata, esportata in booklet stampabile |
+| v0.3 Asset Inventory | Censimento manuale, ownership, dipendenze, evidenze, rischi, import/export | 50 asset con dipendenze navigabili |
+| v0.4 Architecture Studio | Canvas C4, AS-IS/TO-BE, diff, ADR, review engine | review contestuale su architettura demo |
+| v0.5 Infrastructure Studio | Editor K8s/Helm/Terraform, template EKS/Rancher | lint e render locali |
+| v0.6 Product Governance | Backlog, debito, rischi, RACI, prioritizzazione, onboarding 90 gg, report | report periodico generato dal workspace |
+| v0.7 Engineering Lab | Lab riproducibili con test, incidenti simulati | lab HTTP 503 e OOMKilled end-to-end |
+| v0.8 Live Discovery | Connettori read-only | import sanitizzato da cluster kind |
+| v1.0 | Hardening, installer, backup workspace | build firmate su 3 OS |
+
+## 9. Criteri di accettazione v0.1
+
+1. L'app si avvia senza workspace e propone *Crea* / *Apri* / recenti.
+2. *Crea* con contenuto starter produce: manifest, `.gitignore` con `.stratum/`, 12 percorsi Academy, almeno una lezione, almeno una procedura.
+3. Riaprendo l'app, il workspace recente è nella lista.
+4. Academy: lista percorsi in ordine 01–12, lezioni per percorso, lezione renderizzata con fonti e data di verifica.
+5. Runbook: lista procedure con filtri per rischio, validazione, dominio; scheda con badge dei tre assi, prerequisiti, rollback, fonti; blocchi di codice copiabili.
+6. Ricerca globale (Ctrl+K) su titolo, tag, corpo; diacritici ignorati; risultato apre il documento.
+7. Import YAML: le voci valide diventano file, le esistenti non vengono toccate, le non valide compaiono nel report con motivo.
+8. Documenti non validi nel workspace sono elencati senza bloccare gli altri.
+9. Cancellare `.stratum/` e riaprire ricostruisce tutto.
+10. Aree v0.2+ visibili in navigazione come roadmap, non cliccabili come funzioni.
+11. `cargo test` e `npm test` verdi.
+
+## 10. Fuori scope dichiarato
+
+- Modifica di sistemi remoti, in qualsiasi release fino a decisione esplicita.
+- Sincronizzazione cloud del workspace (Git è il meccanismo).
+- Multi-utente.
+- AI integrata (valutazione dopo v1.0, solo provider locale o esplicito).
+
+## 11. Domande aperte
+
+- Perimetro effettivo del ruolo (TPO vs Production/Platform Engineer): condiziona priorità v0.3–v0.6.
+- RabbitMQ in produzione: da confermare.
+- Stack CI/CD aziendale (Jenkins, GitHub Actions, Argo CD, Fleet): da censire.
+- Licenza del Pocket Runbook e dei contenuti derivati.
