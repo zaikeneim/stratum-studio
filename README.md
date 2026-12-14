@@ -3,7 +3,7 @@
 Engineering & Product Operations: workstation local-first per Technical Product Owner e Production Engineer.
 Specifica: [docs/SPEC.md](docs/SPEC.md).
 
-Stato: **v0.7 Engineering Lab**.
+Stato: **v0.8 Live Discovery**.
 
 - v0.1: workspace su cartella Git, indice SQLite/FTS5, Academy, glossario, Runbook, ricerca globale, import di procedure da YAML/JSON.
 - v0.2: editor di procedure e termini con validazione dal vivo, versioni con storico, export PDF A5, booklet A4 e A4 (Typst incorporato, offline).
@@ -12,6 +12,7 @@ Stato: **v0.7 Engineering Lab**.
 - v0.5: editor Monaco per manifest Kubernetes, chart Helm, moduli Terraform e bundle Fleet in `infrastructure/`; lint e render Helm locali, grafo delle dipendenze Terraform, template EKS e Rancher, blocco dei segreti in chiaro. Nessun binario esterno.
 - v0.6: backlog funzionale e infrastrutturale con priorità RICE, WSJF e pesata (formula sempre visibile, escalation in cima), roadmap, registro del debito tecnico, matrici RACI, piano dei primi 90 giorni e report periodico in Markdown per management e team tecnici.
 - v0.7: laboratori su kind locale (HTTP 503, OOMKilled) con fasi, diagnosi guidata dal runbook, verifica della correzione e test automatico; cluster e kubeconfig dedicati, audit dei comandi nel workspace.
+- v0.8: Live Discovery in sola lettura da Kubernetes (contesti del tuo kubeconfig) e SonarQube (token nel portachiavi), import sanitizzato nell'inventario con evidenza rilevata, vista Quality & Reliability per asset.
 
 ## Requisiti di sviluppo
 
@@ -96,6 +97,16 @@ Ogni laboratorio ha tre fasi: ambiente sano, incidente, correzione. Durante la d
 
 Inclusi: HTTP 503 dopo un rilascio (RUN-K8S-023) e OOMKilled dopo un cambio di configurazione (RUN-K8S-024).
 
+## Live Discovery
+
+*+ Kubernetes* collega un contesto del tuo kubeconfig: Stratum ne legge solo il nome e lascia a kubectl le credenziali (anche plugin come `aws eks get-token`). La lettura usa solo `kubectl get` su workload, Service e Ingress, mai Secret o ConfigMap. Prima di salvare, ogni oggetto viene ricostruito senza variabili d'ambiente, argomenti e annotazioni. Con permessi limitati, elenca i namespace autorizzati.
+
+*Importa selezionati* porta i workload nell'inventario come asset «rilevati»: versione, cluster, namespace e ambiente vengono dal cluster; owner, criticità e il resto restano tuoi. Gli asset spariti dal cluster vengono segnalati, mai cancellati.
+
+*+ SonarQube* chiede URL (HTTPS) e un token utente con permesso Browse: il token va nel portachiavi del sistema, mai nel workspace. Collegando i progetti agli asset, Quality Gate e coverage entrano nelle schede. *Quality & Reliability* mostra per asset qualità, rilievi live e rischi, in ordine di attenzione.
+
+Connessioni e ultime letture stanno in `discovery/` nel workspace; ogni comando e richiesta in `audit/discovery-YYYY-MM.jsonl`.
+
 ## Test desktop
 
-`npm run test:desktop` richiede Windows e WebView2; avvia una build debug con porta CDP locale 9228, esegue Playwright tramite IPC Tauri reale e chiude il processo. Non richiede Chromium scaricato. Workspace e screenshot dimostrativi restano in `.test-artifacts/`, esclusa da Git. Nessun mock del filesystem o del backend. Per non contendere il profilo WebView, eseguire un solo test desktop alla volta. I test dei laboratori eseguono kind reale se il demone Docker risponde, altrimenti sono saltati e il report lo dice; la prima esecuzione scarica le immagini.
+`npm run test:desktop` richiede Windows e WebView2; avvia una build debug con porta CDP locale 9228, esegue Playwright tramite IPC Tauri reale e chiude il processo. Non richiede Chromium scaricato. Workspace e screenshot dimostrativi restano in `.test-artifacts/`, esclusa da Git. Nessun mock del filesystem o del backend. Per non contendere il profilo WebView, eseguire un solo test desktop alla volta. I test dei laboratori eseguono kind reale se il demone Docker risponde, altrimenti sono saltati e il report lo dice; la prima esecuzione scarica le immagini. I test di Live Discovery leggono il cluster `stratum-lab` con un kubeconfig di prova in `.test-artifacts/` (il tuo non viene usato), usano un finto SonarQube su loopback e scrivono un token di prova nel portachiavi, rimosso alla fine.

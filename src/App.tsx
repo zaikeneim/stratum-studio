@@ -9,6 +9,8 @@ import { Governance } from "./components/Governance";
 import { ImportReportDialog } from "./components/ImportReportDialog";
 import { Infrastructure } from "./components/Infrastructure";
 import { Lab } from "./components/Lab";
+import { Discovery } from "./components/Discovery";
+import { Quality } from "./components/Quality";
 import { Inventory, Risks } from "./components/Inventory";
 import type { EditableKind } from "./lib/editor";
 import { SearchPalette } from "./components/SearchPalette";
@@ -120,6 +122,8 @@ export default function App() {
         {area === "decisions" && <Decisions {...props} />}
         {area === "governance" && <Governance status={status} selected={selected} onSelect={setSelected} onOpen={openDoc} onEdit={props.onEdit} onStatus={setStatus} />}
         {area === "issues" && <Issues issues={status.issues} />}
+        {area === "discovery" && <Discovery onStatus={setStatus} />}
+        {area === "quality" && <Quality onOpen={openDoc} />}
         {labVisited && (
           <div className="h-full" hidden={area !== "lab"}>
             <Lab onOpen={openDoc} />

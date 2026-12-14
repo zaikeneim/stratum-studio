@@ -1,6 +1,6 @@
 [package]
 name = "stratum-studio"
-version = "0.7.0"
+version = "0.8.0"
 description = "Stratum Studio — Engineering & Product Operations"
 edition = "2021"
 
@@ -28,6 +28,8 @@ typst-assets = { version = "0.15", features = ["fonts"] }
 pulldown-cmark = { version = "0.13", default-features = false }
 gtmpl-ng = { version = "1", features = ["helm-functions"] }
 hcl-rs = "0.20"
+ureq = "3"
+keyring = "4"
 
 [dev-dependencies]
 tempfile = "3"

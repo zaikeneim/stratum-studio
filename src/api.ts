@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { ArchitectureChange, ArchitectureMeta, Finding } from "./lib/architecture";
 import type { Analysis, Listing, TemplateInfo } from "./lib/infra";
 import type { Doctor, Lab, StageResult } from "./lib/lab";
+import type { Connection, ConnectionView, Snapshot } from "./lib/discovery";
 import type { Bump, Doc, DocKind, ExportFormat, Hit, ImportReport, Meta, Recent, Status, Summary, WorkspaceKind } from "./types";
 
 export const api = {
@@ -38,6 +39,13 @@ export const api = {
   labDiagnose: (id: string, index: number) => invoke<string>("lab_diagnose", { id, index }),
   labDeleteCluster: () => invoke<void>("lab_delete_cluster"),
   labShellHint: (id: string) => invoke<string>("lab_shell_hint", { id }),
+  discoveryConnections: () => invoke<ConnectionView[]>("discovery_connections"),
+  /** Rejects with the list of validation errors. A token goes to the OS keychain only. */
+  discoveryConnectionSave: (connection: Connection, token: string | null) => invoke<void>("discovery_connection_save", { connection, token }),
+  discoveryConnectionDelete: (id: string) => invoke<void>("discovery_connection_delete", { id }),
+  discoveryContexts: () => invoke<string[]>("discovery_contexts"),
+  discoveryRun: (id: string) => invoke<Snapshot>("discovery_run", { id }),
+  discoverySnapshot: (id: string) => invoke<Snapshot | null>("discovery_snapshot", { id }),
   reportSave: (path: string, text: string) => invoke<void>("report_save", { path, text }),
   infraList: () => invoke<Listing>("infra_list"),
   infraRead: (path: string) => invoke<{ text: string; revision: string }>("infra_read", { path }),

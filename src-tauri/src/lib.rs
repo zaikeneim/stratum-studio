@@ -7,6 +7,8 @@ mod import;
 mod index;
 mod infra;
 mod k8s;
+mod discovery;
+mod exec;
 mod lab;
 mod secrets;
 mod terraform;
@@ -334,6 +336,68 @@ fn lab_shell_hint(app: AppHandle, state: State<AppState>, id: String) -> Result<
     Ok(lab::shell_hint(&lab::Env { data_dir: &data_dir, workspace: &workspace, log: &|_| {} }, &lab))
 }
 
+#[derive(Serialize)]
+struct ConnectionView {
+    #[serde(flatten)]
+    connection: discovery::Connection,
+    /// SonarQube: a token is in the keychain (its value never leaves the backend).
+    token: bool,
+}
+
+#[tauri::command]
+fn discovery_connections(state: State<AppState>) -> Result<Vec<ConnectionView>, String> {
+    let root = root_of(&state)?;
+    Ok(discovery::connections(&root)?
+        .into_iter()
+        .map(|c| ConnectionView { token: c.kind == "sonarqube" && discovery::has_token(&root, &c.id), connection: c })
+        .collect())
+}
+
+/// Creates or replaces a connection; a non-empty token goes to the OS keychain only.
+#[tauri::command]
+fn discovery_connection_save(state: State<AppState>, connection: discovery::Connection, token: Option<String>) -> Result<(), Vec<String>> {
+    let root = root_of(&state).map_err(|e| vec![e])?;
+    let id = connection.id.clone();
+    let sonar = connection.kind == "sonarqube";
+    discovery::save_connection(&root, connection)?;
+    match token.filter(|t| !t.trim().is_empty()) {
+        Some(t) if sonar => discovery::set_token(&root, &id, &t).map_err(|e| vec![e]),
+        _ => Ok(()),
+    }
+}
+
+#[tauri::command]
+fn discovery_connection_delete(state: State<AppState>, id: String) -> Result<(), String> {
+    discovery::delete_connection(&root_of(&state)?, &id)
+}
+
+#[tauri::command]
+async fn discovery_contexts(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || discovery::contexts(&root)).await.map_err(|e| e.to_string())?
+}
+
+/// Runs a connection read-only and stores its sanitised result; returns it.
+#[tauri::command]
+async fn discovery_run(state: State<'_, AppState>, id: String) -> Result<serde_json::Value, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let conn = discovery::get(&root, &id)?;
+        let value = match conn.kind.as_str() {
+            "kubernetes" => serde_json::to_value(discovery::run_kubernetes(&root, &conn)?),
+            _ => serde_json::to_value(discovery::run_sonarqube(&root, &conn)?),
+        };
+        value.map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn discovery_snapshot(state: State<AppState>, id: String) -> Result<Option<serde_json::Value>, String> {
+    discovery::snapshot(&root_of(&state)?, &id)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -370,7 +434,13 @@ pub fn run() {
             lab_run_all,
             lab_diagnose,
             lab_delete_cluster,
-            lab_shell_hint
+            lab_shell_hint,
+            discovery_connections,
+            discovery_connection_save,
+            discovery_connection_delete,
+            discovery_contexts,
+            discovery_run,
+            discovery_snapshot
         ])
         .run(tauri::generate_context!())
         .expect("error while running Stratum Studio");

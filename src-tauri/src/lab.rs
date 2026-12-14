@@ -12,10 +12,9 @@
 use include_dir::{include_dir, Dir};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
+use crate::exec::{self, last_lines, Output};
 
 static LABS: Dir = include_dir!("$CARGO_MANIFEST_DIR/../content/labs");
 
@@ -279,115 +278,26 @@ pub fn namespace(lab: &Lab) -> String {
 
 // ---- Processes and audit ------------------------------------------------------
 
-struct Output {
-    code: Option<i32>,
-    text: String,
-}
-
-/// Runs a whitelisted program with a timeout; stdout and stderr together.
+/// Runs a whitelisted program: progress to the UI log, one audit line per command.
 fn run(env: &Env, lab: &str, program: &str, args: &[String], stdin: Option<&str>, timeout: Duration) -> Result<Output, String> {
     debug_assert!(["kind", "kubectl", "docker"].contains(&program));
-    let mut cmd = Command::new(program);
-    cmd.args(args)
-        .env("KUBECONFIG", env.kubeconfig())
-        .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console flashes from a GUI app
-    }
-    let shown = display(program, args);
+    let shown = exec::display(program, args);
     (env.log)(&format!("$ {shown}"));
-    let started = Instant::now();
-    let mut child = cmd.spawn().map_err(|e| format!("{program} non avviabile: {e}. È installato e nel PATH?"))?;
-    if let (Some(input), Some(mut pipe)) = (stdin, child.stdin.take()) {
-        pipe.write_all(input.as_bytes()).map_err(|e| e.to_string())?;
-    }
-    let pipes = [child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>), child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>)];
-    let readers: Vec<_> = pipes
-        .into_iter()
-        .flatten()
-        .map(|mut p| {
-            std::thread::spawn(move || {
-                let mut s = String::new();
-                let _ = p.read_to_string(&mut s);
-                s
-            })
-        })
-        .collect();
-    let code = loop {
-        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-            break status.code();
-        }
-        if started.elapsed() > timeout {
-            let _ = child.kill();
-            let _ = child.wait();
-            break None;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    };
-    let text: String = readers.into_iter().map(|r| r.join().unwrap_or_default()).collect::<Vec<_>>().join("");
-    for line in text.lines().take(60) {
+    let kubeconfig = env.kubeconfig();
+    let out = exec::run(program, args, stdin, &[("KUBECONFIG", &kubeconfig)], timeout)?;
+    for line in out.text().lines().take(60) {
         (env.log)(line);
     }
-    audit(env, lab, &shown, code, started.elapsed());
-    Ok(Output { code, text })
-}
-
-/// Command line for log and audit, without the app-private kubeconfig path.
-fn display(program: &str, args: &[String]) -> String {
-    let mut out = vec![program.to_string()];
-    let mut skip = false;
-    for a in args {
-        if skip {
-            out.push("<lab-kubeconfig>".into());
-            skip = false;
-            continue;
-        }
-        skip = a == "--kubeconfig";
-        out.push(if a.contains(' ') { format!("{a:?}") } else { a.clone() });
+    let fields = json!({ "lab": lab, "command": shown, "exit": out.code, "ms": out.elapsed.as_millis() as u64 });
+    if let Err(e) = exec::audit(env.workspace, "lab", fields) {
+        (env.log)(&e);
     }
-    out.join(" ")
-}
-
-fn audit(env: &Env, lab: &str, command: &str, code: Option<i32>, elapsed: Duration) {
-    let (date, time) = utc_now();
-    let line = json!({ "time": time, "mode": "lab", "lab": lab, "command": command, "exit": code, "ms": elapsed.as_millis() as u64 });
-    let dir = env.workspace.join("audit");
-    let path = dir.join(format!("lab-{}.jsonl", &date[..7]));
-    let result = std::fs::create_dir_all(&dir).and_then(|_| {
-        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&path)?;
-        writeln!(f, "{line}")
-    });
-    if let Err(e) = result {
-        (env.log)(&format!("audit non scritto: {e}"));
-    }
-}
-
-/// UTC date (`YYYY-MM-DD`) and RFC 3339 time, without a date library.
-fn utc_now() -> (String, String) {
-    let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let (days, rem) = (secs / 86_400, secs % 86_400);
-    // Civil from days (H. Hinnant).
-    let z = days as i64 + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    let date = format!("{y:04}-{m:02}-{d:02}");
-    let time = format!("{date}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60);
-    (date, time)
+    Ok(out)
 }
 
 fn version(env: &Env, program: &str, args: &[&str]) -> Option<String> {
     let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
-    run(env, "doctor", program, &args, None, Duration::from_secs(20)).ok().filter(|o| o.code == Some(0)).map(|o| o.text.lines().next().unwrap_or_default().trim().to_string())
+    run(env, "doctor", program, &args, None, Duration::from_secs(20)).ok().filter(|o| o.code == Some(0)).map(|o| o.stdout.lines().next().unwrap_or_default().trim().to_string())
 }
 
 /// Tools, daemon and cluster state, with what to do about each problem.
@@ -415,9 +325,9 @@ pub fn doctor(env: &Env) -> Doctor {
 fn cluster_exists(env: &Env) -> Result<bool, String> {
     let out = run(env, "cluster", "kind", &["get".into(), "clusters".into()], None, Duration::from_secs(30))?;
     if out.code != Some(0) {
-        return Err(format!("kind get clusters: {}", out.text.trim()));
+        return Err(format!("kind get clusters: {}", out.text().trim()));
     }
-    Ok(out.text.lines().any(|l| l.trim() == CLUSTER))
+    Ok(out.stdout.lines().any(|l| l.trim() == CLUSTER))
 }
 
 // ---- Cluster -------------------------------------------------------------------
@@ -464,16 +374,7 @@ pub fn loopback_only(kubeconfig: &Path) -> Result<(), String> {
 }
 
 fn ok(out: &Output, what: &str) -> Result<(), String> {
-    match out.code {
-        Some(0) => Ok(()),
-        None => Err(format!("{what}: tempo scaduto")),
-        Some(c) => Err(format!("{what} (codice {c}): {}", last_lines(&out.text, 6))),
-    }
-}
-
-fn last_lines(text: &str, n: usize) -> String {
-    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
-    lines[lines.len().saturating_sub(n)..].join(" | ")
+    out.ok(what)
 }
 
 fn kubectl(env: &Env, lab: &Lab, args: &[String], stdin: Option<&str>, timeout: Duration) -> Result<Output, String> {
@@ -535,7 +436,7 @@ fn check(env: &Env, lab: &Lab, c: &Check) -> CheckResult {
     };
     let deadline = Instant::now() + Duration::from_secs(c.within);
     loop {
-        let output = kubectl(env, lab, &args, None, Duration::from_secs(30)).map(|o| o.text).unwrap_or_else(|e| e);
+        let output = kubectl(env, lab, &args, None, Duration::from_secs(30)).map(|o| o.text()).unwrap_or_else(|e| e);
         let passed = matches(c, &output);
         if passed || Instant::now() >= deadline {
             (env.log)(&format!("{} {}", if passed { "✔" } else { "✘" }, c.title));
@@ -574,7 +475,7 @@ pub fn diagnose(env: &Env, lab: &Lab, index: usize) -> Result<String, String> {
     let d = lab.diagnose.get(index).ok_or("comando di diagnosi sconosciuto")?;
     loopback_only(&env.kubeconfig())?;
     let out = kubectl(env, lab, &d.args, None, Duration::from_secs(60))?;
-    Ok(out.text)
+    Ok(out.text())
 }
 
 /// Full automated run: every stage in order. The lab test of SPEC §9.6.
@@ -643,7 +544,7 @@ mod tests {
     }
 
     #[test]
-    fn kubeconfig_must_be_local_and_display_hides_it() {
+    fn kubeconfig_must_be_local() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("kc");
         let kc = |server: &str| format!("apiVersion: v1\nclusters:\n- name: kind-stratum-lab\n  cluster:\n    server: {server}\n");
@@ -653,19 +554,14 @@ mod tests {
         assert!(loopback_only(&path).unwrap_err().contains("non è locale"));
         std::fs::write(&path, "clusters: []\n").unwrap();
         assert!(loopback_only(&path).is_err());
-        let shown = display("kubectl", &["--kubeconfig".into(), "C:/Users/me/AppData/kc".into(), "get".into(), "pods".into()]);
-        assert_eq!(shown, "kubectl --kubeconfig <lab-kubeconfig> get pods");
     }
 
     #[test]
-    fn matching_and_dates() {
+    fn check_matching() {
         let c = |contains: &[&str], equals: Option<&str>| Check { id: "c".into(), title: "c".into(), get: vec!["pods".into()], exec: None, contains: contains.iter().map(|s| s.to_string()).collect(), equals: equals.map(String::from), within: 1 };
         assert!(matches(&c(&["503", "Service Unavailable"], None), "HTTP/1.1 503 Service Unavailable"));
         assert!(!matches(&c(&["200"], None), "HTTP/1.1 503"));
         assert!(matches(&c(&[], Some("")), "  \n"));
         assert!(!matches(&c(&[], Some("1")), "11"));
-        let (date, time) = utc_now();
-        assert_eq!(date.len(), 10);
-        assert!(time.starts_with(&date) && time.ends_with('Z'));
     }
 }

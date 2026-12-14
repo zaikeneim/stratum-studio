@@ -40,8 +40,8 @@ Una criticità del censimento deve poter diventare proposta architetturale, item
 | Infrastructure Studio | Editor Kubernetes, Helm, Terraform, EKS, Rancher, pipeline, secret | v0.5 |
 | Product Governance | Roadmap, backlog, debito tecnico, RACI, prioritizzazione (RICE, WSJF, pesata), onboarding 90 giorni, report | v0.6 |
 | Engineering Lab | Laboratori su kind (poi Docker Compose / K3d), incidenti simulati, validazione runbook | v0.7: kind, HTTP 503, OOMKilled |
-| Quality & Reliability | SonarQube, SLO, correlazione qualità/incidenti/criticità | v0.8, con i connettori; in v0.6 contesto operativo e debito nel backlog |
-| Live Discovery | Connettori read-only (K8s, AWS, Rancher, SonarQube, DB, RabbitMQ) | v0.8 |
+| Quality & Reliability | SonarQube, SLO, correlazione qualità/incidenti/criticità | v0.8: Quality Gate e metriche SonarQube, rilievi live, rischi per asset; SLO e incidenti dopo |
+| Live Discovery | Connettori read-only (K8s, AWS, Rancher, SonarQube, DB, RabbitMQ) | v0.8: Kubernetes e SonarQube; AWS, Rancher, database e RabbitMQ in v0.9 |
 
 Modalità operative (gate di sicurezza, applicate dal backend, non solo dalla UI):
 
@@ -52,7 +52,7 @@ Modalità operative (gate di sicurezza, applicate dal backend, non solo dalla UI
 | Discovery | connessioni read-only ad ambienti autorizzati | scrivere su sistemi remoti |
 | Lab | eseguire comandi su ambienti locali isolati | toccare contesti non-lab |
 
-v0.1 implementa solo Study. v0.5 aggiunge Design (analisi statica). v0.7 aggiunge Lab (§4.8).
+v0.1 implementa solo Study. v0.5 aggiunge Design (analisi statica). v0.7 aggiunge Lab (§4.8). v0.8 aggiunge Discovery (§4.9).
 
 ## 4. Modello dati comune
 
@@ -76,13 +76,14 @@ Cartella con questa struttura:
   raci/<RACI-NNN>.md        # matrici di responsabilità (v0.6)
   onboarding/<ONB-NNN>.md   # piani dei primi 90 giorni (v0.6)
   reports/                  # report salvati: Markdown semplice, non indicizzato (v0.6)
-  audit/lab-YYYY-MM.jsonl   # audit dei comandi di laboratorio (v0.7), non indicizzato
+  audit/<modo>-YYYY-MM.jsonl # audit di Lab (v0.7) e Discovery (v0.8), non indicizzato
+  discovery/                # connessioni e ultima lettura sanitizzata per connessione (v0.8), non indicizzato
   .stratum/                 # locale, in .gitignore
     index.db                # indice SQLite + FTS5, ricostruibile
   .gitignore
 ```
 
-Aree successive aggiungono cartelle (`architecture/`, `decisions/`, `labs/`) con la stessa convenzione. `infrastructure/`, `reports/` e `audit/` contengono file normali e non vengono letti come documenti.
+Aree successive aggiungono cartelle (`architecture/`, `decisions/`, `labs/`) con la stessa convenzione. `infrastructure/`, `reports/`, `audit/` e `discovery/` contengono file normali e non vengono letti come documenti.
 
 `stratum.yaml`:
 
@@ -167,7 +168,8 @@ sources:
 | Sicurezza | `exposure` (`internal`, `partner`, `public`), `auth` |
 | Affidabilità | `sla`, `slo` |
 | Backup | `backup_frequency`, `backup_retention`, `rpo`, `rto`, `last_restore_test` |
-| Qualità | `quality_gate`, `coverage` |
+| Qualità | `quality_gate`, `coverage`, `sonar_project` (chiave del progetto SonarQube, v0.8), `quality_checked_at` (v0.8) |
+| Origine | `source_ref` (v0.8): `k8s:<cluster>/<namespace>/<Kind>/<nome>` del workload da cui l'asset è stato importato; scritto da Live Discovery |
 
 Obbligatori: `asset_type`, `criticality`, `evidence`. Il corpo Markdown è la descrizione.
 
@@ -324,6 +326,41 @@ Un laboratorio riproduce un incidente su Kubernetes locale, lo fa diagnosticare 
 
 Al posto di ingress-nginx (ritirato) il gateway è HAProxy, che risponde 503 allo stesso modo quando il backend non ha istanze. Ogni guida dichiara cosa è simulato: kind non è EKS.
 
+### 4.9 Live Discovery (v0.8)
+
+Connessioni in sola lettura agli ambienti che l'utente autorizza (modalità Discovery, §3). Il risultato serve a censire (§4.3.1) e a correlare qualità e affidabilità; non cambia nulla negli ambienti letti.
+
+**Connessioni.** `discovery/connections.yaml` nel workspace a cui appartengono: un workspace personale non vede le connessioni di uno aziendale. Nessun segreto nel file.
+
+| Tipo | Campi |
+|---|---|
+| `kubernetes` | `id`, `label`, `context` (contesto del kubeconfig dell'utente), `cluster` (nome scritto negli asset), `environment`, `namespaces` (vuoto = tutti tranne `kube-*`) |
+| `sonarqube` | `id`, `label`, `url`, `projects` (vuoto = tutti quelli visibili al token). Token nel portachiavi del sistema (Credential Manager, Keychain, Secret Service), una voce per workspace e connessione, rimossa con la connessione |
+
+**Kubernetes.** Usa `kubectl` con le credenziali che l'utente ha già (kubeconfig e plugin di autenticazione). Stratum legge del kubeconfig solo i nomi dei contesti.
+
+- Comandi ammessi: `config get-contexts -o name`, `version`, `get namespaces`, `get` su Deployment, StatefulSet, DaemonSet, CronJob, Service, Ingress. Mai Secret, ConfigMap, `exec`, `logs`, scritture. Il backend rifiuta qualsiasi altro argomento prima di eseguire.
+- Sanitizzazione per allowlist: ogni oggetto viene ricostruito campo per campo (nome, namespace, label non sensibili, immagini, risorse, presenza delle probe, security context, `hostPath`, selector, porte, host e backend degli Ingress, repliche). Variabili d'ambiente, `args`, `command`, annotazioni, dati dei volumi e `managedFields` non vengono mai salvati.
+- Il risultato (`discovery/<id>.json`) contiene workload con Service, tipi di Service e host Ingress collegati, più i rilievi delle regole Kubernetes di §4.7 applicate allo stato reale, namespace per namespace.
+
+**Import nell'inventario.** Per ogni workload: *nuovo*, *da aggiornare* o *invariato*, abbinato a un asset tramite `source_ref` (o l'id proposto `k8s-<cluster>-<namespace>-<nome>`). Un workload nuovo può essere collegato a un asset scritto a mano.
+
+- Campi del connettore: `evidence: detected`, `evidence_date`, `version` (tag dell'immagine principale), `cluster`, `namespace`, `source_ref`, ambiente aggiunto a `environments`.
+- Al primo import, stime da confermare: `asset_type` (dall'immagine: database, coda, cache, gateway, servizio), `exposure` (Ingress, LoadBalancer o NodePort = pubblica) e la criticità scelta dall'utente.
+- Owner, criticità, SLO, backup e descrizione già scritti non vengono toccati. Il salvataggio passa da §4.6: validazione, controllo di revisione, scrittura atomica.
+- Gli asset importati da un cluster e non più presenti nei namespace letti sono segnalati, non modificati né eliminati.
+
+**SonarQube.** Solo `GET` su `api/server/version`, `api/components/search`, `api/qualitygates/project_status`, `api/measures/component`, con token Bearer (SonarQube 10 o successivo). Vincoli:
+
+- HTTPS obbligatorio; HTTP solo verso `127.0.0.1`, `localhost` e `::1`.
+- Nessun redirect seguito; URL con credenziali rifiutati; timeout di 20 s.
+
+Collegare un progetto a un asset scrive `sonar_project`, `quality_gate`, `coverage` e `quality_checked_at`.
+
+**Quality & Reliability.** Una riga per asset con criticità, Quality Gate, coverage, vulnerabilità, debito tecnico (`sqale_index`, giorni da 8 ore), errori e avvisi live del workload collegato e rischio aperto più alto. L'ordine è un ordine di lettura, non una priorità: criticità (1–4) × segnali. I pesi dei segnali sono gate non superato 3, vulnerabilità 2, errori live 2, rischio ≥ 15 2, avvisi live 1, coverage sotto il 60% 1. La priorità resta nel backlog (§4.3.3).
+
+**Audit.** `audit/discovery-YYYY-MM.jsonl`: ora UTC, connessione, riga di comando o `GET /percorso` (senza query né token), esito, durata.
+
 ## 5. Import del Pocket Runbook
 
 Il Production Engineering Pocket Runbook v1.1.0 (PDF) è la base del Runbook Studio. Migrazione in due passi:
@@ -402,6 +439,9 @@ Comandi v0.1:
 | `lab_list()` / `lab_doctor()` | laboratori inclusi; strumenti, demone Docker e cluster (v0.7) |
 | `lab_stage(id, stage)` / `lab_verify(id, stage)` / `lab_run_all(id)` | esegue una fase, ne verifica i check senza applicare, test completo; log in streaming come evento `lab-log` (v0.7) |
 | `lab_diagnose(id, index)` / `lab_shell_hint(id)` / `lab_delete_cluster()` | comando di diagnosi per indice, riga per il terminale dell'utente, eliminazione di `stratum-lab` (v0.7) |
+| `discovery_connections()` / `discovery_connection_save(connection, token)` / `discovery_connection_delete(id)` | connessioni del workspace con presenza del token; salvataggio validato, token solo nel portachiavi; eliminazione con il token (v0.8) |
+| `discovery_contexts()` | nomi dei contesti del kubeconfig dell'utente (v0.8) |
+| `discovery_run(id)` / `discovery_snapshot(id)` | lettura in sola lettura e salvataggio del risultato sanitizzato; ultimo risultato salvato (v0.8) |
 
 L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servono solo ai Lab e ai connettori: senza, Engineering Lab spiega cosa manca e il resto dell'app funziona.
 
@@ -411,8 +451,9 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 - Import e connettori sanitizzano: chiavi che contengono `password`, `passwd`, `token`, `secret`, `apikey`, `api_key`, `private_key`, `credential` vengono rimosse (a ogni livello di annidamento).
 - File `*.tfstate`, `*.tfplan`, `.env` rifiutati dall'import e presenti nel `.gitignore` generato (da v0.5 anche `.terraform/`, `*.tfvars`, `*.tfvars.json`).
 - Infrastructure Studio (v0.5): percorsi confinati in `infrastructure/` (niente `..`, niente link simbolici); state, plan, tfvars, `.env`, kubeconfig e chiavi (`.pem`, `.key`, `.p12`, `.pfx`, `.jks`) non si leggono né si scrivono e vengono segnalati se presenti; file fino a 2 MiB; salvataggio bloccato per segreti in chiaro (§4.7). Nessun comando esterno.
-- Credenziali (v0.8) nel portachiavi OS, mai su file.
-- Engineering Lab (v0.7): solo `kind`, `kubectl`, `docker`, con argomenti dalle definizioni incluse; kubeconfig e cluster dedicati su loopback, namespace forzato, manifest limitati (§4.8). Audit in `audit/lab-YYYY-MM.jsonl`; Discovery (v0.8) userà lo stesso audit.
+- Credenziali (v0.8) nel portachiavi OS, mai su file né nei log. Kubernetes usa il kubeconfig dell'utente senza copiarlo.
+- Live Discovery (v0.8): comandi e richieste di sola lettura da allowlist, sanitizzazione per allowlist prima di qualsiasi salvataggio, HTTPS per i token, nessun redirect (§4.9). Audit in `audit/discovery-YYYY-MM.jsonl`.
+- Engineering Lab (v0.7): solo `kind`, `kubectl`, `docker`, con argomenti dalle definizioni incluse; kubeconfig e cluster dedicati su loopback, namespace forzato, manifest limitati (§4.8). Audit in `audit/lab-YYYY-MM.jsonl`.
 
 ## 8. Roadmap
 
@@ -425,7 +466,8 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 | **v0.5 Infrastructure Studio** | Editor K8s/Helm/Terraform, template EKS/Rancher | §9.4 |
 | **v0.6 Product Governance** | Backlog, debito, rischi, RACI, prioritizzazione, onboarding 90 gg, report | §9.5 |
 | **v0.7 Engineering Lab** | Lab riproducibili con test, incidenti simulati | §9.6 |
-| v0.8 Live Discovery | Connettori read-only | import sanitizzato da cluster kind |
+| **v0.8 Live Discovery** | Connettori read-only Kubernetes e SonarQube, Quality & Reliability | §9.7 |
+| v0.9 Connettori | AWS/EKS, Rancher, PostgreSQL, MongoDB, RabbitMQ in sola lettura | import sanitizzato e audit come §4.9 |
 | v1.0 | Hardening, installer, backup workspace | build firmate su 3 OS |
 
 ## 9. Criteri di accettazione v0.1
@@ -507,6 +549,16 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 5. Ogni comando è nell'audit del workspace, senza il percorso del kubeconfig.
 6. `cargo test`, `npm test`, build e test desktop Windows verdi, laboratori compresi.
 
+## 9.7 Criteri di accettazione v0.8
+
+1. Live Discovery e Quality & Reliability sono nella navigazione principale.
+2. Una connessione Kubernetes su un contesto scelto legge un cluster kind reale: workload, Service, Ingress e rilievi di configurazione. Il risultato salvato, l'audit e l'inventario non contengono valori di Secret, ConfigMap, variabili d'ambiente, argomenti o annotazioni presenti nel cluster.
+3. L'audit contiene solo comandi `kubectl config get-contexts`, `version` e `get`; Secret e ConfigMap non vengono mai richiesti.
+4. L'import crea asset nuovi con evidenza rilevata e aggiorna un asset scritto a mano senza cambiarne owner e criticità. Una seconda lettura mostra gli asset invariati e segnala quelli non più rilevati senza eliminarli.
+5. Una connessione SonarQube con token nel portachiavi legge Quality Gate e metriche; il token non compare in workspace, risultato o audit; HTTP verso host non locali è rifiutato; eliminare la connessione rimuove il token.
+6. La vista Quality & Reliability mette insieme criticità, Quality Gate, vulnerabilità, rilievi live e rischi, e apre l'asset.
+7. `cargo test`, `npm test`, build e test desktop Windows verdi.
+
 ## 10. Fuori scope dichiarato
 
 - Modifica di sistemi remoti, in qualsiasi release fino a decisione esplicita.
@@ -520,5 +572,7 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 - RabbitMQ in produzione: da confermare.
 - Stack CI/CD aziendale (Jenkins, GitHub Actions, Argo CD, Fleet): da censire.
 - Licenza del Pocket Runbook e dei contenuti derivati.
+- Connettori v0.9 (AWS, Rancher, database, RabbitMQ): stessi vincoli di §4.9; per AWS profili SSO/CLI dell'utente, mai chiavi nel workspace.
+- SLO e incidenti in Quality & Reliability: fonti da scegliere (Prometheus, Datadog, PagerDuty…).
 - Laboratori Docker Compose e K3d (Rancher) e scenari successivi (Helm, MongoDB, PostgreSQL PITR, RabbitMQ): stesso formato `lab.yaml`, da estendere con nuovi tipi di passo solo quando servono.
 - Pesi e soglie del modello pesato (v0.6 fissi: 0,35/0,40/0,25, soglie 2 e 1): renderli configurabili per workspace quando ci saranno dati reali da calibrare.

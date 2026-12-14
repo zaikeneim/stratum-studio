@@ -188,6 +188,7 @@ export const SCHEMAS: Record<EditableKind, Field[]> = {
     { key: "last_restore_test", label: "Ultimo restore test", type: "date", group: "Backup" },
     { key: "quality_gate", label: "Quality Gate", type: "text", group: "Qualità" },
     { key: "coverage", label: "Coverage", type: "text", group: "Qualità" },
+    { key: "sonar_project", label: "Progetto SonarQube", type: "text", hint: "chiave del progetto, per Live Discovery", group: "Qualità" },
     ...COMMON_TAIL,
   ],
   risk: [
