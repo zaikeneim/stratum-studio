@@ -30,6 +30,7 @@ const NEW_TITLE: Record<EditableKind, string> = {
   backlog_item: "Nuovo item di backlog",
   raci: "Nuova matrice RACI",
   onboarding: "Nuovo piano 90 giorni",
+  backup_strategy: "Nuova strategia di backup",
 };
 
 function RowsEditor({ label, columns, rows, onChange }: { label: string; columns: Column[]; rows: Row[]; onChange: (rows: Row[]) => void }) {
@@ -211,6 +212,15 @@ export function DocEditor({ kind, doc, existingIds, onSaved, onCancel }: Props) 
       case "textarea":
       case "lines":
         control = <textarea aria-label={f.label} className={input} rows={f.type === "lines" ? 3 : 2} value={str} onChange={(e) => setValue(f.key, e.target.value)} />;
+        break;
+      case "bool":
+        control = (
+          <select aria-label={f.label} className={input} value={str} onChange={(e) => setValue(f.key, e.target.value)}>
+            <option value="">Non dichiarato</option>
+            <option value="true">Sì</option>
+            <option value="false">No</option>
+          </select>
+        );
         break;
       case "select":
       case "int":

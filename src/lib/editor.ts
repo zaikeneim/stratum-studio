@@ -3,7 +3,7 @@ import { BACKLOG_STATUS_LABEL, BACKLOG_TYPE_LABEL, ESCALATION_LABEL, HORIZON_LAB
 import { APPROVAL_LABEL, APPROVALS, RISK_LABEL, RUNBOOK_TYPE_LABEL, VALIDATION_LABEL } from "./runbook";
 
 /** Kinds the app can create and edit. */
-export type EditableKind = "procedure" | "term" | "asset" | "risk" | "adr" | "backlog_item" | "raci" | "onboarding";
+export type EditableKind = "procedure" | "term" | "asset" | "risk" | "adr" | "backlog_item" | "raci" | "onboarding" | "backup_strategy";
 
 export type FieldType =
   | "text"
@@ -16,6 +16,7 @@ export type FieldType =
   | "refs" // list of ids of another kind, picked from the workspace
   | "date"
   | "number" // free number
+  | "bool" // yes / no / not stated
   | "rows"; // list of records edited as a table, see `columns`
 
 export interface Column {
@@ -43,6 +44,16 @@ export interface Field {
 }
 
 const ENVIRONMENTS = ["lab", "dev", "staging", "prod"];
+
+/** (technology, method, label), as in `dr.rs`. */
+export const BACKUP_METHODS = [
+  ["postgresql", "logical-dump", "Backup logico (pg_dump)"],
+  ["postgresql", "physical-pitr", "Backup fisico + WAL archiving (PITR)"],
+  ["postgresql", "managed-snapshot", "Snapshot gestito (es. RDS)"],
+  ["mongodb", "logical-dump-oplog", "Backup logico con oplog (mongodump)"],
+  ["mongodb", "filesystem-snapshot", "Snapshot coordinato del filesystem"],
+  ["mongodb", "managed-backup", "Backup gestito continuo (es. Atlas)"],
+] as const;
 
 const COMMON_TAIL: Field[] = [
   { key: "tech", label: "Tecnologie", type: "comma", hint: "separate da virgola", group: "Classificazione" },
@@ -133,6 +144,35 @@ export const SCHEMAS: Record<EditableKind, Field[]> = {
     { key: "architectures", label: "Architetture", type: "refs", refKind: "architecture" },
     { key: "assets", label: "Asset coinvolti", type: "refs", refKind: "asset" },
     { key: "superseded_by", label: "Sostituito da ADR", type: "text", hint: "Id ADR, obbligatorio per stato Sostituito" },
+    ...COMMON_TAIL,
+  ],
+  backup_strategy: [
+    { key: "id", label: "Id", type: "text", hint: "BKS-<NNN>", group: "Identificazione" },
+    { key: "title", label: "Nome", type: "text", placeholder: "Ordini PostgreSQL: pg_dump notturno", group: "Identificazione" },
+    { key: "asset", label: "Sistema protetto (asset)", type: "text", hint: "id dell'asset in inventario, facoltativo", group: "Identificazione" },
+    { key: "technology", label: "Tecnologia", type: "select", options: ["postgresql", "mongodb"], labels: { postgresql: "PostgreSQL", mongodb: "MongoDB" }, group: "Identificazione" },
+    { key: "method", label: "Metodo", type: "select", options: BACKUP_METHODS.map((m) => m[1]), labels: Object.fromEntries(BACKUP_METHODS.map((m) => [m[1], m[2]])), group: "Identificazione" },
+    { key: "owner", label: "Responsabile", type: "text", group: "Identificazione" },
+    { key: "rpo_minutes", label: "RPO richiesto (minuti)", type: "number", group: "Obiettivi" },
+    { key: "rto_minutes", label: "RTO richiesto (minuti)", type: "number", group: "Obiettivi" },
+    { key: "rto_estimate_minutes", label: "RTO stimato (minuti)", type: "number", group: "Obiettivi" },
+    { key: "frequency_hours", label: "Frequenza del backup (ore)", type: "number", group: "Backup" },
+    { key: "log_interval_minutes", label: "Intervallo di archiviazione del log (minuti)", type: "number", hint: "solo PITR e backup continui (archive_timeout, oplog)", group: "Backup" },
+    { key: "retention_days", label: "Retention (giorni)", type: "number", group: "Backup" },
+    { key: "backup_window", label: "Finestra di backup", type: "text", placeholder: "01:00–03:00", group: "Backup" },
+    { key: "restore_test_days", label: "Frequenza dei restore test (giorni)", type: "number", group: "Backup" },
+    { key: "data_gb", label: "Dati (GB)", type: "number", group: "Volumi e costi" },
+    { key: "growth_gb_month", label: "Crescita (GB/mese)", type: "number", group: "Volumi e costi" },
+    { key: "cost_month", label: "Costo stimato (€/mese)", type: "number", group: "Volumi e costi" },
+    { key: "complexity", label: "Complessità operativa", type: "select", options: ["low", "medium", "high"], labels: { low: "Bassa", medium: "Media", high: "Alta" }, optional: true, group: "Volumi e costi" },
+    { key: "destination", label: "Destinazione", type: "text", placeholder: "S3 eu-south-1, bucket dedicato", group: "Protezione" },
+    { key: "copies", label: "Copie totali dei dati (produzione inclusa)", type: "number", group: "Protezione" },
+    { key: "media_types", label: "Tipi di supporto distinti", type: "number", group: "Protezione" },
+    { key: "offsite", label: "Copia fuori sede", type: "bool", group: "Protezione" },
+    { key: "encrypted", label: "Cifrato", type: "bool", group: "Protezione" },
+    { key: "immutable", label: "Copia immutabile", type: "bool", group: "Protezione" },
+    { key: "deletion_protection", label: "Protezione dalla cancellazione", type: "bool", group: "Protezione" },
+    { key: "dependencies", label: "Dipendenze necessarie al ripristino", type: "lines", hint: "una per riga: chiavi, credenziali (dove sono, non i valori), runbook, persone", group: "Protezione" },
     ...COMMON_TAIL,
   ],
   procedure: [
@@ -261,6 +301,7 @@ export function metaFromForm(kind: EditableKind, base: Partial<Meta>, form: Form
     else if (f.type === "comma") value = String(raw ?? "").split(",").map((x) => x.trim()).filter(Boolean);
     else if (f.type === "multi" || f.type === "refs") value = strings(raw);
     else if (f.type === "int") value = raw === "" ? "" : Number(raw);
+    else if (f.type === "bool") value = raw === "true" ? true : raw === "false" ? false : "";
     else value = String(raw ?? "").trim();
     if (value === "" || (Array.isArray(value) && value.length === 0)) delete m[f.key];
     else m[f.key] = value;
@@ -349,5 +390,6 @@ export function initialId(kind: EditableKind, existing: string[]): { id: string;
   if (kind === "backlog_item") return { id: nextNumbered(existing, "BL-") };
   if (kind === "raci") return { id: nextNumbered(existing, "RACI-") };
   if (kind === "onboarding") return { id: nextNumbered(existing, "ONB-") };
+  if (kind === "backup_strategy") return { id: nextNumbered(existing, "BKS-") };
   return { id: "", fromTitle: kind === "term" ? "term" : "asset" };
 }

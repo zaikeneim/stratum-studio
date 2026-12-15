@@ -92,7 +92,7 @@ function SchemaCard({ kind, meta }: { kind: EditableKind; meta: Meta }) {
           <dl className="space-y-0.5 text-sm">
             {fields.map((f) => {
               const v = meta[f.key];
-              const text = Array.isArray(v) ? v.join(", ") : f.labels?.[String(v)] ?? String(v);
+              const text = Array.isArray(v) ? v.join(", ") : f.type === "bool" ? (v ? "Sì" : "No") : f.labels?.[String(v)] ?? String(v);
               return (
                 <div key={f.key} className="flex gap-2">
                   <dt className="shrink-0 text-stone-500">{f.label}:</dt>
@@ -145,7 +145,7 @@ export function DocView({ id, onOpen, onEdit, refresh, children, onCommands }: D
           </div>
           <h1 className="mt-1 text-2xl font-semibold">{doc.title}</h1>
         </div>
-        {onEdit && runbookType(m) !== "universal" && ["procedure", "term", "asset", "risk", "adr", "backlog_item", "raci", "onboarding"].includes(doc.kind) && (
+        {onEdit && runbookType(m) !== "universal" && ["procedure", "term", "asset", "risk", "adr", "backlog_item", "raci", "onboarding", "backup_strategy"].includes(doc.kind) && (
           <button onClick={() => onEdit(doc)} className="shrink-0 rounded border border-stone-300 bg-white px-3 py-1.5 text-sm hover:border-teal-600">
             Modifica
           </button>
@@ -198,7 +198,7 @@ export function DocView({ id, onOpen, onEdit, refresh, children, onCommands }: D
       )}
       {isProc && asTree(m.decision_tree) && <DecisionTreePanel tree={asTree(m.decision_tree)!} runbook={doc.id} onCommands={onCommands} />}
 
-      {(["asset", "risk", "adr", "backlog_item", "raci", "onboarding"] as const).map((k) => doc.kind === k && <SchemaCard key={k} kind={k} meta={m} />)}
+      {(["asset", "risk", "adr", "backlog_item", "raci", "onboarding", "backup_strategy"] as const).map((k) => doc.kind === k && <SchemaCard key={k} kind={k} meta={m} />)}
       {children}
 
       {strings(m.aliases).length > 0 && <p className="mt-4 text-sm text-stone-600">Anche: {strings(m.aliases).join(", ")}</p>}

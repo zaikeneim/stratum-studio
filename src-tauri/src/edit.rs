@@ -46,6 +46,8 @@ pub fn folder(kind: &str) -> Option<&'static str> {
         "backlog_item" => Some("backlog"),
         "raci" => Some("raci"),
         "onboarding" => Some("onboarding"),
+        "backup_strategy" => Some("backup"),
+        "backup_report" => Some("backup-reports"),
         _ => None,
     }
 }
@@ -101,6 +103,9 @@ pub fn save(root: &Path, index: &Index, req: SaveRequest) -> Result<Doc, Vec<Str
         Some(id) => index.get(id).map_err(|e| vec![e])?.map(|d| d.meta),
         None => None,
     };
+    if req.meta["kind"] == "backup_report" || previous.as_ref().is_some_and(|p| p["kind"] == "backup_report") {
+        return Err(vec!["i report di validazione sono generati dal laboratorio e non si modificano".into()]);
+    }
     let errors = crate::architecture::guard_user_save(previous.as_ref(), &req.meta);
     if !errors.is_empty() {
         return Err(errors);

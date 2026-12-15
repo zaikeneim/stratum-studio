@@ -1,3 +1,4 @@
+import type { Assessment, DrDoctor } from "./lib/dr";
 import { invoke } from "@tauri-apps/api/core";
 import type { ArchitectureMeta, Comparison, Finding, PaletteCategory, Promotion } from "./lib/architecture";
 import type { Analysis, Listing, TemplateInfo } from "./lib/infra";
@@ -23,6 +24,9 @@ export const api = {
   docList: (kind: DocKind) => invoke<Summary[]>("doc_list", { kind }),
   docGet: (id: string) => invoke<Doc>("doc_get", { id }),
   libraryList: () => invoke<Summary[]>("library_list"),
+  drAssess: (today: string) => invoke<Record<string, Assessment>>("dr_assess", { today }),
+  drlabDoctor: () => invoke<DrDoctor>("drlab_doctor"),
+  drlabRun: (strategy: string, rows: number, today: string) => invoke<[string, Status]>("drlab_run", { strategy, rows, today }),
   libraryAdopt: (id: string, today: string) => invoke<[string, Status]>("library_adopt", { id, today }),
   search: (query: string, limit?: number) => invoke<Hit[]>("search", { query, limit }),
   documentsImport: (path: string, kind: DocKind) => invoke<[ImportReport, Status]>("documents_import", { path, kind }),

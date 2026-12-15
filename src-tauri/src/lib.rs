@@ -2,6 +2,8 @@ mod architecture;
 mod backup;
 mod commands;
 mod doc;
+mod dr;
+mod drlab;
 mod edit;
 mod export;
 mod helm;
@@ -480,6 +482,52 @@ async fn lab_delete_cluster(app: AppHandle, state: State<'_, AppState>) -> Resul
     lab_task(app, state, true, lab::delete_cluster).await
 }
 
+/// Assessment of every backup strategy, with its validation reports.
+#[tauri::command]
+fn dr_assess(state: State<AppState>, today: String) -> Result<std::collections::BTreeMap<String, dr::Assessment>, String> {
+    with_ws(&state, |ws| {
+        let reports = ws.index.list("backup_report")?;
+        Ok(ws
+            .index
+            .list("backup_strategy")?
+            .into_iter()
+            .map(|s| {
+                let mine: Vec<serde_json::Value> = reports.iter().filter(|r| r.meta["strategy"] == s.id.as_str()).map(|r| r.meta.clone()).collect();
+                (s.id.clone(), dr::assess(&s.meta, &mine, &today))
+            })
+            .collect())
+    })
+}
+
+#[tauri::command]
+async fn drlab_doctor(app: AppHandle, state: State<'_, AppState>) -> Result<drlab::Doctor, String> {
+    lab_task(app, state, false, |env| Ok(drlab::doctor(env))).await
+}
+
+/// Runs the lab scenario of a strategy and saves the Backup Validation Report, whatever the outcome.
+#[tauri::command]
+async fn drlab_run(app: AppHandle, state: State<'_, AppState>, strategy: String, rows: u64, today: String) -> Result<(String, Status), String> {
+    let s = with_ws(&state, |ws| ws.index.get(&strategy)?.filter(|d| d.kind == "backup_strategy").ok_or_else(|| format!("strategia non trovata: {strategy}")))?;
+    let scenario = dr::scenario_for(s.meta["method"].as_str().unwrap_or_default()).ok_or("il laboratorio non copre il metodo di questa strategia")?;
+    if !edit::is_date(&today) {
+        return Err(format!("data non valida: {today}"));
+    }
+    if !drlab::ROWS.contains(&rows) {
+        return Err(format!("dimensione del dataset non prevista: {rows}"));
+    }
+    let run = lab_task(app.clone(), state.clone(), true, move |env| Ok(drlab::run(env, scenario, rows))).await?;
+    let root = root_of(&state)?;
+    let id = with_ws(&state, |ws| {
+        let n = ws.index.list("backup_report")?.iter().filter_map(|r| r.id.strip_prefix("BVR-")?.parse::<u32>().ok()).max().unwrap_or(0) + 1;
+        Ok(format!("BVR-{n:03}"))
+    })?;
+    let (meta, body) = dr::report(&id, &s, &run, &today);
+    let request = edit::SaveRequest { original_id: None, base_revision: None, meta, body, bump: None, note: None, today };
+    with_ws(&state, |ws| edit::store(&root, &ws.index, request).map_err(|e| e.join("; ")))?;
+    let status = load(&app, &state, &root)?;
+    Ok((id, status))
+}
+
 /// Command line to reach the lab namespace from the user's own terminal.
 #[tauri::command]
 fn lab_shell_hint(app: AppHandle, state: State<AppState>, id: String) -> Result<String, String> {
@@ -596,6 +644,9 @@ pub fn run() {
             commands_export,
             doc_list,
             doc_get,
+            dr_assess,
+            drlab_doctor,
+            drlab_run,
             library_list,
             library_adopt,
             search,

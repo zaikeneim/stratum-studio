@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [SemVer](https://semver.org/lang/it/).
 
+## [1.4.0] - 2026-12-15
+
+### Aggiunto
+- Backup & DR Studio: strategie di backup PostgreSQL e MongoDB (dump logico, PITR, snapshot gestito, mongodump con oplog, snapshot di filesystem, backup gestito) con obiettivi, frequenza, retention, protezione, volumi e costi. Valutazione con RPO di progetto, storage stimato, regola 3-2-1 e rilievi; confronto affiancato.
+- Backup Validation Lab: backup e restore reali su container Docker isolati dalla rete (pg_dump, pg_basebackup + WAL con recovery a un istante, mongodump --oplog), dati sintetici da 1 000 a 1 000 000 righe, verifiche di conteggi, checksum, integrità referenziale, indici, permessi e test funzionale, RPO e RTO misurati da timestamp. Container e volumi rimossi alla fine; comandi nell'audit.
+- Report di validazione `BVR-…` generati dal laboratorio, non modificabili, con versioni, risorse, limiti e prossima verifica. Una modifica alla strategia rende la verifica obsoleta.
+- Campo sì/no nell'editor.
+
 ## [1.3.0] - 2026-12-15
 
 ### Aggiunto

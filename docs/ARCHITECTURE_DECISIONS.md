@@ -46,3 +46,14 @@ Decisione: `decision_tree` (titolo, passo iniziale, passi con domanda, suggerime
 
 Decisione: HTML generato in Rust con pulldown-cmark; l'HTML grezzo dei documenti diventa testo, i link non web diventano `#`, le immagini diventano testo; CSS inline e Content-Security-Policy `default-src 'none'`. Conseguenze: il file si apre offline, non carica nulla dalla rete e non esegue codice, anche se un runbook importato contiene markup ostile.
 
+## AD-012 — Backup Validation Lab su container Docker isolati
+
+Decisione: i restore test girano su container `postgres:17` e `mongo:8.0` avviati da Stratum con `--network none`, senza porte pubblicate e con autenticazione trust confinata al container; ogni oggetto ha la label `stratum.drlab=<run>` e viene rimosso alla fine, anche dopo un errore. `docker` è l'unico programma eseguito, con argomenti strutturati; SQL e script sono costanti più numeri validati, i timestamp letti dal database sono accettati solo se composti da cifre e separatori. Alternativa scartata: kind (già usato per i laboratori Kubernetes) perché aggiunge minuti di avvio senza valore per un database singolo. Conseguenze: nessuna credenziale, nessun dato reale, nessuna connessione verso l'esterno; il test non valida separazione dello storage, rete né topologie sharded, e il report lo dichiara nei limiti.
+
+## AD-013 — RPO e RTO misurati da timestamp, esito che tiene conto del progetto
+
+Decisione: l'RPO osservato è la distanza fra l'istante dell'evento (orologio del database) e l'ultima scrittura confermata presente dopo il restore, su marker scritti prima e dopo il backup; l'RTO va dall'evento al test funzionale superato sul dato ripristinato. Poiché il laboratorio fa un backup appena prima dell'evento, l'RPO osservato descrive il caso migliore: l'esito confronta col requisito anche l'RPO di progetto (frequenza o intervallo del log), e un dump giornaliero contro un RPO di un'ora è *parziale* anche se il restore riesce. Conseguenze: nessun RPO dedotto dalla sola frequenza; l'RTO esclude il provisioning di nuova infrastruttura, dichiarato nei limiti.
+
+## AD-014 — Report generati, immutabili e invalidati dall'impronta
+
+Decisione: il `backup_report` si crea solo dal comando del laboratorio (`edit::store`), e `doc_save` rifiuta ogni modifica o creazione manuale. Il report registra l'impronta della strategia (hash di tecnologia, metodo, frequenza, retention, obiettivi, intervallo del log); se la strategia cambia, la verifica diventa *obsoleta*, e oltre `restore_test_days` *scaduta*. Conseguenze: nessuna evidenza scrivibile a mano; modificare il responsabile o la destinazione non invalida la verifica, cambiare frequenza o metodo sì.

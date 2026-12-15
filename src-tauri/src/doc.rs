@@ -18,7 +18,7 @@ pub struct Doc {
     pub revision: String,
 }
 
-pub const KINDS: &[&str] = &["track", "lesson", "term", "procedure", "asset", "risk", "architecture", "adr", "backlog_item", "raci", "onboarding"];
+pub const KINDS: &[&str] = &["track", "lesson", "term", "procedure", "asset", "risk", "architecture", "adr", "backlog_item", "raci", "onboarding", "backup_strategy", "backup_report"];
 pub const RISKS: &[&str] = &["read-only", "write", "destructive"];
 pub const ENVIRONMENTS: &[&str] = &["lab", "dev", "staging", "prod"];
 pub const VALIDATIONS: &[&str] = &["draft", "doc-verified", "lab-tested", "prod-verified"];
@@ -73,6 +73,8 @@ pub fn references(meta: &Value) -> Vec<(&'static str, &'static str, String)> {
     for (field, target) in match kind {
         "architecture" => vec![("baseline", "architecture"), ("snapshot_of", "architecture"), ("promoted_from", "architecture")],
         "adr" => vec![("superseded_by", "adr")],
+        "backup_strategy" => vec![("asset", "asset")],
+        "backup_report" => vec![("strategy", "backup_strategy")],
         _ => vec![],
     } {
         if let Some(id) = meta[field].as_str() {
@@ -160,12 +162,12 @@ pub fn render(meta: &Value, body: &str) -> String {
     format!("---\n{yaml}---\n\n{}\n", body.trim())
 }
 
-fn str_field<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+pub(crate) fn str_field<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
     map.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
 }
 
 /// `None` if missing; `Some(vec)` only if every element is a string.
-fn str_list(map: &Map<String, Value>, key: &str) -> Option<Vec<String>> {
+pub(crate) fn str_list(map: &Map<String, Value>, key: &str) -> Option<Vec<String>> {
     map.get(key)?
         .as_array()?
         .iter()
@@ -180,7 +182,7 @@ fn validate(map: &Map<String, Value>) -> Vec<String> {
             e.push(format!("campo obbligatorio mancante: {key}"));
         }
     }
-    for key in ["tags", "tech", "links", "aliases", "prerequisites", "depends_on", "assets", "architectures", "risks", "decisions", "versions", "permissions"] {
+    for key in ["tags", "tech", "links", "aliases", "prerequisites", "depends_on", "assets", "architectures", "risks", "decisions", "versions", "permissions", "dependencies"] {
         if map.contains_key(key) && str_list(map, key).is_none() {
             e.push(format!("{key} deve essere una lista di stringhe"));
         }
@@ -256,6 +258,8 @@ fn validate(map: &Map<String, Value>) -> Vec<String> {
         }
         "backlog_item" => validate_backlog(map, &mut e),
         "raci" => validate_raci(map, &mut e),
+        "backup_strategy" => crate::dr::validate_strategy(map, &mut e),
+        "backup_report" => crate::dr::validate_report(map, &mut e),
         "onboarding" => validate_onboarding(map, &mut e),
         other => e.push(format!("kind sconosciuto: {other} (ammessi: {})", KINDS.join(", "))),
     }
@@ -433,7 +437,7 @@ fn validate_onboarding(map: &Map<String, Value>, e: &mut Vec<String>) {
 }
 
 /// `<PREFIX>-<3+ digits>`, as for risks and ADRs.
-fn numbered_id(map: &Map<String, Value>, prefix: &str, e: &mut Vec<String>) {
+pub(crate) fn numbered_id(map: &Map<String, Value>, prefix: &str, e: &mut Vec<String>) {
     if let Some(id) = str_field(map, "id") {
         let ok = id.strip_prefix(prefix).and_then(|r| r.strip_prefix('-')).is_some_and(|n| n.len() >= 3 && n.bytes().all(|c| c.is_ascii_digit()));
         if !ok {
@@ -443,7 +447,7 @@ fn numbered_id(map: &Map<String, Value>, prefix: &str, e: &mut Vec<String>) {
 }
 
 /// Optional numeric field checked by `ok`.
-fn number_in(map: &Map<String, Value>, key: &str, e: &mut Vec<String>, expected: &str, ok: impl Fn(f64) -> bool) {
+pub(crate) fn number_in(map: &Map<String, Value>, key: &str, e: &mut Vec<String>, expected: &str, ok: impl Fn(f64) -> bool) {
     if let Some(v) = map.get(key) {
         if !v.as_f64().is_some_and(|x| x.is_finite() && ok(x)) {
             e.push(format!("{key} deve essere {expected}"));
@@ -481,7 +485,7 @@ fn require_int(map: &Map<String, Value>, key: &str, e: &mut Vec<String>) {
     }
 }
 
-fn enum_field(map: &Map<String, Value>, key: &str, allowed: &[&str], required: bool, e: &mut Vec<String>) {
+pub(crate) fn enum_field(map: &Map<String, Value>, key: &str, allowed: &[&str], required: bool, e: &mut Vec<String>) {
     match str_field(map, key) {
         Some(v) if allowed.contains(&v) => {}
         Some(v) => e.push(format!("{key} non valido: {v} (ammessi: {})", allowed.join(", "))),

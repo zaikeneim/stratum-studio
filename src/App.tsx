@@ -15,6 +15,7 @@ import { Quality } from "./components/Quality";
 import { Inventory, Risks } from "./components/Inventory";
 import type { EditableKind } from "./lib/editor";
 import { SearchPalette } from "./components/SearchPalette";
+import { BackupStudio } from "./components/BackupStudio";
 import { Sidebar, type Area } from "./components/Sidebar";
 import { Welcome } from "./components/Welcome";
 import type { Doc, DocKind, ImportReport, Status } from "./types";
@@ -31,6 +32,8 @@ const AREA_OF: Record<DocKind, Area> = {
   backlog_item: "governance",
   raci: "governance",
   onboarding: "governance",
+  backup_strategy: "backup",
+  backup_report: "backup",
 };
 
 export default function App() {
@@ -146,6 +149,7 @@ export default function App() {
         {area === "inventory" && <Inventory {...props} onCommands={(id) => go("commands", id)} />}
         {area === "commands" && <CommandStudio assetId={selected} techs={commandTechs} onAsset={setSelected} onOpen={openDoc} />}
         {area === "risks" && <Risks {...props} />}
+        {area === "backup" && <BackupStudio {...props} onStatus={setStatus} />}
         {area === "architecture" && <Architecture {...props} onEdit={setArchitectureDraft} onStatus={setStatus}
           onCommands={(assetId, techs) => { go("commands", assetId); setCommandTechs(techs); }} />}
         {area === "decisions" && <Decisions {...props} />}

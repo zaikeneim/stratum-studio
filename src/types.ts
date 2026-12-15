@@ -60,7 +60,7 @@ export interface Meta {
   [key: string]: unknown;
 }
 
-export type DocKind = "track" | "lesson" | "term" | "procedure" | "asset" | "risk" | "architecture" | "adr" | "backlog_item" | "raci" | "onboarding";
+export type DocKind = "track" | "lesson" | "term" | "procedure" | "asset" | "risk" | "architecture" | "adr" | "backlog_item" | "raci" | "onboarding" | "backup_strategy" | "backup_report";
 
 export interface Summary {
   id: string;

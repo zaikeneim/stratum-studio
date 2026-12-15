@@ -25,6 +25,8 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | Configuration Studio | Editor Monaco, lint K8s, render Helm, grafo Terraform | sì | |
 | | Generazione dal modello | no | |
 | Backup & DR | Backup workspace | sì | |
+| Backup & DR | Strategy Designer e confronto (v1.4) | sì: PostgreSQL e MongoDB, 6 metodi, valutazione 3-2-1, RPO/RTO, storage, stato di verifica | Kubernetes, RabbitMQ, Redis, Terraform, S3/Glacier; costi calcolati |
+| Backup & DR | Backup Validation Lab (v1.4) | sì, eseguito su container: pg_dump, pg_basebackup + WAL (PITR), mongodump --oplog; report BVR | snapshot gestiti (RDS, Atlas), snapshot di filesystem, sharded cluster, restore in ambiente differente |
 | | Strategie, confronto, validation lab | no | |
 | Runbook | Editor, versioni, validazione | sì | |
 | | Libreria universale | **parziale (v1.3)** | 18 runbook in 8 domini (Kubernetes, Helm, PostgreSQL, MongoDB, RabbitMQ, AWS, Linux, incident); stato «bozza», non ancora verificati in laboratorio. Mancano gli altri domini della specifica §12.1 |

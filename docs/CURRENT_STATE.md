@@ -26,6 +26,7 @@ Data: 2026-12-15, versione 1.0.0 (commit `0fd40c7`). Aggiornare a ogni fase.
 | `lab`, `exec` | laboratori kind, runner di processi con timeout e audit |
 | `discovery`, `connectors`, `secrets` | connettori read-only, portachiavi |
 | `backup` | backup/ripristino del workspace |
+| `dr`, `drlab` | strategie di backup, valutazione e report (v1.4); Backup Validation Lab su container |
 
 ## Funzionalità reali (non mockup)
 
@@ -33,7 +34,7 @@ Tutte le aree della barra laterale sono funzionanti e coperte da test: Academy (
 
 ## Modello dati
 
-Documenti tipizzati (`kind`): `track`, `lesson`, `term`, `procedure`, `asset`, `risk`, `architecture`, `adr`, `backlog_item`, `raci`, `onboarding`. Riferimenti tipizzati per id con validazione e propagazione delle esclusioni (SPEC §4.4). L'evidenza esiste solo sull'asset (`declared`, `detected`, `to-verify`) e sulle procedure (`draft` → `prod-verified`).
+Documenti tipizzati (`kind`): `track`, `lesson`, `term`, `procedure`, `asset`, `risk`, `architecture`, `adr`, `backlog_item`, `raci`, `onboarding` (v1.4: `backup_strategy`, `backup_report`). Riferimenti tipizzati per id con validazione e propagazione delle esclusioni (SPEC §4.4). L'evidenza esiste solo sull'asset (`declared`, `detected`, `to-verify`) e sulle procedure (`draft` → `prod-verified`).
 
 ## Lacune rispetto alla nuova specifica
 
@@ -42,7 +43,7 @@ Documenti tipizzati (`kind`): `track`, `lesson`, `term`, `procedure`, `asset`, `
 | Architecture Studio | C4 a 3 livelli, 4 tipi di elemento + `facts` (v1.2: palette, relazioni tipizzate, blast radius, snapshot, branch e promozione, undo/redo, minimap, export SVG/PNG) | livelli L0–L5 e drill-down, selezione multipla e raggruppamento, template, modalità presentazione |
 | Command Studio | assente (v1.1: catalogo, parametri dall'inventario, export script) | esecuzione controllata, comandi da componenti del modello architetturale |
 | Configuration Studio | template statici (4) | generazione dal modello |
-| Backup & DR Studio | solo campi `rpo`, `rto`, `last_restore_test` sull'asset | strategie, confronto, laboratorio di validazione |
+| Backup & DR Studio | solo campi `rpo`, `rto`, `last_restore_test` sull'asset (v1.4: strategie PostgreSQL/MongoDB, valutazione, confronto, Backup Validation Lab su container con 3 scenari, report BVR) | Kubernetes, RabbitMQ, Redis, Terraform, S3/Glacier; snapshot gestiti e sharded cluster nel laboratorio |
 | Runbook Library | 2 procedure starter (v1.3: libreria universale di 18 runbook inclusa nell'app, alberi decisionali, 4 tipologie, stati di approvazione, export Markdown/HTML) | domini restanti della §12.1, verifica in laboratorio dei runbook, merge con nuove versioni della libreria, runbook impattati da modifiche all'architettura |
 | Export | PDF A5, A4, booklet (v1.1: A4 2-up) | Markdown/HTML/DOCX, Export Builder, bundle, sanitizzazione |
 | Migration, Observability Studio | assenti | interi moduli |

@@ -26,6 +26,7 @@ Il workspace contiene `stratum.yaml` e una cartella per area. `.stratum/` è l'i
 | Architecture Studio, Decisioni | Diagrammi C4 con palette tecnologica, relazioni tipizzate, blast radius, snapshot, alternative TO-BE e promozione, confronto dei rischi, export SVG/PNG; ADR |
 | Command Studio | Comandi operativi per 9 tecnologie con parametri dall'inventario, rischio e rollback; copia o export Bash, PowerShell, Markdown. Non esegue nulla |
 | Infrastructure Studio | Manifest Kubernetes, chart Helm, moduli Terraform; lint, render e grafo, senza eseguire nulla |
+| Backup & DR | Strategie di backup PostgreSQL e MongoDB con valutazione e confronto; Backup Validation Lab che esegue backup e restore reali su container locali e produce un report con RPO e RTO misurati |
 | Product Governance | Backlog con RICE, WSJF o modello pesato, debito tecnico, RACI, piano 90 giorni, report |
 | Engineering Lab | Incidenti simulati su un cluster kind locale, con diagnosi guidata e verifica |
 | Live Discovery | Letture in sola lettura da Kubernetes, SonarQube, PostgreSQL, MongoDB, RabbitMQ, Rancher, AWS |
@@ -77,3 +78,9 @@ Git resta il modo consigliato per la storia delle modifiche; il backup serve per
 - **File non validi**: il riquadro in basso nella barra laterale elenca i file del workspace che non rispettano lo schema, con il motivo.
 - **Crash**: l'app scrive `crash.log` nella sua cartella log (Windows: `%LOCALAPPDATA%\dev.stratum.studio\logs`). Contiene ora, versione e punto dell'errore, non i tuoi dati: allegalo alla segnalazione.
 - **Laboratori**: richiedono Docker in esecuzione e kind; la pagina del laboratorio mostra cosa manca.
+
+## Backup & DR
+
+Una strategia descrive cosa si protegge, con quale metodo, ogni quanto e per quanto tempo, e gli obiettivi di RPO e RTO. La valutazione calcola l'RPO di progetto, lo storage e la regola 3-2-1 e segnala le lacune. Finché non esiste un restore riuscito e recente la strategia resta *non verificata*.
+
+**Esegui validazione** (richiede Docker Desktop in esecuzione) crea container locali senza rete, genera dati sintetici, esegue backup, simula la perdita, ripristina, verifica conteggi, checksum, integrità referenziale, indici e permessi, e misura RPO e RTO. Alla fine i container vengono rimossi e nasce un report `BVR-…` che non si può modificare. Se cambi frequenza, metodo, retention o obiettivi, la verifica diventa *obsoleta* e va ripetuta. La prima esecuzione scarica le immagini `postgres:17` e `mongo:8.0` se mancano.

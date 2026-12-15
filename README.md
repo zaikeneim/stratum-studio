@@ -3,7 +3,7 @@
 Engineering & Product Operations: workstation local-first per Technical Product Owner e Production Engineer.
 Specifica: [docs/SPEC.md](docs/SPEC.md).
 
-Stato: **v1.3 Runbook Library**. Piano verso la nuova specifica: [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md), stato: [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md).
+Stato: **v1.4 Backup & DR Studio**. Piano verso la nuova specifica: [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md), stato: [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md).
 
 - v0.1: workspace su cartella Git, indice SQLite/FTS5, Academy, glossario, Runbook, ricerca globale, import di procedure da YAML/JSON.
 - v0.2: editor di procedure e termini con validazione dal vivo, versioni con storico, export PDF A5, booklet A4 e A4 (Typst incorporato, offline).
@@ -14,6 +14,7 @@ Stato: **v1.3 Runbook Library**. Piano verso la nuova specifica: [docs/IMPLEMENT
 - v0.7: laboratori su kind locale (HTTP 503, OOMKilled) con fasi, diagnosi guidata dal runbook, verifica della correzione e test automatico; cluster e kubeconfig dedicati, audit dei comandi nel workspace.
 - v0.8: Live Discovery in sola lettura da Kubernetes (contesti del tuo kubeconfig) e SonarQube (token nel portachiavi), import sanitizzato nell'inventario con evidenza rilevata, vista Quality & Reliability per asset.
 - v0.9: connettori in sola lettura per PostgreSQL, MongoDB, RabbitMQ, Rancher e AWS (EKS, RDS, VPC tramite la tua AWS CLI), con rilievi di affidabilità e import generico nell'inventario.
+- v1.4: Backup & DR Studio con strategie PostgreSQL e MongoDB, confronto e Backup Validation Lab: backup e restore reali su container Docker isolati, RPO/RTO misurati e report.
 - v1.3: libreria universale di 18 runbook inclusa nell'app (Kubernetes, Helm, PostgreSQL, MongoDB, RabbitMQ, AWS, Linux, incident; in bozza), alberi decisionali interattivi, tipologie e stati di approvazione, copia nel workspace, export Markdown e HTML offline.
 - v1.2: palette di 99 componenti con proprietà tipizzate, relazioni tipizzate, blast radius, snapshot immutabili e alternative TO-BE con promozione controllata, rischi introdotti/mitigati nel confronto, annulla/ripeti, minimappa, export SVG/PNG.
 - v1.1: Command Studio, 59 comandi operativi per 9 tecnologie con parametri dall'inventario, rischio a 4 livelli ed export Bash/PowerShell/Markdown (mai eseguiti); export runbook A4 2-up.
@@ -106,6 +107,12 @@ Richiede Docker (Docker Desktop su Windows/macOS), [kind](https://kind.sigs.k8s.
 Ogni laboratorio ha tre fasi: ambiente sano, incidente, correzione. Durante la diagnosi i comandi della procedura sono a un clic (sola lettura); la riga mostrata sotto permette di lavorare dal proprio terminale e poi usare *Verifica la mia correzione*. *Esegui tutte le fasi* è il test automatico del laboratorio. Ogni comando è registrato in `audit/lab-YYYY-MM.jsonl` nel workspace. *Elimina cluster* libera le risorse quando non servono.
 
 Inclusi: HTTP 503 dopo un rilascio (RUN-K8S-023) e OOMKilled dopo un cambio di configurazione (RUN-K8S-024).
+
+## Backup & DR
+
+Strategie di backup per PostgreSQL e MongoDB in `backup/BKS-NNN.md`, con valutazione (RPO di progetto, 3-2-1, storage, rilievi) e confronto. Il **Backup Validation Lab** richiede solo Docker: avvia container `postgres:17` o `mongo:8.0` senza rete e senza porte pubblicate, genera dati sintetici, esegue backup e restore reali (pg_dump, pg_basebackup + WAL con recovery a un istante, mongodump --oplog), verifica conteggi, checksum, integrità referenziale, indici e permessi, e misura RPO e RTO dai timestamp. I container vengono rimossi alla fine; ogni comando finisce in `audit/drlab-YYYY-MM.jsonl`. Il risultato è un report `backup-reports/BVR-NNN.md` non modificabile, che diventa obsoleto se la strategia cambia.
+
+Test d'integrazione dei tre scenari fuori dall'app: `cargo test --lib drlab -- --ignored` (Docker in esecuzione).
 
 ## Command Studio
 

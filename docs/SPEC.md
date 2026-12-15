@@ -425,6 +425,16 @@ Ogni voce ha id stabile, operazione (`discovery`, `diagnostics`, `status`, `logs
 
 **Pubblicazione.** Formati `markdown` e `html` oltre ai PDF, stesso contenuto: tabella dei metadati, corpo, albero come passi numerati, riferimenti. Capitoli nell'ordine ricevuto. HTML autonomo: CSS inline, CSP `default-src 'none'`, HTML grezzo dei documenti reso come testo, link solo http(s) o ancore, nessuna immagine remota.
 
+### 4.15 Backup & DR Studio e Backup Validation Lab (v1.4)
+
+**Strategia** `backup_strategy`, id `BKS-NNN`, cartella `backup/`. Obbligatori: `technology` (postgresql, mongodb), `method` compatibile (postgresql: logical-dump, physical-pitr, managed-snapshot; mongodb: logical-dump-oplog, filesystem-snapshot, managed-backup), `rpo_minutes`, `rto_minutes`, `frequency_hours`, `retention_days` positivi. `log_interval_minutes` obbligatorio per i metodi continui (physical-pitr, managed-backup) e rifiutato per gli altri. Facoltativi: `asset`, `owner`, `data_gb`, `growth_gb_month`, `cost_month`, `rto_estimate_minutes`, `complexity`, `copies`, `media_types`, `restore_test_days` (1..3650), `offsite`, `encrypted`, `immutable`, `deletion_protection` (booleani), `destination`, `backup_window`, `dependencies`.
+
+**Valutazione** (calcolata, non salvata): RPO teorico (frequenza, o intervallo del log per i metodi continui), copie conservate, storage stimato con la crescita, regola 3-2-1, rilievi (RPO/RTO di progetto, 3-2-1, immutabilità, cifratura, responsabile, backup logico oltre 500 GB, metodo non coperto dal laboratorio). Stato dal report più recente: `not-tested`, `verified`, `partial`, `failed`, `inconclusive`, `blocked`; `outdated` se l'impronta della strategia (tecnologia, metodo, frequenza, retention, RPO, RTO, intervallo del log) è cambiata dopo il report; `stale` oltre `restore_test_days` (predefinito 90). Una strategia senza report è *non verificata*.
+
+**Laboratorio.** Scenari: `pg-dump` (pg_dump -Fc, perdita del database, pg_restore), `pg-pitr` (pg_basebackup + WAL archiving, tabella cancellata, recovery a `recovery_target_time`), `mongo-dump-oplog` (replica set a un membro, mongodump --oplog, perdita del database, mongorestore --oplogReplay). Container `postgres:17` e `mongo:8.0` con `--network none`, nessuna porta pubblicata, label `stratum.drlab=<run>`, rimossi a fine esecuzione anche in caso di errore. Dati sintetici deterministici (1 000–1 000 000 ordini, clienti = ordini/10, FK, indice, ruolo `app_reader`). Prima del backup: conteggi, checksum ordinati per chiave, integrità referenziale, indici, permessi, test funzionale; tre marker con timestamp del database; dopo il backup cinque marker. RPO osservato = istante dell'evento (orologio del database) − ultimo marker ripristinato; scritture perse contate. RTO misurato dall'evento al test funzionale superato sul dato ripristinato. Un comando per riga in `audit/drlab-AAAA-MM.jsonl`.
+
+**Esito** `passed` se tutte le verifiche passano e RPO/RTO osservati e RPO di progetto rispettano i requisiti; `partial` se le verifiche passano ma un obiettivo no; `failed` se una verifica fallisce o un passo si interrompe dopo il backup; `blocked` se il laboratorio non parte; `inconclusive` senza misure. **Report** `backup_report`, id `BVR-NNN`, cartella `backup-reports/`: generato solo dal laboratorio, mai modificabile dall'editor; contiene strategia e impronta, versioni, risorse, dataset, tempi, RPO/RTO richiesti e osservati, verifiche, problemi, limiti, raccomandazioni, data della prossima verifica, log dei comandi.
+
 ## 5. Import del Pocket Runbook
 
 Il Production Engineering Pocket Runbook v1.1.0 (PDF) è la base del Runbook Studio. Migrazione in due passi:
@@ -676,6 +686,15 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 5. Le regole di approvazione e tipologia sono applicate al salvataggio.
 6. Export HTML autonomo senza script, Markdown e PDF di runbook della libreria e del workspace insieme.
 7. `cargo test`, `npm test`, build e test desktop verdi.
+
+## 9.13 Criteri di accettazione v1.4
+
+1. Una strategia si crea dall'editor con obiettivi, frequenza, retention e protezione; i valori incompatibili (metodo di un'altra tecnologia, intervallo del log su un dump) sono rifiutati.
+2. La valutazione mostra RPO teorico, storage, 3-2-1 e rilievi; una strategia senza report è *non verificata*.
+3. Il laboratorio esegue davvero backup e restore su container per pg_dump, PITR e mongodump con oplog, verifica integrità e misura RPO e RTO da timestamp; non lascia container né volumi.
+4. Il report è generato, non modificabile, e diventa obsoleto se la strategia cambia.
+5. Il confronto affianca le strategie dello stesso sistema o tecnologia.
+6. `cargo test`, `npm test`, build e test desktop verdi, laboratori compresi.
 
 ## 10. Fuori scope dichiarato
 
