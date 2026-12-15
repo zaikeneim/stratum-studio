@@ -1,4 +1,5 @@
 mod architecture;
+mod backup;
 mod doc;
 mod edit;
 mod export;
@@ -110,6 +111,23 @@ fn workspace_status(state: State<AppState>) -> Result<Option<Status>, String> {
 fn workspace_close(state: State<AppState>) -> Result<(), String> {
     *state.0.lock().map_err(|_| "stato interno non disponibile")? = None;
     Ok(())
+}
+
+/// Backup of the open workspace to a `.zip` outside it (SPEC §4.11).
+#[tauri::command]
+async fn workspace_backup(app: AppHandle, state: State<'_, AppState>, path: String) -> Result<backup::BackupReport, String> {
+    let root = root_of(&state)?;
+    let version = app.package_info().version.to_string();
+    tauri::async_runtime::spawn_blocking(move || backup::create(&root, Path::new(&path), &version, &exec::utc_now().1)).await.map_err(|e| e.to_string())?
+}
+
+/// Restores a backup into an empty or new folder and opens it.
+#[tauri::command]
+async fn workspace_restore(app: AppHandle, state: State<'_, AppState>, archive: String, path: String) -> Result<(backup::RestoreReport, Status), String> {
+    let target = PathBuf::from(&path);
+    let report = tauri::async_runtime::spawn_blocking(move || backup::restore(Path::new(&archive), &target)).await.map_err(|e| e.to_string())??;
+    let status = load(&app, &state, Path::new(&path))?;
+    Ok((report, status))
 }
 
 #[tauri::command]
@@ -403,8 +421,30 @@ fn discovery_snapshot(state: State<AppState>, id: String) -> Result<Option<serde
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Panics go to `crash.log` in the app's log folder (time, place, message: no workspace content),
+/// then to the default handler.
+fn install_crash_log(app: &tauri::App) {
+    let Ok(dir) = app.path().app_log_dir() else { return };
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let place = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
+        let message = info.payload().downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| info.payload().downcast_ref::<String>().cloned()).unwrap_or_default();
+        let line = format!("{} {} {place} {message}\n", exec::utc_now().1, env!("CARGO_PKG_VERSION"));
+        if std::fs::create_dir_all(&dir).is_ok() {
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("crash.log")) {
+                let _ = std::io::Write::write_all(&mut f, line.as_bytes());
+            }
+        }
+        previous(info);
+    }));
+}
+
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            install_crash_log(app);
+            Ok(())
+        })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
@@ -414,6 +454,8 @@ pub fn run() {
             workspace_recent,
             workspace_status,
             workspace_close,
+            workspace_backup,
+            workspace_restore,
             doc_list,
             doc_get,
             search,

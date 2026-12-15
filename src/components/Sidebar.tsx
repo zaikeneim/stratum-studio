@@ -17,21 +17,17 @@ const AREAS: { id: Area; label: string }[] = [
   { id: "quality", label: "Quality & Reliability" },
 ];
 
-/** Areas not built yet: shown as roadmap, never as clickable screens (SPEC §2.8). */
-const ROADMAP = [
-  ["Production Release", "v1.0"],
-] as const;
-
 interface Props {
   status: Status;
   area: Area;
   onArea: (a: Area) => void;
   onSearch: () => void;
   onImport: () => void;
+  onBackup: () => void;
   onClose: () => void;
 }
 
-export function Sidebar({ status, area, onArea, onSearch, onImport, onClose }: Props) {
+export function Sidebar({ status, area, onArea, onSearch, onImport, onBackup, onClose }: Props) {
   const item = (active: boolean) =>
     `w-full rounded px-3 py-1.5 text-left text-sm ${active ? "bg-stone-800 text-white" : "text-stone-300 hover:bg-stone-800/60"}`;
   return (
@@ -54,15 +50,6 @@ export function Sidebar({ status, area, onArea, onSearch, onImport, onClose }: P
         ))}
       </div>
 
-      <div className="mt-6 px-4 text-xs font-semibold tracking-wide text-stone-500 uppercase">Roadmap</div>
-      <ul className="mt-2 px-2">
-        {ROADMAP.map(([label, version]) => (
-          <li key={label} className="flex justify-between px-3 py-1 text-sm text-stone-500">
-            {label} <span className="text-xs">{version}</span>
-          </li>
-        ))}
-      </ul>
-
       <div className="mt-auto space-y-1 border-t border-stone-800 p-2">
         {status.issues.length > 0 && (
           <button onClick={() => onArea("issues")} className={`${item(area === "issues")} text-amber-300`}>
@@ -70,6 +57,7 @@ export function Sidebar({ status, area, onArea, onSearch, onImport, onClose }: P
           </button>
         )}
         <button onClick={onImport} className={item(false)}>Importa procedure…</button>
+        <button onClick={onBackup} className={item(false)}>Backup del workspace…</button>
         <button onClick={onClose} className={item(false)}>Chiudi workspace</button>
       </div>
     </nav>

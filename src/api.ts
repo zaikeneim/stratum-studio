@@ -3,7 +3,7 @@ import type { ArchitectureChange, ArchitectureMeta, Finding } from "./lib/archit
 import type { Analysis, Listing, TemplateInfo } from "./lib/infra";
 import type { Doctor, Lab, StageResult } from "./lib/lab";
 import type { Connection, ConnectionView, Snapshot } from "./lib/discovery";
-import type { Bump, Doc, DocKind, ExportFormat, Hit, ImportReport, Meta, Recent, Status, Summary, WorkspaceKind } from "./types";
+import type { BackupReport, Bump, Doc, DocKind, ExportFormat, Hit, ImportReport, Meta, Recent, RestoreReport, Status, Summary, WorkspaceKind } from "./types";
 
 export const api = {
   workspaceCreate: (path: string, name: string, kind: WorkspaceKind, starter: boolean) =>
@@ -12,6 +12,8 @@ export const api = {
   workspaceRecent: () => invoke<Recent[]>("workspace_recent"),
   workspaceStatus: () => invoke<Status | null>("workspace_status"),
   workspaceClose: () => invoke<void>("workspace_close"),
+  workspaceBackup: (path: string) => invoke<BackupReport>("workspace_backup", { path }),
+  workspaceRestore: (archive: string, path: string) => invoke<[RestoreReport, Status]>("workspace_restore", { archive, path }),
   docList: (kind: DocKind) => invoke<Summary[]>("doc_list", { kind }),
   docGet: (id: string) => invoke<Doc>("doc_get", { id }),
   search: (query: string, limit?: number) => invoke<Hit[]>("search", { query, limit }),

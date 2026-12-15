@@ -25,6 +25,15 @@ export function Welcome({ onOpened }: { onOpened: (s: Status) => void }) {
     if (typeof dir === "string") setPath(dir);
   };
 
+  // Restore goes into an empty or new folder; the backup's own workspace kind is kept.
+  const restore = async () => {
+    const archive = await open({ title: "Backup da ripristinare", filters: [{ name: "Backup Stratum", extensions: ["zip"] }] });
+    if (typeof archive !== "string") return;
+    const dir = await open({ directory: true, title: "Cartella vuota in cui ripristinare" });
+    if (typeof dir !== "string") return;
+    run(api.workspaceRestore(archive, dir).then(([, s]) => s));
+  };
+
   const openExisting = async () => {
     const dir = await open({ directory: true, title: "Apri workspace Stratum" });
     if (typeof dir === "string") run(api.workspaceOpen(dir));
@@ -82,7 +91,10 @@ export function Welcome({ onOpened }: { onOpened: (s: Status) => void }) {
         <section className="rounded-lg border border-stone-200 bg-white p-6">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">Recenti</h2>
-            <button onClick={openExisting} className="rounded border border-stone-300 px-3 py-1 text-sm hover:bg-stone-100">Apri cartella…</button>
+            <div className="flex gap-2">
+              <button onClick={restore} className="rounded border border-stone-300 px-3 py-1 text-sm hover:bg-stone-100">Ripristina da backup…</button>
+              <button onClick={openExisting} className="rounded border border-stone-300 px-3 py-1 text-sm hover:bg-stone-100">Apri cartella…</button>
+            </div>
           </div>
           {recent.length === 0 ? (
             <p className="mt-4 text-sm text-stone-500">Nessun workspace recente.</p>

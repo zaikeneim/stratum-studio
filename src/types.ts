@@ -19,6 +19,22 @@ export interface Status {
   issues: Issue[];
 }
 
+export interface BackupReport {
+  path: string;
+  files: number;
+  bytes: number;
+  /** Left out because they must not travel: Terraform state, plans and variables, .env, temporary files. */
+  excluded: string[];
+}
+
+export interface RestoreReport {
+  files: number;
+  bytes: number;
+  workspace: string;
+  created_at: string;
+  app_version: string;
+}
+
 export interface Recent {
   path: string;
   name: string;

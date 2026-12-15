@@ -131,7 +131,11 @@ async function newConnection(type: string, id: string, environment: string) {
   await form().getByLabel("Ambiente").selectOption(environment);
 }
 const save = () => form().getByRole("button", { name: "Salva connessione" }).click();
-const allText = async (dir: string) => (await Promise.all((await readdir(path.join(root, dir))).map((f) => readFile(path.join(root, dir, f), "utf8")))).join("\n");
+// Without Docker nothing is imported, so inventory/ may not exist yet.
+const allText = async (dir: string) => {
+  const files = await readdir(path.join(root, dir)).catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" && !docker ? [] : Promise.reject(e)));
+  return (await Promise.all(files.map((f) => readFile(path.join(root, dir, f), "utf8")))).join("\n");
+};
 
 test("refuses credentials in clear and in connection strings", async () => {
   await newConnection("PostgreSQL", "pg-remote", "prod");

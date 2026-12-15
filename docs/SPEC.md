@@ -383,6 +383,12 @@ Stessi principi di §4.9: richieste fisse scelte dal backend, mai dalla UI; sani
 
 **Import.** Ogni connettore produce elementi con identità stabile (`source_ref`) e id proposto che la contiene (account, regione, host). L'abbinamento è per `source_ref`, poi per id solo se l'asset con quell'id non proviene da altro: un id già usato da un asset rilevato altrove, o da due elementi della stessa lettura, è un *conflitto* che richiede un collegamento esplicito. «Non più rilevati» vale solo negli ambiti letti per intero (namespace Kubernetes, server Rancher, regione/servizio AWS). Campi del connettore: evidenza, data, versione, collocazione (`cluster`, `namespace`, `aws_account`, `region`), ambiente; il resto resta dell'utente.
 
+### 4.11 Backup e ripristino (v1.0)
+
+*Backup del workspace…* scrive un `.zip` fuori dal workspace con tutti i file del workspace e `stratum-backup.json` (formato, versione dell'app, data, manifest del workspace, elenco dei file con dimensione e checksum FNV-1a 64: integrità, non autenticità). Restano fuori l'indice `.stratum/` (si ricostruisce), `.git/` e ciò che non deve mai uscire: `*.tfstate*`, `*.tfplan`, `*.tfvars(.json)`, `.terraform/`, `.env*`, file temporanei, link simbolici. Il rapporto elenca i percorsi esclusi, mai il loro contenuto. Le credenziali stanno nel portachiavi e non sono mai nel workspace, quindi nemmeno nel backup.
+
+*Ripristina da backup…* scrive solo in una cartella vuota o nuova e poi la apre come workspace, con lo stesso tipo (`personal`/`company`) del backup. Accetta solo i file dichiarati nel manifest con dimensione e checksum uguali; rifiuta percorsi assoluti, con `..` o con lettere di unità, link, file esclusi, file non dichiarati o mancanti, archivi oltre 4 GiB o 100 000 file. Un ripristino fallito non lascia niente nella cartella.
+
 ## 5. Import del Pocket Runbook
 
 Il Production Engineering Pocket Runbook v1.1.0 (PDF) è la base del Runbook Studio. Migrazione in due passi:
@@ -475,6 +481,8 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 - Infrastructure Studio (v0.5): percorsi confinati in `infrastructure/` (niente `..`, niente link simbolici); state, plan, tfvars, `.env`, kubeconfig e chiavi (`.pem`, `.key`, `.p12`, `.pfx`, `.jks`) non si leggono né si scrivono e vengono segnalati se presenti; file fino a 2 MiB; salvataggio bloccato per segreti in chiaro (§4.7). Nessun comando esterno.
 - Credenziali (v0.8) nel portachiavi OS, mai su file né nei log. Kubernetes usa il kubeconfig dell'utente senza copiarlo.
 - Live Discovery (v0.8): comandi e richieste di sola lettura da allowlist, sanitizzazione per allowlist prima di qualsiasi salvataggio, HTTPS per i token, nessun redirect (§4.9). Audit in `audit/discovery-YYYY-MM.jsonl`.
+- Backup (v1.0): stesse esclusioni del `.gitignore`, ripristino con controllo dei percorsi e dei checksum (§4.11).
+- Hardening (v1.0): CSP con `script-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`, `frame-ancestors 'none'`; capability Tauri minime (dialog apri/salva, opener per i link esterni). I panic finiscono in `crash.log` nella cartella log dell'app con ora, versione, punto e messaggio, mai contenuti del workspace. Dipendenze controllate con `npm audit` e `cargo audit` in CI.
 - Engineering Lab (v0.7): solo `kind`, `kubectl`, `docker`, con argomenti dalle definizioni incluse; kubeconfig e cluster dedicati su loopback, namespace forzato, manifest limitati (§4.8). Audit in `audit/lab-YYYY-MM.jsonl`.
 
 ## 8. Roadmap
@@ -490,7 +498,7 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 | **v0.7 Engineering Lab** | Lab riproducibili con test, incidenti simulati | §9.6 |
 | **v0.8 Live Discovery** | Connettori read-only Kubernetes e SonarQube, Quality & Reliability | §9.7 |
 | **v0.9 Connettori** | AWS/EKS, Rancher, PostgreSQL, MongoDB, RabbitMQ in sola lettura | §9.8 |
-| v1.0 | Hardening, installer, backup workspace | build firmate su 3 OS |
+| **v1.0 Production Release** | Hardening, installer, backup workspace, CI su 3 OS, documentazione | §9.9 |
 
 ## 9. Criteri di accettazione v0.1
 
@@ -591,6 +599,15 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 6. Due elementi con lo stesso nome in account diversi hanno id diversi; un id già di un altro asset rilevato è un conflitto, mai un merge.
 7. `cargo test`, `npm test`, build e test desktop Windows verdi.
 
+## 9.9 Criteri di accettazione v1.0
+
+1. Il backup di un workspace contiene documenti, infrastruttura, discovery e audit; non contiene indice, `.git/`, state, plan, tfvars, `.terraform/`, `.env`. Il ripristino in una cartella nuova riapre il workspace con lo stesso tipo e i documenti ricercabili.
+2. Archivi con percorsi fuori cartella, file non dichiarati, checksum errati o file esclusi sono rifiutati senza scrivere nulla.
+3. Il ripristino non scrive mai in una cartella non vuota; il backup non scrive dentro il workspace.
+4. `npm run tauri build` produce gli installer Windows (NSIS per utente, senza privilegi di amministratore, e MSI).
+5. CI: test, clippy e build su Windows, macOS e Linux; `npm audit` e `cargo audit`. Release: installer per i 3 OS da tag, firmati quando i segreti di firma sono configurati.
+6. `cargo test`, `npm test`, build e test desktop Windows verdi.
+
 ## 10. Fuori scope dichiarato
 
 - Modifica di sistemi remoti, in qualsiasi release fino a decisione esplicita.
@@ -604,6 +621,7 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 - RabbitMQ in produzione: da confermare.
 - Stack CI/CD aziendale (Jenkins, GitHub Actions, Argo CD, Fleet): da censire.
 - Licenza del Pocket Runbook e dei contenuti derivati.
+- Build firmate: la pipeline di release è pronta ma richiede i certificati (Authenticode, Apple Developer ID) come segreti del repository; macOS e Linux sono verificati solo dalla CI, non su macchine reali.
 - AWS in v0.9 è verificato su JSON reali dei comandi e sull'assenza della CLI, non contro un account: la prima lettura vera va fatta con un profilo `ReadOnlyAccess`. Rancher è verificato su un'API simulata, non su un server Rancher.
 - SLO e incidenti in Quality & Reliability: fonti da scegliere (Prometheus, Datadog, PagerDuty…).
 - Laboratori Docker Compose e K3d (Rancher) e scenari successivi (Helm, MongoDB, PostgreSQL PITR, RabbitMQ): stesso formato `lab.yaml`, da estendere con nuovi tipi di passo solo quando servono.

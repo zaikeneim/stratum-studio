@@ -3,7 +3,7 @@
 Engineering & Product Operations: workstation local-first per Technical Product Owner e Production Engineer.
 Specifica: [docs/SPEC.md](docs/SPEC.md).
 
-Stato: **v0.9 Connettori**.
+Stato: **v1.0 Production Release**.
 
 - v0.1: workspace su cartella Git, indice SQLite/FTS5, Academy, glossario, Runbook, ricerca globale, import di procedure da YAML/JSON.
 - v0.2: editor di procedure e termini con validazione dal vivo, versioni con storico, export PDF A5, booklet A4 e A4 (Typst incorporato, offline).
@@ -14,6 +14,9 @@ Stato: **v0.9 Connettori**.
 - v0.7: laboratori su kind locale (HTTP 503, OOMKilled) con fasi, diagnosi guidata dal runbook, verifica della correzione e test automatico; cluster e kubeconfig dedicati, audit dei comandi nel workspace.
 - v0.8: Live Discovery in sola lettura da Kubernetes (contesti del tuo kubeconfig) e SonarQube (token nel portachiavi), import sanitizzato nell'inventario con evidenza rilevata, vista Quality & Reliability per asset.
 - v0.9: connettori in sola lettura per PostgreSQL, MongoDB, RabbitMQ, Rancher e AWS (EKS, RDS, VPC tramite la tua AWS CLI), con rilievi di affidabilità e import generico nell'inventario.
+- v1.0: backup e ripristino del workspace senza state, segreti né indice; CSP più stretta e crash log locale; installer Windows per utente; CI e release su Windows, macOS e Linux.
+
+Guida d'uso: [docs/GUIDE.md](docs/GUIDE.md). Novità: [CHANGELOG.md](CHANGELOG.md). Sicurezza: [SECURITY.md](SECURITY.md). Rilascio: [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Requisiti di sviluppo
 
@@ -100,6 +103,10 @@ Richiede Docker (Docker Desktop su Windows/macOS), [kind](https://kind.sigs.k8s.
 Ogni laboratorio ha tre fasi: ambiente sano, incidente, correzione. Durante la diagnosi i comandi della procedura sono a un clic (sola lettura); la riga mostrata sotto permette di lavorare dal proprio terminale e poi usare *Verifica la mia correzione*. *Esegui tutte le fasi* è il test automatico del laboratorio. Ogni comando è registrato in `audit/lab-YYYY-MM.jsonl` nel workspace. *Elimina cluster* libera le risorse quando non servono.
 
 Inclusi: HTTP 503 dopo un rilascio (RUN-K8S-023) e OOMKilled dopo un cambio di configurazione (RUN-K8S-024).
+
+## Backup
+
+*Backup del workspace…* (barra laterale) salva un `.zip` fuori dal workspace; *Ripristina da backup…* (schermata iniziale) lo riapre in una cartella vuota. Terraform state, plan, tfvars, `.env`, indice e `.git/` restano fuori: il rapporto dice quali file sono stati esclusi. Dettagli in [SPEC §4.11](docs/SPEC.md).
 
 ## Live Discovery
 

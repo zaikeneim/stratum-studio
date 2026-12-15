@@ -1,4 +1,4 @@
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { Academy, Glossary, Issues, Runbook } from "./components/Areas";
@@ -40,6 +40,7 @@ export default function App() {
   const [searching, setSearching] = useState(false);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ kind: EditableKind; doc?: Doc; existingIds: string[] } | null>(null);
   const [architectureDraft, setArchitectureDraft] = useState<ArchitectureDraft | null>(null);
   // Mounted on first visit and kept, so unsaved editor buffers survive area changes.
@@ -85,6 +86,21 @@ export default function App() {
     }
   };
 
+  const backupWorkspace = async () => {
+    if (!status) return;
+    const day = new Date().toLocaleDateString("sv-SE");
+    const name = status.manifest.name.replace(/[^\p{L}\p{N}-]+/gu, "-");
+    const path = await save({ title: "Backup del workspace", defaultPath: `stratum-${name}-${day}.zip`, filters: [{ name: "Backup Stratum", extensions: ["zip"] }] });
+    if (!path) return;
+    try {
+      const r = await api.workspaceBackup(path);
+      const mb = (r.bytes / 1048576).toFixed(1);
+      setNotice(`Backup salvato: ${r.path} (${r.files} file, ${mb} MB).${r.excluded.length ? ` Esclusi perché non devono uscire dal workspace: ${r.excluded.join(", ")}.` : ""}`);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  };
+
   if (!loaded) return null;
   if (!status) return <Welcome onOpened={(s) => { setStatus(s); go("academy"); }} />;
 
@@ -104,6 +120,7 @@ export default function App() {
         onArea={(a) => go(a)}
         onSearch={() => setSearching(true)}
         onImport={() => importDocuments("procedure")}
+        onBackup={backupWorkspace}
         onClose={() => api.workspaceClose().then(() => { setStatus(null); setInfraVisited(false); setLabVisited(false); })}
       />
       <div className="relative min-w-0 flex-1">
@@ -111,6 +128,12 @@ export default function App() {
           <div className="absolute inset-x-0 top-0 z-10 flex justify-between bg-red-50 px-4 py-2 text-sm text-red-800">
             {error}
             <button onClick={() => setError(null)} aria-label="Chiudi errore">✕</button>
+          </div>
+        )}
+        {notice && (
+          <div role="status" className="absolute inset-x-0 top-0 z-10 flex justify-between gap-4 bg-emerald-50 px-4 py-2 text-sm text-emerald-900">
+            <span className="break-all">{notice}</span>
+            <button onClick={() => setNotice(null)} aria-label="Chiudi avviso">✕</button>
           </div>
         )}
         {area === "academy" && <Academy {...props} />}

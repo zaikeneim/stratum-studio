@@ -1,0 +1,52 @@
+# Guida d'uso
+
+Stratum Studio è una workstation locale: tutto ciò che scrivi sta in una cartella del tuo computer (il *workspace*), in file Markdown e YAML leggibili e versionabili con Git. L'app funziona offline; Docker, kind, kubectl e la AWS CLI servono solo ai laboratori e ai connettori che li usano.
+
+## Installazione
+
+- **Windows**: esegui `Stratum Studio_1.0.0_x64-setup.exe`. L'installazione è per l'utente corrente e non chiede privilegi di amministratore. Se l'installer non è firmato, SmartScreen chiede conferma («Ulteriori informazioni» → «Esegui comunque»). Serve WebView2, già presente su Windows 10 aggiornato e su Windows 11.
+- **macOS / Linux**: installer dalla release (`.dmg`, `.deb`, `.rpm`, `.AppImage`). Su Linux le credenziali usano il Secret Service (GNOME Keyring o KWallet).
+- **Dal sorgente**: vedi [README](../README.md).
+
+## Primo avvio
+
+1. *Nuovo workspace*: scegli una cartella vuota, un nome e il tipo, **Personale** o **Aziendale**. Il tipo non cambia più. Tieni separati studio personale e dati aziendali.
+2. *Includi contenuti iniziali* aggiunge percorsi Academy, glossario e procedure di esempio.
+3. *Apri cartella…* riapre un workspace esistente; i recenti compaiono a destra.
+
+Il workspace contiene `stratum.yaml` e una cartella per area. `.stratum/` è l'indice di ricerca: si ricostruisce a ogni apertura e non va versionato.
+
+## Aree
+
+| Area | A cosa serve |
+|---|---|
+| Academy, Glossario | Percorsi formativi e termini, con fonti e data di verifica |
+| Runbook Studio | Procedure con rischio, ambiente e stato di validazione; export PDF A5, booklet A4, A4 |
+| Asset Inventory, Registro rischi | Censimento con ownership, dipendenze ed evidenze; rischi in matrice 5×5; import/export CSV |
+| Architecture Studio, Decisioni | Diagrammi C4 AS-IS e TO-BE, confronto, review, ADR |
+| Infrastructure Studio | Manifest Kubernetes, chart Helm, moduli Terraform; lint, render e grafo, senza eseguire nulla |
+| Product Governance | Backlog con RICE, WSJF o modello pesato, debito tecnico, RACI, piano 90 giorni, report |
+| Engineering Lab | Incidenti simulati su un cluster kind locale, con diagnosi guidata e verifica |
+| Live Discovery | Letture in sola lettura da Kubernetes, SonarQube, PostgreSQL, MongoDB, RabbitMQ, Rancher, AWS |
+| Quality & Reliability | Per asset: qualità, rilievi live e rischi, in ordine di attenzione |
+
+`Ctrl K` apre la ricerca su tutto il workspace.
+
+## Credenziali
+
+Password e token dei connettori vanno nel portachiavi del sistema, mai nel workspace. Kubernetes usa il tuo kubeconfig e AWS la tua CLI con il profilo indicato: Stratum non copia le loro credenziali. Eliminare una connessione rimuove la sua credenziale.
+
+## Backup e ripristino
+
+- **Backup del workspace…** (barra laterale) salva un `.zip` fuori dal workspace. Contiene documenti, infrastruttura, discovery e audit. Non contiene Terraform state, plan, tfvars, `.terraform/`, `.env`, l'indice e `.git/`: il messaggio finale elenca cosa è stato escluso.
+- **Ripristina da backup…** (schermata iniziale): scegli il `.zip`, poi una cartella **vuota** o nuova. Il workspace si apre con lo stesso nome e tipo. Se il file è danneggiato o contiene percorsi non ammessi, il ripristino si ferma e non lascia nulla.
+
+Le credenziali non sono nel backup: dopo un ripristino su un altro computer reinserisci password e token nelle connessioni.
+
+Git resta il modo consigliato per la storia delle modifiche; il backup serve per copie complete, spostamenti e archiviazione.
+
+## Problemi
+
+- **File non validi**: il riquadro in basso nella barra laterale elenca i file del workspace che non rispettano lo schema, con il motivo.
+- **Crash**: l'app scrive `crash.log` nella sua cartella log (Windows: `%LOCALAPPDATA%\dev.stratum.studio\logs`). Contiene ora, versione e punto dell'errore, non i tuoi dati: allegalo alla segnalazione.
+- **Laboratori**: richiedono Docker in esecuzione e kind; la pagina del laboratorio mostra cosa manca.
