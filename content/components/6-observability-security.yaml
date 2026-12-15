@@ -1,0 +1,24 @@
+category: observability-security
+title: Observability & Security
+version: 1
+components:
+  - {id: prometheus, title: Prometheus, element_type: container, asset_type: service, technology: Prometheus,
+     properties: [{key: retention_days, label: Retention (giorni), type: number, min: 0}, {key: ha, label: Alta disponibilità, type: bool}]}
+  - {id: grafana, title: Grafana, element_type: container, asset_type: service, technology: Grafana}
+  - {id: opentelemetry, title: OpenTelemetry Collector, element_type: container, asset_type: service, technology: OpenTelemetry,
+     properties: [{key: signals, label: Segnali, type: enum, options: [traces, metrics, logs, tutti]}]}
+  - {id: elk, title: ELK, element_type: container, asset_type: service, technology: Elastic Stack,
+     properties: [{key: retention_days, label: Retention (giorni), type: number, min: 0}]}
+  - {id: datadog, title: Datadog, element_type: system, asset_type: external, technology: Datadog}
+  - {id: alertmanager, title: Alertmanager, element_type: container, asset_type: service, technology: Alertmanager,
+     properties: [{key: receivers, label: Destinatari, type: text}]}
+  - {id: vault, title: Vault, element_type: container, asset_type: service, technology: HashiCorp Vault,
+     properties: [{key: ha, label: Alta disponibilità, type: bool}, {key: auto_unseal, label: Auto-unseal, type: bool}]}
+  - {id: cert-manager, title: Certificate Manager, element_type: container, asset_type: service, technology: cert-manager,
+     properties: [{key: issuer, label: Issuer, type: text}]}
+  - {id: identity-provider, title: Identity Provider, element_type: system, asset_type: external, technology: OIDC,
+     properties: [{key: protocol, label: Protocollo, type: enum, options: [oidc, saml, ldap]}]}
+  - {id: backup-repository, title: Backup Repository, element_type: container, asset_type: storage, technology: Backup,
+     properties: [{key: immutable, label: Immutabile, type: bool}, {key: offsite, label: Copia fuori sede, type: bool}, {key: encrypted, label: Cifrato, type: bool}]}
+  - {id: dr-site, title: Disaster Recovery Site, element_type: system, asset_type: cloud, technology: DR,
+     properties: [{key: mode, label: Modalità, type: enum, options: [cold, warm, hot]}, {key: last_failover_test, label: Ultimo test di failover, type: text}]}

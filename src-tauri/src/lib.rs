@@ -10,6 +10,8 @@ mod index;
 mod infra;
 mod k8s;
 mod connectors;
+mod diagram;
+mod palette;
 mod discovery;
 mod exec;
 mod lab;
@@ -240,8 +242,64 @@ fn architecture_review(state: State<AppState>, meta: serde_json::Value) -> Resul
 
 /// Compares saved documents, ignoring canvas positions and array order.
 #[tauri::command]
-fn architecture_compare(state: State<AppState>, id: String) -> Result<Vec<architecture::Change>, String> {
+fn architecture_compare(state: State<AppState>, id: String) -> Result<architecture::Comparison, String> {
     with_ws(&state, |ws| architecture::compare(&ws.index, &id))
+}
+
+/// Component palette for the architecture editor (bundled, read-only).
+#[tauri::command]
+fn palette_list() -> Result<&'static [palette::Category], String> {
+    palette::palette()
+}
+
+/// Freezes an AS-IS into an immutable snapshot document.
+#[tauri::command]
+fn architecture_snapshot(app: AppHandle, state: State<AppState>, id: String, today: String) -> Result<(String, Status), Vec<String>> {
+    if !edit::is_date(&today) {
+        return Err(vec![format!("data non valida: {today}")]);
+    }
+    let root = with_ws(&state, |ws| Ok(ws.root.clone())).map_err(|e| vec![e])?;
+    let snap = with_ws(&state, |ws| Ok(architecture::snapshot(&root, &ws.index, &id, &today))).map_err(|e| vec![e])??;
+    let status = load(&app, &state, &root).map_err(|e| vec![e])?;
+    Ok((snap.id, status))
+}
+
+/// Promotes an implemented, verified, ADR-approved TO-BE to the new AS-IS.
+#[tauri::command]
+fn architecture_promote(app: AppHandle, state: State<AppState>, id: String, today: String) -> Result<(architecture::Promotion, Status), Vec<String>> {
+    if !edit::is_date(&today) {
+        return Err(vec![format!("data non valida: {today}")]);
+    }
+    let root = with_ws(&state, |ws| Ok(ws.root.clone())).map_err(|e| vec![e])?;
+    let result = with_ws(&state, |ws| Ok(architecture::promote(&root, &ws.index, &id, &today))).map_err(|e| vec![e])?;
+    // Reload even after a partial failure, so the UI shows what is on disk.
+    let status = load(&app, &state, &root).map_err(|e| vec![e])?;
+    Ok((result?, status))
+}
+
+/// Writes the saved view as SVG or PNG, rendered from the model.
+#[tauri::command]
+async fn architecture_export(state: State<'_, AppState>, id: String, path: String, format: String) -> Result<(), String> {
+    if !["svg", "png"].contains(&format.as_str()) || !path.to_ascii_lowercase().ends_with(&format!(".{format}")) {
+        return Err("formato svg o png, con l'estensione corrispondente".into());
+    }
+    let meta = with_ws(&state, |ws| {
+        let d = ws.index.get(&id)?.filter(|d| d.kind == "architecture").ok_or_else(|| format!("architettura non trovata: {id}"))?;
+        Ok(d.meta)
+    })?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let svg = diagram::svg(&meta);
+        let path = std::path::Path::new(&path);
+        if format == "svg" {
+            edit::write_atomic(path, &svg)
+        } else {
+            let bytes = diagram::png(&svg)?;
+            let tmp = path.with_extension("png.stratum-tmp");
+            std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, path)).map_err(workspace::io_err)
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Saves a new or edited document; errors are a list for the editor.
@@ -511,6 +569,10 @@ pub fn run() {
             doc_validate,
             architecture_review,
             architecture_compare,
+            architecture_snapshot,
+            architecture_promote,
+            architecture_export,
+            palette_list,
             doc_save,
             runbook_export,
             infra_list,

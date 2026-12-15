@@ -1,0 +1,35 @@
+category: platform
+title: Platform Engineering
+version: 1
+components:
+  - {id: aws-eks, title: AWS EKS, element_type: system, asset_type: cluster, technology: AWS EKS, commands: [aws, kubernetes, helm],
+     properties: [{key: eks_cluster, label: Nome cluster, type: text}, {key: region, label: Regione, type: text}, {key: version, label: Versione Kubernetes, type: text},
+       {key: endpoint_public, label: Endpoint pubblico, type: bool}]}
+  - {id: aws-rds, title: AWS RDS, element_type: container, asset_type: database, technology: AWS RDS, commands: [aws, postgresql],
+     properties: [{key: db_instance, label: Istanza, type: text}, {key: engine, label: Motore, type: enum, options: [postgres, mysql, mariadb, oracle, sqlserver, aurora-postgresql, aurora-mysql]},
+       {key: multi_az, label: Multi-AZ, type: bool}, {key: backup_retention_days, label: Retention backup (giorni), type: number, min: 0, max: 35}, {key: deletion_protection, label: Deletion protection, type: bool}]}
+  - {id: aws-ec2, title: AWS EC2, element_type: container, asset_type: service, technology: AWS EC2, commands: [aws],
+     properties: [{key: instance_type, label: Tipo istanza, type: text}, {key: auto_scaling, label: Auto Scaling group, type: bool}]}
+  - {id: aws-s3, title: AWS S3, element_type: container, asset_type: storage, technology: AWS S3, commands: [aws],
+     properties: [{key: versioning, label: Versioning, type: bool}, {key: object_lock, label: Object Lock, type: bool}, {key: storage_class, label: Classe, type: enum, options: [STANDARD, STANDARD_IA, INTELLIGENT_TIERING, GLACIER_IR, GLACIER, DEEP_ARCHIVE]}]}
+  - {id: aws-ebs, title: AWS EBS, element_type: component, asset_type: storage, technology: AWS EBS, commands: [aws],
+     properties: [{key: volume_type, label: Tipo volume, type: text}, {key: snapshots, label: Snapshot pianificati, type: bool}]}
+  - {id: aws-secrets-manager, title: AWS Secrets Manager, element_type: container, asset_type: other, technology: AWS Secrets Manager,
+     properties: [{key: rotation, label: Rotazione automatica, type: bool}]}
+  - {id: aws-backup, title: AWS Backup, element_type: container, asset_type: storage, technology: AWS Backup,
+     properties: [{key: vault_lock, label: Vault Lock, type: bool}, {key: cross_region_copy, label: Copia in altra regione, type: bool}]}
+  - {id: rancher, title: Rancher, element_type: system, asset_type: cluster, technology: Rancher,
+     properties: [{key: version, label: Versione, type: text}]}
+  - {id: helm, title: Helm, element_type: component, asset_type: pipeline, technology: Helm, commands: [helm],
+     properties: [{key: release, label: Release, type: text}, {key: chart, label: Chart, type: text}, {key: chart_version, label: Versione chart, type: text}]}
+  - {id: terraform, title: Terraform, element_type: component, asset_type: pipeline, technology: Terraform, commands: [terraform],
+     properties: [{key: tf_dir, label: Cartella del modulo, type: text}, {key: remote_state, label: State remoto con lock, type: bool}]}
+  - {id: argocd, title: Argo CD, element_type: container, asset_type: pipeline, technology: Argo CD,
+     properties: [{key: auto_sync, label: Auto-sync, type: bool}, {key: self_heal, label: Self-heal, type: bool}]}
+  - {id: jenkins, title: Jenkins, element_type: container, asset_type: pipeline, technology: Jenkins}
+  - {id: github-actions, title: GitHub Actions, element_type: container, asset_type: pipeline, technology: GitHub Actions}
+  - {id: gitlab-ci, title: GitLab CI, element_type: container, asset_type: pipeline, technology: GitLab CI}
+  - {id: container-registry, title: Container Registry, element_type: container, asset_type: repository, technology: Registry,
+     properties: [{key: immutable_tags, label: Tag immutabili, type: bool}, {key: scanning, label: Scansione immagini, type: bool}]}
+  - {id: sonarqube, title: SonarQube, element_type: container, asset_type: pipeline, technology: SonarQube,
+     properties: [{key: quality_gate, label: Quality Gate, type: text}]}

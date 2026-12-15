@@ -76,6 +76,17 @@ impl Index {
         Ok(Self { conn })
     }
 
+    /// Inserts or replaces one document, so multi-step operations see their own writes before a reload.
+    pub fn upsert(&self, d: &Doc) -> Result<(), String> {
+        let tx = self.conn.unchecked_transaction().map_err(sql_err)?;
+        tx.execute("DELETE FROM documents WHERE id = ?1", params![d.id]).map_err(sql_err)?;
+        tx.execute("DELETE FROM documents_fts WHERE id = ?1", params![d.id]).map_err(sql_err)?;
+        tx.execute("INSERT INTO documents (id, kind, title, path, meta, body, revision) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![d.id, d.kind, d.title, d.path, d.meta.to_string(), d.body, d.revision]).map_err(sql_err)?;
+        tx.execute("INSERT INTO documents_fts (id, title, tags, body) VALUES (?1, ?2, ?3, ?4)", params![d.id, d.title, d.tags.join(" "), d.body]).map_err(sql_err)?;
+        tx.commit().map_err(sql_err)
+    }
+
     pub fn list(&self, kind: &str) -> Result<Vec<Summary>, String> {
         let mut stmt = self
             .conn

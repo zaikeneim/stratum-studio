@@ -6,12 +6,15 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 |---|---|---|---|
 | Architecture Studio | Canvas, zoom/pan, drag, auto-layout ELK | sì | React Flow |
 | | Livelli L0–L5, drill-down | no | oggi C4 context/container/component |
-| | Palette tecnologica dichiarativa | no | |
-| | Relazioni tipizzate con protocollo/porta/cifratura | parziale | `label` + `technology` |
-| | AS-IS/TO-BE, baseline, confronto | sì | |
-| | Snapshot immutabili, branch, ripristino | parziale | baseline + Git |
-| | Assessment deterministico contestuale | parziale | 6 regole |
-| | Undo/redo, minimap, export diagrammi | no | |
+| | Palette tecnologica dichiarativa | **sì (v1.2)** | 99 componenti in 6 categorie, proprietà tipizzate |
+| | Relazioni tipizzate con protocollo/porta/cifratura | **sì (v1.2)** | 14 tipi, porta, autenticazione, cifratura, criticità |
+| | Blast radius | **sì (v1.2)** | transitivo, sulle relazioni modellate |
+| | AS-IS/TO-BE, baseline, confronto | sì | v1.2: overlay visuale, rischi introdotti e mitigati |
+| | Snapshot immutabili, branch, promozione controllata | **sì (v1.2)** | ripristino di uno snapshot: crearne un'alternativa TO-BE e promuoverla |
+| | Assessment deterministico contestuale | parziale | 8 regole (v1.2: collegamenti non cifrati, monitoraggio non modellato) |
+| | Undo/redo, minimap | **sì (v1.2)** | |
+| | Export diagrammi SVG/PNG | **sì (v1.2)** | dal modello salvato, font inclusi |
+| | Selezione multipla, raggruppamento, container gerarchici, annotazioni, template, modalità presentazione | no | |
 | Discovery | Connettori read-only K8s, Rancher, AWS, PG, Mongo, RabbitMQ, SonarQube | sì | |
 | | Import CSV/JSON/YAML inventario | sì | |
 | | Import Compose, Helm, Terraform plan, Prometheus, Grafana | no | |

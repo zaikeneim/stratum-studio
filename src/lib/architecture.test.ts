@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { demoArchitecture, freeId, newArchitecture, propose, removeNode } from "./architecture";
+import { addComponent, blastRadius, demoArchitecture, freeId, historyOf, isFrozen, newArchitecture, propose, record, redo, removeNode, undo, type ArchitectureMeta, type PaletteComponent } from "./architecture";
 import { formFromMeta, initialId, metaFromForm } from "./editor";
 
 describe("architecture editing invariants", () => {
@@ -44,5 +44,55 @@ describe("architecture editing invariants", () => {
     expect(meta.architectures).toEqual(["arch-1"]);
     expect(meta.sources?.[0].checked_at).toBe("2026-12-14");
     expect(meta.status).toBe("accepted");
+  });
+});
+
+describe("architecture v1.2 model helpers", () => {
+  const graph = (): ArchitectureMeta => ({
+    ...newArchitecture([]), nodes: ["web", "api", "worker", "db", "mq", "prom", "backup"].map((id, i) => ({ id, name: id, element_type: "container" as const, position: { x: i * 100, y: 0 } })),
+    relationships: [
+      { id: "r1", source: "web", target: "api", label: "HTTP", kind: "http" },
+      { id: "r2", source: "api", target: "db", label: "SQL", kind: "database" },
+      { id: "r3", source: "worker", target: "mq", label: "consume", kind: "messaging" },
+      { id: "r4", source: "api", target: "mq", label: "publish", kind: "messaging" },
+      { id: "r5", source: "prom", target: "db", label: "scrape", kind: "monitoring" },
+      { id: "r6", source: "db", target: "backup", label: "dump", kind: "backup" },
+      { id: "r7", source: "db", target: "api", label: "cycle", kind: "dependency" },
+    ],
+  });
+  it("computes the blast radius transitively, with depth, ignoring monitoring and backup", () => {
+    const db = blastRadius(graph(), "db");
+    expect(Object.fromEntries(db)).toEqual({ api: 1, web: 2 });
+    expect(Object.fromEntries(blastRadius(graph(), "mq"))).toEqual({ worker: 1, api: 1, web: 2, db: 2 });
+    expect(blastRadius(graph(), "backup").size).toBe(0);
+    expect(blastRadius(graph(), "web").size).toBe(0);
+  });
+  it("adds palette components with a C4 type the level allows", () => {
+    const eks: PaletteComponent = { id: "aws-eks", title: "AWS EKS", element_type: "system", technology: "AWS EKS", commands: ["aws"], properties: [] };
+    const pod: PaletteComponent = { ...eks, id: "k8s-pod", title: "Pod", element_type: "component" };
+    const container = newArchitecture([]);
+    expect(addComponent(container, pod, { x: 0, y: 0 }).meta.nodes[0].element_type).toBe("container");
+    const context = { ...container, level: "context" as const };
+    const added = addComponent(context, pod, { x: 0, y: 0 });
+    expect(added.meta.nodes[0]).toMatchObject({ id: "k8s-pod-1", element_type: "system", component: "k8s-pod" });
+    expect(addComponent(added.meta, eks, { x: 0, y: 0 }).id).toBe("aws-eks-1");
+  });
+  it("undoes and redoes, merging consecutive edits of the same field", () => {
+    let h = historyOf(0);
+    h = record(h, 1, "name"); h = record(h, 2, "name"); h = record(h, 3, "move");
+    expect(h.past).toEqual([0, 2]);
+    h = undo(h); expect(h.present).toBe(2);
+    h = undo(h); expect(h.present).toBe(0);
+    h = undo(h); expect(h.present).toBe(0);
+    h = redo(h); expect(h.present).toBe(2);
+    h = record(h, 9); expect(h.future).toEqual([]);
+  });
+  it("branches a snapshot without copying its frozen markers", () => {
+    const snap = { ...graph(), id: "arch-1-snap-2", title: "Ordini · snapshot 2026-12-15", snapshot_of: "arch-1", snapshot_date: "2026-12-15" };
+    expect(isFrozen(snap)).toBe(true);
+    const b = propose(snap, []);
+    expect(b).toMatchObject({ id: "arch-1-to-be-1", baseline: "arch-1-snap-2", branch_status: "active", title: "Ordini — TO-BE" });
+    expect(b.snapshot_of).toBeUndefined();
+    expect(isFrozen(b)).toBe(false);
   });
 });

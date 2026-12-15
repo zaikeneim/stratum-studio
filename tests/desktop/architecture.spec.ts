@@ -55,7 +55,7 @@ test("creates a real workspace, saves a C4 demo and reviews its production conte
 });
 
 test("copies a TO-BE, edits facts and graph, applies ELK layout and compares saved files", async () => {
-  await page.getByRole("button", { name: "Crea proposta TO-BE" }).click();
+  await page.getByRole("button", { name: "Crea alternativa TO-BE" }).click();
   await page.getByLabel("Titolo architettura", { exact: true }).fill("Demo proposta resiliente");
   await page.getByLabel("Elemento selezionato", { exact: true }).selectOption("db");
   await page.getByLabel("Istanze", { exact: true }).fill("3");
@@ -70,7 +70,7 @@ test("copies a TO-BE, edits facts and graph, applies ELK layout and compares sav
   await expect(page.getByRole("heading", { name: "Demo proposta resiliente" })).toBeVisible();
   await expect(page.locator(".react-flow__node")).toHaveCount(4);
   await expect(page.locator(".react-flow__edge")).toHaveCount(3);
-  await page.getByRole("tab", { name: "Confronto AS-IS / TO-BE" }).click();
+  await page.getByRole("tab", { name: "Confronto con la baseline" }).click();
   await expect(page.getByText("Elemento db", { exact: true })).toBeVisible();
   await expect(page.getByText("Elemento node-1", { exact: true })).toBeVisible();
   await expect(page.getByText("Relazione rel-1", { exact: true })).toBeVisible();

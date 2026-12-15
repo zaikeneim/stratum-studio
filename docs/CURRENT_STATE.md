@@ -39,7 +39,7 @@ Documenti tipizzati (`kind`): `track`, `lesson`, `term`, `procedure`, `asset`, `
 
 | Area | Stato | Lacuna principale |
 |---|---|---|
-| Architecture Studio | C4 a 3 livelli, 4 tipi di elemento + `facts` | livelli L0–L5, palette tecnologica, relazioni tipizzate, snapshot e branch, undo/redo, minimap, export diagrammi |
+| Architecture Studio | C4 a 3 livelli, 4 tipi di elemento + `facts` (v1.2: palette, relazioni tipizzate, blast radius, snapshot, branch e promozione, undo/redo, minimap, export SVG/PNG) | livelli L0–L5 e drill-down, selezione multipla e raggruppamento, template, modalità presentazione |
 | Command Studio | assente (v1.1: catalogo, parametri dall'inventario, export script) | esecuzione controllata, comandi da componenti del modello architetturale |
 | Configuration Studio | template statici (4) | generazione dal modello |
 | Backup & DR Studio | solo campi `rpo`, `rto`, `last_restore_test` sull'asset | strategie, confronto, laboratorio di validazione |

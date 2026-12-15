@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { save } from "@tauri-apps/plugin-dialog";
+import { useEffect, useMemo, useState } from "react";
 import { api, errorText } from "../api";
-import { demoArchitecture, ELEMENT_LABEL, LEVEL_LABEL, newArchitecture, propose, type ArchitectureChange, type ArchitectureMeta, type Finding } from "../lib/architecture";
-import type { EditableKind } from "../lib/editor";
-import type { Doc, Summary } from "../types";
-import { ArchitectureCanvas } from "./ArchitectureCanvas";
+import { blastRadius, BRANCH_LABEL, demoArchitecture, ELEMENT_LABEL, isFrozen, LEVEL_LABEL, newArchitecture, propose, RELATION_LABEL, type ArchitectureMeta, type Comparison, type Finding, type PaletteComponent } from "../lib/architecture";
+import { localToday, type EditableKind } from "../lib/editor";
+import type { Doc, Status, Summary } from "../types";
+import { ArchitectureCanvas, type Mark } from "./ArchitectureCanvas";
 import type { ArchitectureDraft } from "./ArchitectureEditor";
 import { Badge, DocView } from "./DocView";
 import { Markdown } from "./Markdown";
@@ -12,7 +13,7 @@ const button = "rounded border border-stone-300 bg-white px-3 py-1.5 text-sm hov
 const SEVERITY: Record<string, string> = { critical: "Critica", high: "Alta", medium: "Media", low: "Bassa", info: "Da verificare" };
 const EVIDENCE: Record<string, string> = { declared: "Dichiarata", detected: "Rilevata", "to-verify": "Da verificare", missing: "Mancante" };
 const CHANGE = { added: "Aggiunto", removed: "Rimosso", changed: "Modificato" };
-const FIELD_LABEL: Record<string, string> = { name: "Nome", element_type: "Tipo C4", technology: "Tecnologia", description: "Descrizione", asset_id: "Asset", facts: "Fatti di progetto", source: "Origine", target: "Destinazione", label: "Etichetta", environment: "Ambiente", criticality: "Criticità", body: "Contesto", asset_type: "Tipo operativo", replicas: "Istanze", resource_limits: "Resource limits", exposure: "Esposizione", auth: "Autenticazione", owner_team: "Team", last_restore_test: "Restore test", quality_gate: "Quality Gate" };
+const FIELD_LABEL: Record<string, string> = { name: "Nome", element_type: "Tipo C4", technology: "Tecnologia", description: "Descrizione", asset_id: "Asset", facts: "Fatti di progetto", source: "Origine", target: "Destinazione", label: "Etichetta", environment: "Ambiente", criticality: "Criticità", body: "Contesto", asset_type: "Tipo operativo", replicas: "Istanze", resource_limits: "Resource limits", exposure: "Esposizione", auth: "Autenticazione", owner_team: "Team", last_restore_test: "Restore test", quality_gate: "Quality Gate", component: "Componente", properties: "Proprietà", kind: "Tipo di relazione", protocol: "Protocollo", port: "Porta", encrypted: "Cifratura" };
 function valueText(value: unknown): string {
   if (value === undefined || value === null || value === "") return "Non dichiarato";
   if (typeof value === "boolean") return value ? "Sì" : "No";
@@ -21,18 +22,45 @@ function valueText(value: unknown): string {
   return String(value);
 }
 
-export function Architecture({ selected, onSelect, onOpen, onEdit, refresh }: {
+/** AS-IS views, each followed by its snapshots and the TO-BE branches built on it or on its snapshots. */
+function tree(list: Summary[]): { doc: Summary; depth: number }[] {
+  const rootOf = (s: Summary): string => {
+    if (typeof s.meta.snapshot_of === "string") return s.meta.snapshot_of;
+    if (typeof s.meta.baseline === "string") { const b = list.find((x) => x.id === s.meta.baseline); return b ? rootOf(b) : s.id; }
+    return s.id;
+  };
+  const roots = list.filter((s) => rootOf(s) === s.id);
+  return roots.flatMap((r) => [{ doc: r, depth: 0 }, ...list.filter((s) => s.id !== r.id && rootOf(s) === r.id)
+    .sort((a, b) => Number(a.meta.scenario === "to-be") - Number(b.meta.scenario === "to-be") || a.id.localeCompare(b.id)).map((doc) => ({ doc, depth: 1 }))]);
+}
+
+function FindingCard({ f, meta, onNode }: { f: Finding; meta: ArchitectureMeta; onNode: (id: string) => void }) {
+  const rel = f.relationship_id ? meta.relationships.find((r) => r.id === f.relationship_id) : undefined;
+  return <article className="rounded border border-stone-200 bg-white p-4"><div className="flex flex-wrap gap-2"><Badge className={f.severity === "critical" || f.severity === "high" ? "bg-red-100 text-red-800" : "bg-amber-50 text-amber-900"}>{SEVERITY[f.severity]}</Badge><strong className="text-sm">{f.title}</strong><button className="text-sm text-teal-700 underline" onClick={() => onNode(f.node_id)}>{meta.nodes.find((n) => n.id === f.node_id)?.name ?? f.node_id}{rel ? ` → ${meta.nodes.find((n) => n.id === rel.target)?.name ?? rel.target}` : ""}</button></div><p className="mt-2 text-sm">{f.detail}</p><p className="mt-2 text-xs text-stone-500">Evidenza: {EVIDENCE[f.evidence] ?? f.evidence} · regola {f.rule}</p></article>;
+}
+
+export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onCommands, refresh }: {
   selected: string | null; onSelect: (id: string) => void; onOpen: (id: string) => void;
-  onEdit: (draft: ArchitectureDraft) => void; refresh: unknown;
+  onEdit: (draft: ArchitectureDraft) => void; onStatus: (s: Status) => void;
+  onCommands: (assetId: string | null, techs: string[]) => void; refresh: unknown;
 }) {
   const [list, setList] = useState<Summary[]>([]);
   const [doc, setDoc] = useState<Doc | null>(null);
+  const [baseline, setBaseline] = useState<Doc | null>(null);
+  const [components, setComponents] = useState<Map<string, PaletteComponent>>(new Map());
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [tab, setTab] = useState<"diagram" | "review" | "compare">("diagram");
   const [nodeId, setNodeId] = useState<string | null>(null);
+  const [impactOf, setImpactOf] = useState<string | null>(null);
   const [findings, setFindings] = useState<Finding[] | null>(null);
-  const [changes, setChanges] = useState<ArchitectureChange[] | null>(null);
+  const [comparison, setComparison] = useState<Comparison | null>(null);
+  const [confirmPromote, setConfirmPromote] = useState(false);
+  const [busy, setBusy] = useState(false);
   const id = selected ?? list[0]?.id;
+  useEffect(() => {
+    api.paletteList().then((p) => setComponents(new Map(p.flatMap((c) => c.components).map((c) => [c.id, c]))), (e) => setError(errorText(e)));
+  }, []);
   useEffect(() => {
     let active = true;
     api.docList("architecture").then((v) => { if (active) setList(v); }, (e) => { if (active) setError(errorText(e)); });
@@ -40,7 +68,7 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, refresh }: {
   }, [refresh]);
   useEffect(() => {
     let active = true;
-    setDoc(null); setNodeId(null); setError(null); setFindings(null); setChanges(null); setTab("diagram");
+    setDoc(null); setBaseline(null); setNodeId(null); setImpactOf(null); setError(null); setFindings(null); setComparison(null); setTab("diagram"); setConfirmPromote(false);
     if (id) api.docGet(id).then((d) => { if (active) setDoc(d); }, (e) => { if (active) setError(errorText(e)); });
     return () => { active = false; };
   }, [id, refresh]);
@@ -51,61 +79,145 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, refresh }: {
       setFindings(null);
       api.architectureReview(doc.meta as ArchitectureMeta).then((f) => { if (active) setFindings(f); }, (e) => { if (active) setError(errorText(e)); });
     }
-    if (doc && tab === "compare" && doc.meta.baseline) {
-      setChanges(null);
-      api.architectureCompare(doc.id).then((c) => { if (active) setChanges(c); }, (e) => { if (active) setError(errorText(e)); });
+    if (doc && tab === "compare" && typeof doc.meta.baseline === "string") {
+      setComparison(null);
+      Promise.all([api.architectureCompare(doc.id), api.docGet(doc.meta.baseline)]).then(([c, b]) => { if (active) { setComparison(c); setBaseline(b); } }, (e) => { if (active) setError(errorText(e)); });
     }
     return () => { active = false; };
   }, [doc, tab]);
   const meta = doc?.meta as ArchitectureMeta | undefined;
   const node = meta?.nodes.find((n) => n.id === nodeId);
   const ids = list.map((a) => a.id);
+  const impact = useMemo(() => meta && impactOf ? { source: impactOf, depth: blastRadius(meta, impactOf) } : undefined, [meta, impactOf]);
+  // Overlay: the TO-BE with removed baseline elements drawn ghosted at their old position.
+  const overlay = useMemo(() => {
+    if (!meta || !comparison || !baseline) return null;
+    const base = baseline.meta as ArchitectureMeta;
+    const marks: Record<string, Mark> = {};
+    for (const c of comparison.changes) if (c.scope !== "architecture") marks[c.id] = c.change;
+    const removedNodes = base.nodes.filter((n) => marks[n.id] === "removed");
+    const removedEdges = base.relationships.filter((r) => marks[r.id] === "removed");
+    return { marks, meta: { ...meta, nodes: [...meta.nodes, ...removedNodes], relationships: [...meta.relationships, ...removedEdges] } };
+  }, [meta, comparison, baseline]);
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true); setError(null); setNotice(null);
+    try { await action(); } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+  };
+  const snapshot = () => run(async () => {
+    const [snapId, status] = await api.architectureSnapshot(doc!.id, localToday());
+    onStatus(status);
+    setNotice(`Snapshot immutabile creato: ${snapId}.`);
+  });
+  const promote = () => run(async () => {
+    setConfirmPromote(false);
+    const [p, status] = await api.architecturePromote(doc!.id, localToday());
+    onStatus(status);
+    setNotice(`Proposta promossa: ${p.baseline} è la nuova AS-IS. Stato precedente congelato in ${p.snapshot}.${p.rebased.length ? ` Alternative spostate sullo snapshot: ${p.rebased.join(", ")}.` : ""}`);
+  });
+  const exportAs = (format: "svg" | "png") => run(async () => {
+    const path = await save({ title: "Esporta diagramma", defaultPath: `${doc!.id}.${format}`, filters: [{ name: format.toUpperCase(), extensions: [format] }] });
+    if (!path) return;
+    await api.architectureExport(doc!.id, path, format);
+    setNotice(`Diagramma esportato: ${path}. Contiene la versione salvata.`);
+  });
+  const commands = () => {
+    if (!node) return;
+    const techs = node.component ? components.get(node.component)?.commands ?? [] : [];
+    onCommands(node.asset_id ?? null, techs);
+  };
+  const frozen = meta ? isFrozen(meta) : false;
+
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 bg-white px-5 py-3">
-        <div><h1 className="font-semibold">Architecture Studio</h1><p className="text-xs text-stone-500">C4: contesto, applicazioni e componenti · AS-IS / TO-BE</p></div>
+        <div><h1 className="font-semibold">Architecture Studio</h1><p className="text-xs text-stone-500">C4 con palette tecnologica · AS-IS, snapshot e alternative TO-BE</p></div>
         <div className="flex gap-2"><button className={button} onClick={() => onEdit({ meta: demoArchitecture(ids), body: "## Scenario dimostrativo\n\nDati inventati per esercitare la review. Non rappresentano infrastrutture reali.\n" })}>Crea demo</button><button className={button} onClick={() => onEdit({ meta: newArchitecture(ids), body: "## Contesto\n\n" })}>Nuova architettura</button></div>
       </header>
       <div className="flex min-h-0 flex-1">
-        <aside className="w-56 shrink-0 overflow-y-auto border-r border-stone-200 bg-white py-2" aria-label="Architetture">
-          {list.map((a) => <button key={a.id} onClick={() => { onSelect(a.id); setTab("diagram"); }} className={`block w-full px-4 py-3 text-left text-sm ${a.id === id ? "bg-teal-50 text-teal-900" : "hover:bg-stone-100"}`}><div className="font-medium">{a.title}</div><div className="mt-1 text-xs text-stone-500">{a.meta.scenario === "as-is" ? "AS-IS" : "TO-BE"} · {LEVEL_LABEL[a.meta.level as ArchitectureMeta["level"]]}</div></button>)}
+        <aside className="w-60 shrink-0 overflow-y-auto border-r border-stone-200 bg-white py-2" aria-label="Architetture">
+          {tree(list).map(({ doc: a, depth }) => {
+            const kind = a.meta.snapshot_of ? `Snapshot ${String(a.meta.snapshot_date)}` : a.meta.scenario === "as-is" ? "AS-IS" : `TO-BE · ${BRANCH_LABEL[(a.meta.branch_status as keyof typeof BRANCH_LABEL) ?? "active"] ?? "Attiva"}`;
+            return <button key={a.id} onClick={() => { onSelect(a.id); setTab("diagram"); }} className={`block w-full py-2.5 pr-3 text-left text-sm ${depth ? "pl-8" : "pl-4"} ${a.id === id ? "bg-teal-50 text-teal-900" : "hover:bg-stone-100"}`}><div className="font-medium">{depth ? "↳ " : ""}{a.title}</div><div className="mt-1 text-xs text-stone-500">{kind} · {LEVEL_LABEL[a.meta.level as ArchitectureMeta["level"]]}</div></button>;
+          })}
           {!list.length && <p className="px-4 py-3 text-sm text-stone-500">Nessuna vista. Crea un diagramma o prova la demo.</p>}
         </aside>
         <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           {error && <p role="alert" className="bg-red-50 px-5 py-3 text-sm text-red-800">{error}</p>}
+          {notice && <p role="status" className="flex justify-between gap-3 bg-emerald-50 px-5 py-3 text-sm text-emerald-900"><span className="break-all">{notice}</span><button onClick={() => setNotice(null)} aria-label="Chiudi avviso">✕</button></p>}
           {doc && meta && <>
             <div className="border-b border-stone-200 px-5 pt-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div><div className="text-xs text-stone-500">{doc.id} · {meta.environment}</div><h2 className="text-xl font-semibold">{doc.title}</h2><div className="my-2 flex gap-2"><Badge>{meta.scenario.toUpperCase()}</Badge><Badge>{LEVEL_LABEL[meta.level]}</Badge><Badge>{meta.nodes.length} elementi</Badge></div></div>
-                <div className="flex flex-wrap gap-2"><button className={button} onClick={() => onEdit({ doc, meta: structuredClone(meta), body: doc.body })}>Modifica diagramma</button>{meta.scenario === "as-is" && <button className={button} onClick={() => onEdit({ meta: propose(meta, ids), body: doc.body })}>Crea proposta TO-BE</button>}</div>
+                <div><div className="text-xs text-stone-500">{doc.id} · {meta.environment}</div><h2 className="text-xl font-semibold">{doc.title}</h2>
+                  <div className="my-2 flex flex-wrap gap-2"><Badge>{meta.scenario.toUpperCase()}</Badge><Badge>{LEVEL_LABEL[meta.level]}</Badge><Badge>{meta.nodes.length} elementi</Badge>
+                    {meta.snapshot_of && <Badge className="bg-stone-800 text-white">Snapshot immutabile · {meta.snapshot_date}</Badge>}
+                    {meta.scenario === "to-be" && <Badge className={meta.branch_status === "promoted" ? "bg-stone-800 text-white" : undefined}>Proposta {BRANCH_LABEL[meta.branch_status ?? "active"].toLowerCase()}</Badge>}
+                    {meta.promoted_from && <Badge>Promossa da {meta.promoted_from} il {meta.promoted_on}</Badge>}
+                  </div></div>
+                <div className="flex flex-wrap gap-2">
+                  {!frozen && <button className={button} onClick={() => onEdit({ doc, meta: structuredClone(meta), body: doc.body })}>Modifica diagramma</button>}
+                  {meta.scenario === "as-is" && <button className={button} onClick={() => onEdit({ meta: propose(meta, ids), body: doc.body })}>Crea alternativa TO-BE</button>}
+                  {meta.scenario === "as-is" && !meta.snapshot_of && <button className={button} disabled={busy} onClick={snapshot}>Congela snapshot</button>}
+                  {meta.scenario === "to-be" && (meta.branch_status ?? "active") === "active" && <button className={button} disabled={busy} onClick={() => setConfirmPromote(true)}>Promuovi a AS-IS…</button>}
+                  <button className={button} disabled={busy} onClick={() => exportAs("svg")}>SVG…</button>
+                  <button className={button} disabled={busy} onClick={() => exportAs("png")}>PNG…</button>
+                </div>
               </div>
+              {confirmPromote && <div role="alertdialog" aria-label="Conferma promozione" className="my-3 rounded border border-amber-300 bg-amber-50 p-4 text-sm">
+                <p className="font-semibold">Promuovere «{doc.title}» a nuova AS-IS?</p>
+                <ul className="mt-2 list-disc pl-5">
+                  <li>Richiede: data di implementazione {meta.implemented_on ?? <strong>mancante</strong>}, verifica sull'infrastruttura reale {meta.verified_on ?? <strong>mancante</strong>}, un ADR accettato che citi questa proposta.</li>
+                  <li>L'AS-IS attuale viene prima congelata in uno snapshot; le altre alternative passano su quello snapshot.</li>
+                  <li>La proposta diventa storia in sola lettura. Stratum aggiorna solo i file del workspace: nessuna modifica all'infrastruttura.</li>
+                </ul>
+                <div className="mt-3 flex gap-2"><button className="rounded bg-teal-700 px-3 py-1.5 text-white disabled:opacity-40" disabled={busy} onClick={promote}>Conferma promozione</button><button className={button} onClick={() => setConfirmPromote(false)}>Annulla</button></div>
+              </div>}
               {meta.baseline && <p className="mb-2 text-sm text-stone-600">Baseline: <button onClick={() => onOpen(meta.baseline!)} className="text-teal-700 underline">{meta.baseline}</button></p>}
               <div className="flex gap-1" role="tablist" aria-label="Vista architettura">
-                {(["diagram", "review", "compare"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`rounded-t px-3 py-2 text-sm ${tab === t ? "bg-stone-200 font-semibold" : "text-stone-600"}`}>{t === "diagram" ? "Diagramma" : t === "review" ? "Review contestuale" : "Confronto AS-IS / TO-BE"}</button>)}
+                {(["diagram", "review", "compare"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`rounded-t px-3 py-2 text-sm ${tab === t ? "bg-stone-200 font-semibold" : "text-stone-600"}`}>{t === "diagram" ? "Diagramma" : t === "review" ? "Review contestuale" : "Confronto con la baseline"}</button>)}
               </div>
             </div>
             {tab === "diagram" && <>
-              <div className="h-[420px] min-h-80 shrink-0 border-b border-stone-200"><ArchitectureCanvas key={doc.id + doc.revision} meta={meta} selected={nodeId} onPick={setNodeId} /></div>
+              <div className="h-[460px] min-h-80 shrink-0 border-b border-stone-200"><ArchitectureCanvas key={doc.id + doc.revision} meta={meta} components={components} selected={nodeId} onPick={setNodeId} impact={impact} /></div>
               <div className="px-5 py-4">
                 <label className="text-sm">Dettaglio elemento <select aria-label="Dettaglio elemento" className="ml-2 rounded border border-stone-300 px-2 py-1" value={nodeId ?? ""} onChange={(e) => setNodeId(e.target.value)}><option value="">Seleziona dal canvas o dalla lista</option>{meta.nodes.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select></label>
-                {node && <div className="mt-3 rounded border border-stone-200 bg-white p-3 text-sm"><strong>{node.name}</strong> · {ELEMENT_LABEL[node.element_type]} · {node.technology || "Tecnologia non specificata"}<p className="mt-1">{node.description}</p>{node.asset_id && <button className="mt-2 text-teal-700 underline" onClick={() => onOpen(node.asset_id!)}>Apri asset {node.asset_id}</button>}<dl className="mt-2 grid grid-cols-2 gap-1">{Object.entries(node.facts ?? {}).map(([k, v]) => <div key={k}><dt className="inline text-stone-500">{FIELD_LABEL[k] ?? k}: </dt><dd className="inline">{valueText(v)}</dd></div>)}</dl></div>}
-                <p className="my-3 text-xs text-stone-500">Legenda: persona = attore; sistema = confine applicativo; container C4 = applicazione o archivio; componente = modulo. Frecce: dipendenze dirette, etichetta e protocollo. I fatti dichiarati non attestano un test riuscito in produzione.</p>
+                {node && <div className="mt-3 rounded border border-stone-200 bg-white p-3 text-sm" aria-label="Dettaglio elemento selezionato">
+                  <strong>{node.name}</strong> · {(node.component && components.get(node.component)?.title) || ELEMENT_LABEL[node.element_type]} · {node.technology || "Tecnologia non specificata"}
+                  <p className="mt-1">{node.description}</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {node.asset_id && <button className={button} onClick={() => onOpen(node.asset_id!)}>Apri asset {node.asset_id}</button>}
+                    <button className={button} aria-pressed={impactOf === node.id} onClick={() => setImpactOf(impactOf === node.id ? null : node.id)}>{impactOf === node.id ? "Nascondi blast radius" : "Blast radius"}</button>
+                    {(node.asset_id || (node.component && components.get(node.component)?.commands.length)) && <button className={button} onClick={commands}>Comandi operativi →</button>}
+                  </div>
+                  {impactOf === node.id && impact && <div className="mt-3" aria-label="Blast radius">
+                    <p className="text-xs text-stone-600">Se «{node.name}» non è disponibile: elementi che ne dipendono, direttamente o a catena, secondo le relazioni modellate. Monitoraggio, backup e deployment non propagano il guasto. Un elemento non modellato non compare.</p>
+                    {impact.depth.size === 0 ? <p className="mt-1 text-sm">Nessun elemento dipende da questo nella vista.</p> : <ul className="mt-1 list-disc pl-5">{[...impact.depth].sort((a, b) => a[1] - b[1]).map(([nid, d]) => <li key={nid}>{meta.nodes.find((n) => n.id === nid)?.name ?? nid} · {d === 1 ? "diretto" : `livello ${d}`}</li>)}</ul>}
+                  </div>}
+                  <dl className="mt-2 grid grid-cols-2 gap-1">{[...Object.entries(node.properties ?? {}).map(([k, v]) => [components.get(node.component ?? "")?.properties.find((p) => p.key === k)?.label ?? k, v] as const), ...Object.entries(node.facts ?? {}).map(([k, v]) => [FIELD_LABEL[k] ?? k, v] as const)].map(([k, v]) => <div key={k}><dt className="inline text-stone-500">{k}: </dt><dd className="inline">{valueText(v)}</dd></div>)}</dl>
+                </div>}
+                <p className="my-3 text-xs text-stone-500">Legenda: persona = attore; sistema = confine; container C4 = applicazione o archivio; componente = modulo. Frecce: «usa / dipende da». Tratteggio: messaging, streaming, replica, backup, monitoraggio. I fatti dichiarati non attestano un test riuscito in produzione.</p>
+                {meta.relationships.some((r) => r.kind) && <table className="mb-4 w-full text-left text-xs"><caption className="mb-1 text-left text-sm font-semibold">Relazioni</caption><thead><tr className="border-b border-stone-200"><th className="p-1">Da</th><th className="p-1">A</th><th className="p-1">Tipo</th><th className="p-1">Protocollo</th><th className="p-1">Cifratura</th><th className="p-1">Criticità</th></tr></thead><tbody>{meta.relationships.map((r) => <tr key={r.id} className="border-b border-stone-100"><td className="p-1">{meta.nodes.find((n) => n.id === r.source)?.name}</td><td className="p-1">{meta.nodes.find((n) => n.id === r.target)?.name}</td><td className="p-1">{r.kind ? RELATION_LABEL[r.kind] : "—"}</td><td className="p-1">{[r.protocol ?? r.technology, r.port].filter(Boolean).join(":") || "—"}</td><td className="p-1">{r.encrypted === undefined ? "Non dichiarata" : r.encrypted ? "TLS" : "Non cifrata"}</td><td className="p-1">{r.criticality ?? "—"}</td></tr>)}</tbody></table>}
                 <Markdown text={doc.body} />
               </div>
             </>}
             {tab === "review" && <section className="space-y-3 p-5" aria-label="Risultati review">
-              <p className="text-sm text-stone-600">Contesto: {meta.environment} · criticità {meta.criticality}. Regole su fatti dichiarati e inventario collegato; nessun controllo live. Informazioni mancanti richiedono verifica.</p>
+              <p className="text-sm text-stone-600">Contesto: {meta.environment} · criticità {meta.criticality}. Regole su fatti dichiarati, proprietà dei componenti e inventario collegato; nessun controllo live. Informazioni mancanti richiedono verifica.</p>
               {findings === null && !error && <p role="status">Review in corso…</p>}
               {findings?.length === 0 && <p>Nessun rilievo con queste regole. Non equivale a una certificazione di affidabilità.</p>}
-              {findings?.map((f) => <article key={f.node_id + f.rule} className="rounded border border-stone-200 bg-white p-4"><div className="flex flex-wrap gap-2"><Badge className={f.severity === "critical" || f.severity === "high" ? "bg-red-100 text-red-800" : "bg-amber-50 text-amber-900"}>{SEVERITY[f.severity]}</Badge><strong className="text-sm">{f.title}</strong><button className="text-sm text-teal-700 underline" onClick={() => { setNodeId(f.node_id); setTab("diagram"); }}>{meta.nodes.find((n) => n.id === f.node_id)?.name ?? f.node_id}</button></div><p className="mt-2 text-sm">{f.detail}</p><p className="mt-2 text-xs text-stone-500">Evidenza: {EVIDENCE[f.evidence] ?? f.evidence} · regola {f.rule}</p></article>)}
+              {findings?.map((f) => <FindingCard key={f.node_id + f.rule + (f.relationship_id ?? "")} f={f} meta={meta} onNode={(n) => { setNodeId(n); setTab("diagram"); }} />)}
             </section>}
             {tab === "compare" && <section className="space-y-3 p-5" aria-label="Confronto semantico">
-              {!meta.baseline ? <p className="text-stone-600">Crea una proposta TO-BE da una vista AS-IS per confrontarle.</p> : <>
-                <p className="text-sm text-stone-600">Confronto fra file salvati, per id stabile. Posizioni e ordine degli elementi esclusi.</p>
-                {changes === null && !error && <p role="status">Confronto in corso…</p>}
-                {changes?.length === 0 && <p>Nessuna differenza semantica.</p>}
-                {changes?.map((c) => <div key={c.scope + c.id} className="rounded border border-stone-200 bg-white p-3 text-sm"><Badge>{CHANGE[c.change]}</Badge> <strong>{c.scope === "node" ? "Elemento" : c.scope === "relationship" ? "Relazione" : "Contesto"} {c.id}</strong>
-                  <table className="mt-3 w-full table-fixed text-left text-xs"><thead><tr className="border-b border-stone-200"><th className="w-1/4 p-2">Campo</th><th className="p-2">AS-IS</th><th className="p-2">TO-BE</th></tr></thead><tbody>{(c.fields.length ? c.fields : Object.keys(c.after ?? c.before ?? {}).filter((k) => k !== "id")).map((field) => <tr key={field} className="border-b border-stone-100 align-top"><th className="p-2 font-medium">{FIELD_LABEL[field] ?? field}</th>{([c.before, c.after] as const).map((side, i) => <td key={i} className="p-2 break-words whitespace-pre-wrap">{side === null ? "—" : (field === "source" || field === "target") && typeof side[field] === "string" ? meta.nodes.find((n) => n.id === side[field])?.name ?? String(side[field]) : valueText(side[field])}</td>)}</tr>)}</tbody></table>
+              {!meta.baseline ? <p className="text-stone-600">Crea un'alternativa TO-BE da una vista AS-IS o da uno snapshot per confrontarle.</p> : <>
+                <p className="text-sm text-stone-600">Confronto fra file salvati, per id stabile. Posizioni e ordine degli elementi esclusi. Nel diagramma: <strong>+</strong> aggiunto (bordo pieno), <strong>~</strong> modificato (tratteggio), <strong>−</strong> rimosso (puntinato, attenuato).</p>
+                {comparison === null && !error && <p role="status">Confronto in corso…</p>}
+                {overlay && <div className="h-[380px] rounded border border-stone-200" aria-label="Diagramma delle differenze"><ArchitectureCanvas key={`diff-${doc.id}-${doc.revision}`} meta={overlay.meta} components={components} marks={overlay.marks} /></div>}
+                {comparison && <div className="grid gap-3 md:grid-cols-2">
+                  <section aria-label="Rischi introdotti"><h3 className="mb-2 text-sm font-semibold">Rischi introdotti ({comparison.introduced.length})</h3>{comparison.introduced.length ? <div className="space-y-2">{comparison.introduced.map((f) => <FindingCard key={f.node_id + f.rule + (f.relationship_id ?? "")} f={f} meta={overlay?.meta ?? meta} onNode={(n) => { setNodeId(n); setTab("diagram"); }} />)}</div> : <p className="text-sm text-stone-500">Nessuno con le regole correnti.</p>}</section>
+                  <section aria-label="Rischi mitigati"><h3 className="mb-2 text-sm font-semibold">Rischi mitigati ({comparison.resolved.length})</h3>{comparison.resolved.length ? <div className="space-y-2">{comparison.resolved.map((f) => <FindingCard key={f.node_id + f.rule + (f.relationship_id ?? "")} f={f} meta={overlay?.meta ?? meta} onNode={(n) => { setNodeId(n); setTab("diagram"); }} />)}</div> : <p className="text-sm text-stone-500">Nessuno con le regole correnti.</p>}</section>
+                </div>}
+                {comparison?.changes.length === 0 && <p>Nessuna differenza semantica.</p>}
+                {comparison?.changes.map((c) => <div key={c.scope + c.id} className="rounded border border-stone-200 bg-white p-3 text-sm"><Badge>{CHANGE[c.change]}</Badge> <strong>{c.scope === "node" ? "Elemento" : c.scope === "relationship" ? "Relazione" : "Contesto"} {c.id}</strong>
+                  <table className="mt-3 w-full table-fixed text-left text-xs"><thead><tr className="border-b border-stone-200"><th className="w-1/4 p-2">Campo</th><th className="p-2">Baseline</th><th className="p-2">TO-BE</th></tr></thead><tbody>{(c.fields.length ? c.fields : Object.keys(c.after ?? c.before ?? {}).filter((k) => k !== "id")).map((field) => <tr key={field} className="border-b border-stone-100 align-top"><th className="p-2 font-medium">{FIELD_LABEL[field] ?? field}</th>{([c.before, c.after] as const).map((side, i) => <td key={i} className="p-2 break-words whitespace-pre-wrap">{side === null ? "—" : (field === "source" || field === "target") && typeof side[field] === "string" ? (overlay?.meta ?? meta).nodes.find((n) => n.id === side[field])?.name ?? String(side[field]) : valueText(side[field])}</td>)}</tr>)}</tbody></table>
                 </div>)}
               </>}
             </section>}

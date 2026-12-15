@@ -401,6 +401,20 @@ Ogni voce ha id stabile, operazione (`discovery`, `diagnostics`, `status`, `logs
 
 **Export.** `.sh`, `.ps1` o `.md` (estensione verificata). Gli script riportano destinazione (ambiente, contesto, namespace, profilo, regione, host), avvertono se l'ambiente è `prod` e ci sono modifiche, si fermano prima del primo comando se mancano parametri, chiedono conferma prima di ogni comando non in sola lettura e, in PowerShell, si fermano al primo codice di uscita non zero. Il Markdown include metadati, entrambe le shell e i riferimenti. Nessuna credenziale: gli strumenti la chiedono o la leggono dall'ambiente dell'utente (`.pgpass`, `REDISCLI_AUTH`, profilo AWS).
 
+### 4.13 Architecture Studio: palette, relazioni tipizzate e versionamento (v1.2)
+
+**Palette.** `content/components/<n>-<categoria>.yaml` (Infrastructure, Kubernetes, Application, Data & Messaging, Platform Engineering, Observability & Security), 99 componenti, ciascuno con tipo C4 predefinito, tipo operativo, tecnologie di Command Studio e proprietà tipizzate. Un nodo può indicare `component` e `properties`; le proprietà sono validate rispetto al componente. Il tipo operativo del componente e le sue proprietà alimentano la review dopo i fatti dichiarati e l'inventario.
+
+**Relazioni.** Facoltativi su ogni relazione: `kind` (http, tcp, database, messaging, streaming, replication, backup, monitoring, authentication, secret, deployment, storage, routing, dependency), `protocol`, `port`, `auth`, `encrypted`, `criticality`. Direzione: l'origine usa o dipende dalla destinazione. Nuove regole: collegamento esplicitamente non cifrato su tipi che trasportano dati o credenziali; elemento senza monitoraggio, solo se la vista modella il monitoraggio.
+
+**Blast radius.** Per un elemento: chi ne dipende, direttamente o a catena, con la distanza. Monitoraggio, backup e deployment non propagano il guasto. Mostrato in elenco e sul canvas con testo e bordo, non solo colore.
+
+**Versionamento.** Snapshot: `<id>-snap-<n>`, AS-IS con `snapshot_of` e `snapshot_date`, immutabile. Alternative TO-BE con `baseline` (AS-IS di lavoro o snapshot) e `branch_status`. Promozione: richiede `implemented_on`, `verified_on`, un ADR accettato che citi la proposta e la conferma dell'utente; congela l'AS-IS, sposta le alternative sorelle sullo snapshot, aggiorna l'AS-IS (`promoted_from`, `promoted_on`), marca la proposta `promoted` in sola lettura. Nessuna azione sull'infrastruttura.
+
+**Confronto.** Oltre alle differenze per id: rischi introdotti e mitigati (review delle due versioni), overlay sul canvas con aggiunti (+), modificati (~) e rimossi (−, attenuati).
+
+**Editor.** Palette con ricerca, proprietà tipizzate, relazioni tipizzate, annulla/ripeti (Ctrl+Z, Ctrl+Y; le modifiche continue a uno stesso campo sono un passo), minimappa. **Export** SVG e PNG del documento salvato. Da un elemento, *Comandi operativi* apre Command Studio con l'asset collegato o le tecnologie del componente.
+
 ## 5. Import del Pocket Runbook
 
 Il Production Engineering Pocket Runbook v1.1.0 (PDF) è la base del Runbook Studio. Migrazione in due passi:
@@ -512,7 +526,8 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 | **v0.9 Connettori** | AWS/EKS, Rancher, PostgreSQL, MongoDB, RabbitMQ in sola lettura | §9.8 |
 | **v1.0 Production Release** | Hardening, installer, backup workspace, CI su 3 OS, documentazione | §9.9 |
 | **v1.1 Command Studio** | Assessment per la nuova specifica, Command Studio, export PDF A4 2-up | §9.10 |
-| v1.2 e successive | Vedi [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) | |
+| **v1.2 Architecture Studio** | Palette, relazioni tipizzate, blast radius, snapshot e promozione, confronto dei rischi, undo/redo, minimap, export SVG/PNG | §9.11 |
+| v1.3 e successive | Vedi [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) | |
 
 ## 9. Criteri di accettazione v0.1
 
@@ -630,6 +645,16 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 4. Il catalogo incluso è valido (parametri noti, rollback per le modifiche, riferimenti ufficiali) e copre Kubernetes, Helm, PostgreSQL, MongoDB, RabbitMQ, AWS, Docker, Redis, Terraform.
 5. L'export runbook offre A4 2-up: fogli A4 orizzontali con due pagine A5 in ordine di lettura, distinto dal booklet.
 6. `cargo test`, `npm test`, build e test desktop verdi.
+
+## 9.11 Criteri di accettazione v1.2
+
+1. Dalla palette si aggiungono componenti con proprietà tipizzate; valori non validi o proprietà sconosciute sono rifiutati.
+2. Le relazioni hanno tipo, protocollo, porta, autenticazione, cifratura e criticità; un collegamento non cifrato di dati è un rilievo.
+3. Il blast radius di un elemento elenca i dipendenti transitivi con la distanza, escludendo monitoraggio, backup e deployment.
+4. Uno snapshot non si modifica né si crea a mano; una proposta si promuove solo con date di implementazione e verifica, ADR accettato e conferma; la promozione congela lo stato precedente e sposta le alternative sorelle.
+5. Il confronto mostra differenze, rischi introdotti e mitigati e un overlay accessibile.
+6. Annulla/ripeti e minimappa nell'editor; export SVG e PNG del documento salvato.
+7. `cargo test`, `npm test`, build e test desktop verdi.
 
 ## 10. Fuori scope dichiarato
 

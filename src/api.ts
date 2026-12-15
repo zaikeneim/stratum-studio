@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ArchitectureChange, ArchitectureMeta, Finding } from "./lib/architecture";
+import type { ArchitectureMeta, Comparison, Finding, PaletteCategory, Promotion } from "./lib/architecture";
 import type { Analysis, Listing, TemplateInfo } from "./lib/infra";
 import type { Doctor, Lab, StageResult } from "./lib/lab";
 import type { AssetParams, Rendered, ScriptFormat, Tech } from "./lib/commands";
@@ -27,7 +27,11 @@ export const api = {
   inventoryExportCsv: (path: string) => invoke<number>("inventory_export_csv", { path }),
   docValidate: (meta: Meta, body: string) => invoke<string[]>("doc_validate", { meta, body }),
   architectureReview: (meta: ArchitectureMeta) => invoke<Finding[]>("architecture_review", { meta }),
-  architectureCompare: (id: string) => invoke<ArchitectureChange[]>("architecture_compare", { id }),
+  architectureCompare: (id: string) => invoke<Comparison>("architecture_compare", { id }),
+  architectureSnapshot: (id: string, today: string) => invoke<[string, Status]>("architecture_snapshot", { id, today }),
+  architecturePromote: (id: string, today: string) => invoke<[Promotion, Status]>("architecture_promote", { id, today }),
+  architectureExport: (id: string, path: string, format: "svg" | "png") => invoke<void>("architecture_export", { id, path, format }),
+  paletteList: () => invoke<PaletteCategory[]>("palette_list"),
   docSave: (request: {
     original_id: string | null;
     base_revision: string | null;

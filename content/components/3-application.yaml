@@ -1,0 +1,21 @@
+category: application
+title: Application
+version: 1
+components:
+  - {id: nodejs-api, title: Node.js API, element_type: container, asset_type: service, technology: Node.js, commands: [kubernetes, docker],
+     properties: &app-props [{key: version, label: Versione runtime, type: text}, {key: port, label: Porta, type: number, min: 1, max: 65535},
+       {key: health_endpoint, label: Endpoint di health, type: text}, {key: stateless, label: Stateless, type: bool}]}
+  - {id: nodejs-worker, title: Node.js Worker, element_type: container, asset_type: service, technology: Node.js, commands: [kubernetes, docker],
+     properties: [{key: version, label: Versione runtime, type: text}, {key: idempotent, label: Consumo idempotente, type: bool}, {key: concurrency, label: Concorrenza, type: number, min: 1}]}
+  - {id: java, title: Java, element_type: container, asset_type: service, technology: Java, commands: [kubernetes, docker], properties: *app-props}
+  - {id: spring-boot, title: Spring Boot, element_type: container, asset_type: service, technology: Spring Boot, commands: [kubernetes, docker], properties: *app-props}
+  - {id: php, title: PHP, element_type: container, asset_type: service, technology: PHP, commands: [kubernetes, docker], properties: *app-props}
+  - {id: microservice, title: Microservice, element_type: container, asset_type: service, technology: Microservice, commands: [kubernetes, docker], properties: *app-props}
+  - {id: rest-api, title: REST API, element_type: component, asset_type: service, technology: REST,
+     properties: [{key: base_path, label: Base path, type: text}, {key: versioned, label: Versionata, type: bool}]}
+  - {id: batch-application, title: Batch application, element_type: container, asset_type: service, technology: Batch,
+     properties: [{key: schedule, label: Schedule, type: text}, {key: restartable, label: Riavviabile da checkpoint, type: bool}]}
+  - {id: legacy-application, title: Legacy application, element_type: container, asset_type: service, technology: Legacy,
+     properties: [{key: end_of_support, label: Fine supporto, type: text}]}
+  - {id: external-system, title: External system, element_type: system, asset_type: external, technology: Esterno,
+     properties: [{key: sla, label: SLA dichiarato, type: text}, {key: contact, label: Contatto, type: text}]}

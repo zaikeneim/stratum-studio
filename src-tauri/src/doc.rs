@@ -69,7 +69,7 @@ pub fn references(meta: &Value) -> Vec<(&'static str, &'static str, String)> {
         })
         .collect();
     for (field, target) in match kind {
-        "architecture" => vec![("baseline", "architecture")],
+        "architecture" => vec![("baseline", "architecture"), ("snapshot_of", "architecture"), ("promoted_from", "architecture")],
         "adr" => vec![("superseded_by", "adr")],
         _ => vec![],
     } {

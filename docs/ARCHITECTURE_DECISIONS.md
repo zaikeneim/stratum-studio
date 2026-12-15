@@ -21,3 +21,16 @@ Decisione: un file per tecnologia, incorporato con `include_dir` come i laborato
 ## AD-005 — Imposizione 2-up distinta dal booklet
 
 Decisione: `a4-2up` affianca le pagine A5 in ordine di lettura su A4 orizzontale (1|2, 3|4…); il booklet resta l'imposizione per piegatura. Stessa sorgente A5 e stesso meccanismo (PDF A5 come immagine vettoriale), test sull'ordine.
+
+## AD-006 — Versionamento architetturale nel workspace, non in un repository interno
+
+Contesto: la specifica chiede snapshot, branch e promozione "ispirati a Git". Decisione: ogni snapshot è un documento AS-IS con `snapshot_of` e `snapshot_date`, scritto solo dall'azione dedicata e rifiutato da qualsiasi salvataggio successivo; ogni branch è un TO-BE con `baseline` e `branch_status` (attiva, archiviata, scartata, promossa). La promozione richiede `implemented_on`, `verified_on` e un ADR accettato che citi la proposta, più la conferma nell'interfaccia: congela l'AS-IS corrente, sposta sullo snapshot le alternative sorelle, riscrive l'AS-IS con il contenuto della proposta e rende la proposta storia in sola lettura. Conseguenze: tutto resta Markdown leggibile e versionabile con Git; la storia è navigabile senza strumenti esterni; un test riuscito non promuove nulla da solo. L'immutabilità è garantita da Stratum, non dal file system: chi modifica i file a mano lo fa fuori dalle garanzie, e Git lo rende visibile.
+
+## AD-007 — Palette in `content/components/*.yaml`
+
+Decisione: un file per categoria con `version`, incorporato come catalogo comandi e laboratori. Ogni componente dichiara tipo C4 predefinito, tipo operativo (per le regole di review), tecnologie di Command Studio e proprietà tipizzate (text, number con limiti, bool, enum). Il nodo salva solo l'id del componente e i valori; la validazione rifiuta proprietà sconosciute o di tipo errato. Nessun segreto fra le proprietà: il componente Secret registra solo come è gestito.
+
+## AD-008 — Export diagrammi dal modello, non dallo schermo
+
+Decisione: SVG generato in Rust dal documento salvato (posizioni, tipi, relazioni), PNG con resvg (già nel grafo delle dipendenze tramite Typst) e i font inclusi. Conseguenze: output deterministico e indipendente dalla macchina; il diagramma esportato può differire nell'aspetto dal canvas, mai nel contenuto. Le modifiche non salvate non vengono esportate.
+

@@ -35,7 +35,7 @@ function RiskBadge({ risk }: { risk: Template["risk"] }) {
  * Command Studio: pick an asset, get its operational commands already filled from the inventory.
  * Commands are shown and exported, never run.
  */
-export function CommandStudio({ assetId, onAsset, onOpen }: { assetId: string | null; onAsset: (id: string | null) => void; onOpen: (id: string) => void }) {
+export function CommandStudio({ assetId, techs: initialTechs = [], onAsset, onOpen }: { assetId: string | null; techs?: string[]; onAsset: (id: string | null) => void; onOpen: (id: string) => void }) {
   const [catalog, setCatalog] = useState<Tech[]>([]);
   const [assets, setAssets] = useState<Summary[]>([]);
   const [fromAsset, setFromAsset] = useState<AssetParams>(NO_ASSET);
@@ -59,17 +59,18 @@ export function CommandStudio({ assetId, onAsset, onOpen }: { assetId: string | 
     setPicked([]);
     if (!assetId) {
       setFromAsset(NO_ASSET);
-      setTechs([]);
+      setTechs(initialTechs);
       return;
     }
     api.commandsParams(assetId).then(
       (p) => {
         setFromAsset(p);
-        setTechs(p.techs);
+        setTechs([...new Set([...p.techs, ...initialTechs])]);
       },
       (e) => setError(errorText(e)),
     );
-  }, [assetId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial selection only; the user changes it afterwards
+  }, [assetId, initialTechs.join(",")]);
 
   const commands = useMemo(() => visibleCommands(catalog, techs, query), [catalog, techs, query]);
   const all = useMemo(() => catalog.flatMap((t) => t.commands), [catalog]);

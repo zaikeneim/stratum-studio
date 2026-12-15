@@ -1,0 +1,52 @@
+category: kubernetes
+title: Kubernetes
+version: 1
+components:
+  - {id: k8s-cluster, title: Cluster, element_type: system, asset_type: cluster, technology: Kubernetes, commands: [kubernetes, helm],
+     properties: [{key: version, label: Versione Kubernetes, type: text}, {key: context, label: Contesto kubectl, type: text}, {key: managed, label: 'Gestito (EKS, AKS, GKE)', type: bool}]}
+  - {id: k8s-control-plane, title: Control Plane, element_type: container, asset_type: cluster, technology: Kubernetes,
+     properties: [{key: nodes, label: Nodi control plane, type: number, min: 1, max: 9}, {key: etcd_backup, label: Backup etcd, type: bool}]}
+  - {id: k8s-worker-node, title: Worker Node, element_type: container, asset_type: cluster, technology: Kubernetes}
+  - {id: k8s-node-pool, title: Node Pool, element_type: container, asset_type: cluster, technology: Kubernetes,
+     properties: [{key: min_nodes, label: Nodi minimi, type: number, min: 0}, {key: max_nodes, label: Nodi massimi, type: number, min: 0}, {key: instance_type, label: Tipo istanza, type: text}]}
+  - {id: k8s-namespace, title: Namespace, element_type: system, asset_type: cluster, technology: Kubernetes, commands: [kubernetes],
+     properties: [{key: namespace, label: Namespace, type: text}, {key: resource_quota, label: ResourceQuota, type: bool}]}
+  - {id: k8s-pod, title: Pod, element_type: component, asset_type: service, technology: Kubernetes, commands: [kubernetes]}
+  - {id: k8s-deployment, title: Deployment, element_type: container, asset_type: service, technology: Kubernetes Deployment, commands: [kubernetes, helm],
+     properties: &workload-props [{key: namespace, label: Namespace, type: text}, {key: replicas, label: Repliche, type: number, min: 0, max: 10000}, {key: image, label: Immagine, type: text},
+       {key: requests_limits, label: Requests e limits, type: bool}, {key: readiness_probe, label: Readiness probe, type: bool}, {key: pdb, label: PodDisruptionBudget, type: bool}]}
+  - {id: k8s-statefulset, title: StatefulSet, element_type: container, asset_type: service, technology: Kubernetes StatefulSet, commands: [kubernetes, helm], properties: *workload-props}
+  - {id: k8s-daemonset, title: DaemonSet, element_type: container, asset_type: service, technology: Kubernetes DaemonSet, commands: [kubernetes], properties: *workload-props}
+  - {id: k8s-job, title: Job, element_type: container, asset_type: service, technology: Kubernetes Job, commands: [kubernetes]}
+  - {id: k8s-cronjob, title: CronJob, element_type: container, asset_type: service, technology: Kubernetes CronJob, commands: [kubernetes],
+     properties: [{key: schedule, label: Schedule cron, type: text}, {key: concurrency_policy, label: Concurrency policy, type: enum, options: [Allow, Forbid, Replace]}]}
+  - {id: k8s-service, title: Service, element_type: component, asset_type: network, technology: Kubernetes Service, commands: [kubernetes],
+     properties: [{key: type, label: Tipo, type: enum, options: [ClusterIP, NodePort, LoadBalancer, ExternalName]}, {key: port, label: Porta, type: number, min: 1, max: 65535}]}
+  - {id: k8s-clusterip, title: ClusterIP, element_type: component, asset_type: network, technology: Kubernetes Service}
+  - {id: k8s-nodeport, title: NodePort, element_type: component, asset_type: network, technology: Kubernetes Service}
+  - {id: k8s-loadbalancer, title: LoadBalancer, element_type: component, asset_type: gateway, technology: Kubernetes Service}
+  - {id: k8s-ingress, title: Ingress, element_type: container, asset_type: gateway, technology: Kubernetes Ingress, commands: [kubernetes],
+     properties: [{key: host, label: Host, type: text}, {key: tls, label: TLS, type: bool}, {key: class, label: IngressClass, type: text}]}
+  - {id: k8s-gateway-api, title: Gateway API, element_type: container, asset_type: gateway, technology: Gateway API,
+     properties: [{key: gateway_class, label: GatewayClass, type: text}]}
+  - {id: k8s-pv, title: Persistent Volume, element_type: component, asset_type: storage, technology: Kubernetes,
+     properties: [{key: reclaim_policy, label: Reclaim policy, type: enum, options: [Retain, Delete]}, {key: capacity_gb, label: Capacità (GB), type: number, min: 0}]}
+  - {id: k8s-pvc, title: Persistent Volume Claim, element_type: component, asset_type: storage, technology: Kubernetes,
+     properties: [{key: storage_class, label: StorageClass, type: text}, {key: access_mode, label: Access mode, type: enum, options: [ReadWriteOnce, ReadOnlyMany, ReadWriteMany, ReadWriteOncePod]}]}
+  - {id: k8s-storageclass, title: StorageClass, element_type: component, asset_type: storage, technology: Kubernetes,
+     properties: [{key: provisioner, label: Provisioner, type: text}, {key: snapshots, label: VolumeSnapshot supportati, type: bool}]}
+  - {id: k8s-configmap, title: ConfigMap, element_type: component, asset_type: other, technology: Kubernetes}
+  - {id: k8s-secret, title: Secret, element_type: component, asset_type: other, technology: Kubernetes,
+     description: 'Solo il riferimento al Secret: mai i valori.',
+     properties: [{key: managed_by, label: Gestito da, type: enum, options: [manuale, external-secrets, sealed-secrets, vault, csi]}]}
+  - {id: k8s-serviceaccount, title: ServiceAccount, element_type: component, asset_type: other, technology: Kubernetes}
+  - {id: k8s-networkpolicy, title: NetworkPolicy, element_type: component, asset_type: network, technology: Kubernetes, commands: [kubernetes],
+     properties: [{key: default_deny, label: Default deny, type: bool}]}
+  - {id: k8s-hpa, title: HPA, element_type: component, asset_type: other, technology: Kubernetes,
+     properties: [{key: min_replicas, label: Repliche minime, type: number, min: 1}, {key: max_replicas, label: Repliche massime, type: number, min: 1}, {key: metric, label: Metrica, type: text}]}
+  - {id: k8s-vpa, title: VPA, element_type: component, asset_type: other, technology: Kubernetes,
+     properties: [{key: mode, label: Modalità, type: enum, options: ['Off', Initial, Recreate, Auto]}]}
+  - {id: k8s-pdb, title: PodDisruptionBudget, element_type: component, asset_type: other, technology: Kubernetes,
+     properties: [{key: min_available, label: minAvailable, type: text}]}
+  - {id: k8s-operator, title: Operator, element_type: container, asset_type: service, technology: Kubernetes Operator,
+     properties: [{key: name, label: Operator, type: text}, {key: version, label: Versione, type: text}]}

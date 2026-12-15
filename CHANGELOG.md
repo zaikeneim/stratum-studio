@@ -2,6 +2,21 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [SemVer](https://semver.org/lang/it/).
 
+## [1.2.0] - 2026-12-15
+
+### Aggiunto
+- Architecture Studio: palette dichiarativa di 99 componenti (infrastruttura, Kubernetes, applicazioni, dati e messaging, piattaforma, osservabilità e sicurezza) con proprietà tipizzate e validate.
+- Relazioni tipizzate: tipo, protocollo, porta, autenticazione, cifratura, criticità.
+- Blast radius di un elemento, in elenco e sul canvas.
+- Snapshot AS-IS immutabili; alternative TO-BE con stato; promozione a nuova AS-IS solo con implementazione, verifica e ADR accettato.
+- Confronto con rischi introdotti e mitigati e overlay delle differenze sul diagramma.
+- Review: collegamenti non cifrati, elementi senza monitoraggio (quando il monitoraggio è modellato).
+- Editor: palette con ricerca, annulla/ripeti, minimappa. Export SVG e PNG del diagramma salvato.
+- Da un elemento del diagramma, apertura di Command Studio con asset o tecnologie del componente.
+
+### Modificato
+- Il confronto restituisce differenze e rischi; le etichette «Crea proposta TO-BE» e «Confronto AS-IS / TO-BE» diventano «Crea alternativa TO-BE» e «Confronto con la baseline».
+
 ## [1.1.0] - 2026-12-15
 
 ### Aggiunto

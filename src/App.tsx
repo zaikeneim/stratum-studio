@@ -44,6 +44,8 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ kind: EditableKind; doc?: Doc; existingIds: string[] } | null>(null);
   const [architectureDraft, setArchitectureDraft] = useState<ArchitectureDraft | null>(null);
+  // Technologies preselected when Command Studio is opened from a diagram element.
+  const [commandTechs, setCommandTechs] = useState<string[]>([]);
   // Mounted on first visit and kept, so unsaved editor buffers survive area changes.
   const [infraVisited, setInfraVisited] = useState(false);
   // Same for the lab: a run in progress keeps its console and results.
@@ -66,6 +68,7 @@ export default function App() {
 
   const go = (a: Area, id: string | null = null) => {
     setArea(a);
+    setCommandTechs([]);
     if (a === "infrastructure") setInfraVisited(true);
     if (a === "lab") setLabVisited(true);
     setSelected(id);
@@ -141,9 +144,10 @@ export default function App() {
         {area === "glossary" && <Glossary {...props} />}
         {area === "runbook" && <Runbook {...props} />}
         {area === "inventory" && <Inventory {...props} onCommands={(id) => go("commands", id)} />}
-        {area === "commands" && <CommandStudio assetId={selected} onAsset={setSelected} onOpen={openDoc} />}
+        {area === "commands" && <CommandStudio assetId={selected} techs={commandTechs} onAsset={setSelected} onOpen={openDoc} />}
         {area === "risks" && <Risks {...props} />}
-        {area === "architecture" && <Architecture {...props} onEdit={setArchitectureDraft} />}
+        {area === "architecture" && <Architecture {...props} onEdit={setArchitectureDraft} onStatus={setStatus}
+          onCommands={(assetId, techs) => { go("commands", assetId); setCommandTechs(techs); }} />}
         {area === "decisions" && <Decisions {...props} />}
         {area === "governance" && <Governance status={status} selected={selected} onSelect={setSelected} onOpen={openDoc} onEdit={props.onEdit} onStatus={setStatus} />}
         {area === "issues" && <Issues issues={status.issues} />}

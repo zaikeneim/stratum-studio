@@ -95,7 +95,21 @@ fn apply_versioning(meta: &mut Value, previous: Option<&Value>, bump: Option<Bum
     meta["history"] = Value::Array(history);
 }
 
-pub fn save(root: &Path, index: &Index, mut req: SaveRequest) -> Result<Doc, Vec<String>> {
+/// Saves on behalf of the user: on top of [`store`], refuses changes to frozen history.
+pub fn save(root: &Path, index: &Index, req: SaveRequest) -> Result<Doc, Vec<String>> {
+    let previous = match req.original_id.as_deref() {
+        Some(id) => index.get(id).map_err(|e| vec![e])?.map(|d| d.meta),
+        None => None,
+    };
+    let errors = crate::architecture::guard_user_save(previous.as_ref(), &req.meta);
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    store(root, index, req)
+}
+
+/// Validates and writes a document. Used directly only by Stratum's own versioning operations.
+pub fn store(root: &Path, index: &Index, mut req: SaveRequest) -> Result<Doc, Vec<String>> {
     let fail = |m: String| vec![m];
     if !is_date(&req.today) {
         return Err(fail(format!("data non valida: {}", req.today)));
@@ -139,7 +153,7 @@ pub fn save(root: &Path, index: &Index, mut req: SaveRequest) -> Result<Doc, Vec
     if kind == "procedure" {
         apply_versioning(&mut req.meta, previous.as_ref(), req.bump, req.note.as_deref(), &req.today);
     }
-    let d = doc::from_meta(&path, req.meta, req.body)?;
+    let mut d = doc::from_meta(&path, req.meta, req.body)?;
     let mut ref_errors = doc::check_references(&d.meta, |id| index.get(id).ok().flatten().map(|d| d.kind));
     ref_errors.extend(crate::architecture::check_baseline(&d.meta, |id| index.get(id).ok().flatten().map(|d| d.meta)));
     if !ref_errors.is_empty() {
@@ -147,6 +161,8 @@ pub fn save(root: &Path, index: &Index, mut req: SaveRequest) -> Result<Doc, Vec
     }
     let text = doc::render(&d.meta, &d.body);
     write_atomic(&root.join(&path), &text).map_err(fail)?;
+    d.revision = doc::revision(&text);
+    index.upsert(&d).map_err(fail)?;
     Ok(d)
 }
 

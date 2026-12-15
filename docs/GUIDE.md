@@ -23,7 +23,7 @@ Il workspace contiene `stratum.yaml` e una cartella per area. `.stratum/` è l'i
 | Academy, Glossario | Percorsi formativi e termini, con fonti e data di verifica |
 | Runbook Studio | Procedure con rischio, ambiente e stato di validazione; export PDF A5, A4 2-up, booklet A4, A4 |
 | Asset Inventory, Registro rischi | Censimento con ownership, dipendenze ed evidenze; rischi in matrice 5×5; import/export CSV |
-| Architecture Studio, Decisioni | Diagrammi C4 AS-IS e TO-BE, confronto, review, ADR |
+| Architecture Studio, Decisioni | Diagrammi C4 con palette tecnologica, relazioni tipizzate, blast radius, snapshot, alternative TO-BE e promozione, confronto dei rischi, export SVG/PNG; ADR |
 | Command Studio | Comandi operativi per 9 tecnologie con parametri dall'inventario, rischio e rollback; copia o export Bash, PowerShell, Markdown. Non esegue nulla |
 | Infrastructure Studio | Manifest Kubernetes, chart Helm, moduli Terraform; lint, render e grafo, senza eseguire nulla |
 | Product Governance | Backlog con RICE, WSJF o modello pesato, debito tecnico, RACI, piano 90 giorni, report |
@@ -32,6 +32,15 @@ Il workspace contiene `stratum.yaml` e una cartella per area. `.stratum/` è l'i
 | Quality & Reliability | Per asset: qualità, rilievi live e rischi, in ordine di attenzione |
 
 `Ctrl K` apre la ricerca su tutto il workspace.
+
+## Versioni di un'architettura
+
+1. **Congela snapshot** su un AS-IS salva una copia immutabile dello stato attuale.
+2. **Crea alternativa TO-BE** (da AS-IS o snapshot) apre una proposta; se ne possono avere più di una per lo stesso AS-IS.
+3. **Confronto con la baseline** mostra cosa cambia e quali rischi la proposta introduce o mitiga.
+4. Dopo averla realizzata davvero, indica nella proposta le date di implementazione e di verifica, registra un ADR accettato che la cita, poi **Promuovi a AS-IS…**. Lo stato precedente resta in uno snapshot.
+
+Stratum aggiorna solo i file del workspace: non applica nulla all'infrastruttura.
 
 ## Stampare il runbook
 
