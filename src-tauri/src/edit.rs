@@ -154,8 +154,10 @@ pub fn save(root: &Path, index: &Index, mut req: SaveRequest) -> Result<Doc, Vec
 pub fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
     let dir = path.parent().expect("document path has a parent");
     fs::create_dir_all(dir).map_err(io_err)?;
+    // One temporary name per write: two writers of the same file never share it.
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let mut tmp_name = path.file_name().expect("file path").to_os_string();
-    tmp_name.push(".stratum-tmp");
+    tmp_name.push(format!(".{}-{}.stratum-tmp", std::process::id(), SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     let tmp = dir.join(tmp_name);
     fs::write(&tmp, text).map_err(io_err)?;
     fs::rename(&tmp, path).map_err(|e| {

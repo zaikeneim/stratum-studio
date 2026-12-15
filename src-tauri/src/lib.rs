@@ -7,6 +7,7 @@ mod import;
 mod index;
 mod infra;
 mod k8s;
+mod connectors;
 mod discovery;
 mod exec;
 mod lab;
@@ -349,7 +350,7 @@ fn discovery_connections(state: State<AppState>) -> Result<Vec<ConnectionView>, 
     let root = root_of(&state)?;
     Ok(discovery::connections(&root)?
         .into_iter()
-        .map(|c| ConnectionView { token: c.kind == "sonarqube" && discovery::has_token(&root, &c.id), connection: c })
+        .map(|c| ConnectionView { token: discovery::needs_secret(&c.kind) && discovery::has_token(&root, &c.kind, &c.id), connection: c })
         .collect())
 }
 
@@ -357,17 +358,19 @@ fn discovery_connections(state: State<AppState>) -> Result<Vec<ConnectionView>, 
 #[tauri::command]
 fn discovery_connection_save(state: State<AppState>, connection: discovery::Connection, token: Option<String>) -> Result<(), Vec<String>> {
     let root = root_of(&state).map_err(|e| vec![e])?;
+    let _busy = discovery::exclusive().map_err(|e| vec![e])?;
     let id = connection.id.clone();
-    let sonar = connection.kind == "sonarqube";
+    let kind = connection.kind.clone();
     discovery::save_connection(&root, connection)?;
     match token.filter(|t| !t.trim().is_empty()) {
-        Some(t) if sonar => discovery::set_token(&root, &id, &t).map_err(|e| vec![e]),
+        Some(t) if discovery::needs_secret(&kind) => discovery::set_token(&root, &kind, &id, &t).map_err(|e| vec![e]),
         _ => Ok(()),
     }
 }
 
 #[tauri::command]
 fn discovery_connection_delete(state: State<AppState>, id: String) -> Result<(), String> {
+    let _busy = discovery::exclusive()?;
     discovery::delete_connection(&root_of(&state)?, &id)
 }
 
@@ -382,12 +385,13 @@ async fn discovery_contexts(state: State<'_, AppState>) -> Result<Vec<String>, S
 async fn discovery_run(state: State<'_, AppState>, id: String) -> Result<serde_json::Value, String> {
     let root = root_of(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _busy = discovery::exclusive()?;
         let conn = discovery::get(&root, &id)?;
-        let value = match conn.kind.as_str() {
-            "kubernetes" => serde_json::to_value(discovery::run_kubernetes(&root, &conn)?),
-            _ => serde_json::to_value(discovery::run_sonarqube(&root, &conn)?),
-        };
-        value.map_err(|e| e.to_string())
+        match conn.kind.as_str() {
+            "kubernetes" => serde_json::to_value(discovery::run_kubernetes(&root, &conn)?).map_err(|e| e.to_string()),
+            "sonarqube" => serde_json::to_value(discovery::run_sonarqube(&root, &conn)?).map_err(|e| e.to_string()),
+            _ => connectors::run(&root, &conn),
+        }
     })
     .await
     .map_err(|e| e.to_string())?

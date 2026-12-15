@@ -21,13 +21,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 const FILE: &str = "connections.yaml";
-const KEYCHAIN_SERVICE: &str = "stratum-studio-sonarqube";
 /// Resource types Discovery may read. Secrets and ConfigMaps are deliberately absent.
 const RESOURCES: &[&str] = &["deployments.apps", "statefulsets.apps", "daemonsets.apps", "cronjobs.batch", "services", "ingresses.networking.k8s.io"];
 const WORKLOADS: &[&str] = &["Deployment", "StatefulSet", "DaemonSet", "CronJob"];
 const ENVIRONMENTS: &[&str] = crate::doc::ENVIRONMENTS;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Connection {
     pub id: String,
@@ -54,6 +53,42 @@ pub struct Connection {
     /// SonarQube: project keys; empty means every project the token can browse.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub projects: Vec<String>,
+    /// PostgreSQL: server host and port.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub host: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub port: u16,
+    /// PostgreSQL: database to connect to (default `postgres`); MongoDB: authentication database (default `admin`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub database: String,
+    /// PostgreSQL, MongoDB, RabbitMQ: user name (the password is in the keychain).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub user: String,
+    /// PostgreSQL: `verify` (TLS, certificate checked against the system store) or `disable` (loopback only).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tls: String,
+    /// MongoDB: connection string without credentials.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub uri: String,
+    /// AWS: CLI profile (empty = default credential chain) and regions.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub profile: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub regions: Vec<String>,
+}
+
+fn is_zero(n: &u16) -> bool {
+    *n == 0
+}
+
+/// Connection types whose credential Stratum keeps (in the OS keychain).
+pub fn needs_secret(kind: &str) -> bool {
+    matches!(kind, "sonarqube" | "rancher" | "postgresql" | "mongodb" | "rabbitmq")
+}
+
+/// Loopback hosts: the only ones reachable without TLS.
+pub fn loopback(host: &str) -> bool {
+    matches!(host.trim_start_matches('[').trim_end_matches(']'), "127.0.0.1" | "localhost" | "::1")
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -112,9 +147,120 @@ pub fn validate(c: &Connection) -> Vec<String> {
                 e.push(format!("chiave di progetto non valida: {p}"));
             }
         }
+        "rancher" | "rabbitmq" => {
+            if let Err(err) = url_allowed(&c.url) {
+                e.push(err);
+            }
+            environment(c, &mut e);
+            if c.kind == "rabbitmq" && c.user.trim().is_empty() {
+                e.push("utente obbligatorio".into());
+            }
+        }
+        "postgresql" => {
+            if !host_ok(&c.host) {
+                e.push("host non valido".into());
+            }
+            if c.user.trim().is_empty() {
+                e.push("utente obbligatorio".into());
+            }
+            match c.tls.as_str() {
+                "verify" | "" => {}
+                "disable" if loopback(&c.host) => {}
+                "disable" => e.push("TLS disattivato solo verso questo computer: la password non può viaggiare in chiaro".into()),
+                other => e.push(format!("tls: verify o disable, non {other}")),
+            }
+            environment(c, &mut e);
+        }
+        "mongodb" => {
+            if let Err(err) = mongo_uri_allowed(&c.uri) {
+                e.push(err);
+            }
+            environment(c, &mut e);
+        }
+        "aws" => {
+            if !c.profile.is_empty() && !c.profile.chars().all(|ch| ch.is_ascii_alphanumeric() || "-_.".contains(ch)) {
+                e.push("profilo AWS non valido".into());
+            }
+            if c.regions.is_empty() {
+                e.push("almeno una regione (es. eu-west-1)".into());
+            }
+            for r in c.regions.iter().filter(|r| !r.split('-').count().eq(&3) || !r.chars().all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')) {
+                e.push(format!("regione non valida: {r}"));
+            }
+            environment(c, &mut e);
+        }
         other => e.push(format!("tipo di connessione sconosciuto: {other}")),
     }
     e
+}
+
+fn environment(c: &Connection, e: &mut Vec<String>) {
+    if !ENVIRONMENTS.contains(&c.environment.as_str()) {
+        e.push(format!("ambiente: uno tra {}", ENVIRONMENTS.join(", ")));
+    }
+}
+
+fn host_ok(h: &str) -> bool {
+    !h.is_empty() && h.len() <= 253 && h.chars().all(|c| c.is_ascii_alphanumeric() || "-.:[]".contains(c))
+}
+
+/// `mongodb://` or `mongodb+srv://`, no credentials; plain connections only to this machine.
+pub fn mongo_uri_allowed(uri: &str) -> Result<(), String> {
+    let (scheme, rest) = uri.split_once("://").ok_or("connection string non valida: manca mongodb://")?;
+    if !matches!(scheme, "mongodb" | "mongodb+srv") {
+        return Err("connection string: schema mongodb:// o mongodb+srv://".into());
+    }
+    let hosts = rest.split(['/', '?']).next().unwrap_or_default();
+    if hosts.is_empty() || hosts.contains('@') {
+        return Err("connection string senza host o con credenziali: utente e password vanno nei campi della connessione".into());
+    }
+    // Checked as the driver reads it: percent-decoded, case-insensitive.
+    let query = rest.split_once('?').map(|(_, q)| q).unwrap_or_default();
+    let decoded: Vec<(String, String)> = query
+        .split('&')
+        .filter(|kv| !kv.is_empty())
+        .map(|kv| kv.split_once('=').unwrap_or((kv, "")))
+        .map(|(k, v)| (percent_decode(k).to_ascii_lowercase(), percent_decode(v).to_ascii_lowercase()))
+        .collect();
+    let options: Vec<(&str, &str)> = decoded.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    let option = |k: &str| options.iter().rev().find(|(key, _)| *key == k).map(|(_, v)| *v);
+    // Certificate checks stay on: a TLS connection that accepts any certificate protects nothing.
+    for insecure in ["tlsallowinvalidcertificates", "tlsallowinvalidhostnames", "tlsinsecure", "sslallowinvalidcertificates", "sslallowinvalidhostnames"] {
+        if option(insecure).is_some_and(|v| v != "false") {
+            return Err(format!("connection string: l'opzione {insecure} disattiva la verifica del certificato e non è ammessa"));
+        }
+    }
+    // It can carry credentials (AWS_SESSION_TOKEN) and the supported form never needs it.
+    if options.iter().any(|(k, _)| *k == "authmechanismproperties") {
+        return Err("connection string: authMechanismProperties non è ammessa (può contenere credenziali)".into());
+    }
+    let explicit = option("tls").or(option("ssl"));
+    let tls = match explicit {
+        Some("true") => true,
+        Some(_) => false,
+        None => scheme == "mongodb+srv",
+    };
+    let all_local = scheme == "mongodb" && hosts.split(',').all(|h| loopback(h.rsplit_once(':').map_or(h, |(host, _)| host)));
+    if tls || all_local { Ok(()) } else { Err("MongoDB remoto richiede TLS: tls=true nella connection string (o mongodb+srv senza tls=false)".into()) }
+}
+
+/// `%XX` decoding as in a URI query; malformed escapes are kept as they are.
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Some(v) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 pub fn save_connection(root: &Path, conn: Connection) -> Result<(), Vec<String>> {
@@ -134,19 +280,37 @@ pub fn save_connection(root: &Path, conn: Connection) -> Result<(), Vec<String>>
 pub fn delete_connection(root: &Path, id: &str) -> Result<(), String> {
     let list = connections(root)?;
     let conn = list.iter().find(|c| c.id == id).ok_or_else(|| format!("connessione sconosciuta: {id}"))?.clone();
-    if conn.kind == "sonarqube" {
-        delete_token(root, id)?;
+    // A hand-edited id must not name a file outside discovery/.
+    if !id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
+        return Err(format!("id di connessione non valido: {id}"));
+    }
+    if needs_secret(&conn.kind) {
+        delete_token(root, &conn.kind, id)?;
     }
     let _ = std::fs::remove_file(dir(root).join(format!("{id}.json")));
     write(root, list.into_iter().filter(|c| c.id != id).collect())
 }
 
+/// A known connection, valid as `connections.yaml` holds it now: the file is editable by hand,
+/// so nothing runs (or names a file) on what only the form checked when it was saved.
 pub fn get(root: &Path, id: &str) -> Result<Connection, String> {
-    connections(root)?.into_iter().find(|c| c.id == id).ok_or_else(|| format!("connessione sconosciuta: {id}"))
+    let conn = connections(root)?.into_iter().find(|c| c.id == id).ok_or_else(|| format!("connessione sconosciuta: {id}"))?;
+    match validate(&conn).as_slice() {
+        [] => Ok(conn),
+        errors => Err(format!("connessione {id} non valida in discovery/{FILE}: {}", errors.join("; "))),
+    }
+}
+
+/// Serialises Discovery runs, saves and deletes: a snapshot is never written while its connection changes.
+static BUSY: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+pub fn exclusive() -> Result<std::sync::MutexGuard<'static, ()>, String> {
+    BUSY.try_lock().map_err(|_| "un'altra operazione di Live Discovery è in corso: riprova al termine".to_string())
 }
 
 /// Last sanitised result of a connection, if it ran.
 pub fn snapshot(root: &Path, id: &str) -> Result<Option<Value>, String> {
+    get(root, id)?;
     let path = dir(root).join(format!("{id}.json"));
     if !path.exists() {
         return Ok(None);
@@ -155,7 +319,7 @@ pub fn snapshot(root: &Path, id: &str) -> Result<Option<Value>, String> {
     serde_json::from_str(&text).map(Some).map_err(|e| e.to_string())
 }
 
-fn store(root: &Path, id: &str, value: &impl Serialize) -> Result<(), String> {
+pub(crate) fn store(root: &Path, id: &str, value: &impl Serialize) -> Result<(), String> {
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     crate::edit::write_atomic(&dir(root).join(format!("{id}.json")), &text)
 }
@@ -167,29 +331,31 @@ fn account(root: &Path, id: &str) -> String {
     format!("{}#{id}", root.display())
 }
 
-fn entry(root: &Path, id: &str) -> Result<keyring::Entry, String> {
-    keyring::Entry::new(KEYCHAIN_SERVICE, &account(root, id)).map_err(|e| format!("portachiavi del sistema non disponibile: {e}"))
+fn entry(root: &Path, kind: &str, id: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new(&format!("stratum-studio-{kind}"), &account(root, id)).map_err(|e| format!("portachiavi del sistema non disponibile: {e}"))
 }
 
-pub fn set_token(root: &Path, id: &str, token: &str) -> Result<(), String> {
+pub fn set_token(root: &Path, kind: &str, id: &str, token: &str) -> Result<(), String> {
     if token.trim().is_empty() {
-        return Err("token vuoto".into());
+        return Err("credenziale vuota".into());
     }
-    entry(root, id)?.set_password(token.trim()).map_err(|e| format!("token non salvato nel portachiavi: {e}"))
+    // API tokens are trimmed (pasted with a newline); passwords are kept byte for byte.
+    let secret = if matches!(kind, "sonarqube" | "rancher") { token.trim() } else { token };
+    entry(root, kind, id)?.set_password(secret).map_err(|e| format!("credenziale non salvata nel portachiavi: {e}"))
 }
 
-pub fn has_token(root: &Path, id: &str) -> bool {
-    entry(root, id).and_then(|e| e.get_password().map_err(|e| e.to_string())).is_ok()
+pub fn has_token(root: &Path, kind: &str, id: &str) -> bool {
+    entry(root, kind, id).and_then(|e| e.get_password().map_err(|e| e.to_string())).is_ok()
 }
 
-fn token(root: &Path, id: &str) -> Result<String, String> {
-    entry(root, id)?.get_password().map_err(|_| "nessun token nel portachiavi per questa connessione: inseriscilo nella connessione".to_string())
+pub(crate) fn token(root: &Path, kind: &str, id: &str) -> Result<String, String> {
+    entry(root, kind, id)?.get_password().map_err(|_| "nessuna credenziale nel portachiavi per questa connessione: inseriscila nella connessione".to_string())
 }
 
-fn delete_token(root: &Path, id: &str) -> Result<(), String> {
-    match entry(root, id)?.delete_credential() {
+fn delete_token(root: &Path, kind: &str, id: &str) -> Result<(), String> {
+    match entry(root, kind, id)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(format!("token non rimosso dal portachiavi: {e}")),
+        Err(e) => Err(format!("credenziale non rimossa dal portachiavi: {e}")),
     }
 }
 
@@ -529,48 +695,53 @@ pub struct SonarSnapshot {
     pub errors: Vec<String>,
 }
 
-struct Sonar<'a> {
-    root: &'a Path,
-    conn: &'a Connection,
-    agent: ureq::Agent,
-    token: String,
+/// Read-only HTTP towards one service: GET only, no redirects, audited without query or credentials.
+pub(crate) struct Http<'a> {
+    pub root: &'a Path,
+    pub conn: &'a Connection,
+    pub agent: ureq::Agent,
+    /// Full `Authorization` header value.
+    pub auth: String,
+    pub service: &'static str,
 }
 
-impl Sonar<'_> {
-    fn get(&self, path: &str) -> Result<String, String> {
+impl<'a> Http<'a> {
+    pub fn new(root: &'a Path, conn: &'a Connection, auth: String, service: &'static str) -> Result<Self, String> {
+        url_allowed(&conn.url)?;
+        let config = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).http_status_as_error(false).max_redirects(0).build();
+        Ok(Http { root, conn, agent: ureq::Agent::new_with_config(config), auth, service })
+    }
+
+    pub fn get(&self, path: &str) -> Result<String, String> {
         let url = format!("{}/{path}", self.conn.url.trim_end_matches('/'));
         let started = Instant::now();
-        let result = self.agent.get(&url).header("Authorization", &format!("Bearer {}", self.token)).call();
+        let result = self.agent.get(&url).header("Authorization", &self.auth).header("Accept", "application/json").call();
         let (status, body) = match result {
-            Ok(mut resp) => {
-                let status = resp.status().as_u16();
-                (Some(status), resp.body_mut().read_to_string().map_err(|e| e.to_string()))
-            }
+            Ok(mut resp) => (Some(resp.status().as_u16()), resp.body_mut().read_to_string().map_err(|e| e.to_string())),
             Err(e) => (None, Err(e.to_string())),
         };
         let request = format!("GET /{}", path.split('?').next().unwrap_or(path));
         exec::audit(self.root, "discovery", json!({ "connection": self.conn.id, "request": request, "status": status, "ms": started.elapsed().as_millis() as u64 }))?;
+        let service = self.service;
         let Some(status) = status else {
-            return Err(format!("SonarQube non raggiungibile: {}", body.err().unwrap_or_default()));
+            return Err(format!("{service} non raggiungibile: {}", body.err().unwrap_or_default()));
         };
         match status {
-            200 => body.map_err(|e| format!("SonarQube: risposta illeggibile: {e}")),
-            401 => Err("SonarQube: token non valido o scaduto (401)".into()),
-            403 => Err(format!("SonarQube: permessi insufficienti per {request} (403)")),
-            300..=399 => Err(format!("SonarQube: redirect non seguito ({status}); usa l'URL finale del server")),
-            s => Err(format!("SonarQube: {request} ha risposto {s}")),
+            200 => body.map_err(|e| format!("{service}: risposta illeggibile: {e}")),
+            401 => Err(format!("{service}: credenziali non valide o scadute (401)")),
+            403 => Err(format!("{service}: permessi insufficienti per {request} (403)")),
+            300..=399 => Err(format!("{service}: redirect non seguito ({status}); usa l'URL finale del server")),
+            s => Err(format!("{service}: {request} ha risposto {s}")),
         }
     }
 
-    fn json(&self, path: &str) -> Result<Value, String> {
-        serde_json::from_str(&self.get(path)?).map_err(|e| format!("SonarQube: risposta non valida: {e}"))
+    pub fn json(&self, path: &str) -> Result<Value, String> {
+        serde_json::from_str(&self.get(path)?).map_err(|e| format!("{}: risposta non valida: {e}", self.service))
     }
 }
 
 pub fn run_sonarqube(root: &Path, conn: &Connection) -> Result<SonarSnapshot, String> {
-    url_allowed(&conn.url)?;
-    let config = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).http_status_as_error(false).max_redirects(0).build();
-    let sonar = Sonar { root, conn, agent: ureq::Agent::new_with_config(config), token: token(root, &conn.id)? };
+    let sonar = Http::new(root, conn, format!("Bearer {}", token(root, "sonarqube", &conn.id)?), "SonarQube")?;
     let server_version = sonar.get("api/server/version")?.trim().to_string();
     let keys: Vec<(String, String)> = if conn.projects.is_empty() {
         let v = sonar.json("api/components/search?qualifiers=TRK&ps=500")?;
@@ -591,7 +762,7 @@ pub fn run_sonarqube(root: &Path, conn: &Connection) -> Result<SonarSnapshot, St
     Ok(snap)
 }
 
-fn project(sonar: &Sonar, key: &str, name: String) -> Result<Project, String> {
+fn project(sonar: &Http, key: &str, name: String) -> Result<Project, String> {
     let k = encode(key);
     let status = sonar.json(&format!("api/qualitygates/project_status?projectKey={k}"))?;
     let measures = sonar.json(&format!("api/measures/component?component={k}&metricKeys=coverage,bugs,vulnerabilities,code_smells,security_hotspots,sqale_index,ncloc"))?;
@@ -611,13 +782,13 @@ fn project(sonar: &Sonar, key: &str, name: String) -> Result<Project, String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
 
     fn k8s(id: &str) -> Connection {
-        Connection { id: id.into(), kind: "kubernetes".into(), label: String::new(), context: "kind-dev".into(), cluster: "dev".into(), environment: "dev".into(), namespaces: vec![], url: String::new(), projects: vec![] }
+        Connection { id: id.into(), kind: "kubernetes".into(), context: "kind-dev".into(), cluster: "dev".into(), environment: "dev".into(), ..Connection::default() }
     }
 
     #[test]
@@ -703,10 +874,15 @@ mod tests {
     }
 
     /// A stand-in SonarQube on loopback: real HTTP, canned answers, records request heads.
-    fn stub(answers: Vec<(&'static str, u16, &'static str)>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+    pub(crate) fn stub(answers: Vec<(&'static str, u16, &'static str)>) -> (String, std::thread::JoinHandle<Vec<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
-        let handle = std::thread::spawn(move || {
+        (url, stub_on(listener, answers))
+    }
+
+    /// Serves `answers` (first path prefix that matches) on a listener the test already knows the address of.
+    pub(crate) fn stub_on(listener: TcpListener, answers: Vec<(&'static str, u16, &'static str)>) -> std::thread::JoinHandle<Vec<String>> {
+        std::thread::spawn(move || {
             let mut seen = vec![];
             for _ in 0..answers.len() {
                 let (mut stream, _) = listener.accept().unwrap();
@@ -726,8 +902,7 @@ mod tests {
                 seen.push(head);
             }
             seen
-        });
-        (url, handle)
+        })
     }
 
     #[test]
@@ -738,9 +913,8 @@ mod tests {
             ("/api/measures/component?component=shop%3Aorders", 200, r#"{"component":{"name":"Orders","measures":[{"metric":"coverage","value":"61.5"},{"metric":"vulnerabilities","value":"3"},{"metric":"sqale_index","value":"4800"}]}}"#),
         ]);
         let dir = tempfile::tempdir().unwrap();
-        let conn = Connection { id: "sonar".into(), kind: "sonarqube".into(), label: String::new(), context: String::new(), cluster: String::new(), environment: String::new(), namespaces: vec![], url, projects: vec!["shop:orders".into()] };
-        let config = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(5))).http_status_as_error(false).max_redirects(0).build();
-        let sonar = Sonar { root: dir.path(), conn: &conn, agent: ureq::Agent::new_with_config(config), token: "squ_test".into() };
+        let conn = Connection { id: "sonar".into(), kind: "sonarqube".into(), url, projects: vec!["shop:orders".into()], ..Connection::default() };
+        let sonar = Http::new(dir.path(), &conn, "Bearer squ_test".into(), "SonarQube").unwrap();
         assert_eq!(sonar.get("api/server/version").unwrap(), "10.8.1");
         let p = project(&sonar, "shop:orders", String::new()).unwrap();
         assert_eq!((p.name.as_str(), p.gate.as_str(), p.coverage, p.vulnerabilities, p.debt_minutes, p.bugs), ("Orders", "ERROR", Some(61.5), Some(3.0), Some(4800.0), None));
@@ -756,9 +930,8 @@ mod tests {
     fn sonarqube_errors_are_explained() {
         let (url, handle) = stub(vec![("/api/server/version", 401, ""), ("/api/moved", 302, "")]);
         let dir = tempfile::tempdir().unwrap();
-        let conn = Connection { id: "sonar".into(), kind: "sonarqube".into(), label: String::new(), context: String::new(), cluster: String::new(), environment: String::new(), namespaces: vec![], url, projects: vec![] };
-        let config = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(5))).http_status_as_error(false).max_redirects(0).build();
-        let sonar = Sonar { root: dir.path(), conn: &conn, agent: ureq::Agent::new_with_config(config), token: "t".into() };
+        let conn = Connection { id: "sonar".into(), kind: "sonarqube".into(), url, ..Connection::default() };
+        let sonar = Http::new(dir.path(), &conn, "Bearer t".into(), "SonarQube").unwrap();
         assert!(sonar.get("api/server/version").unwrap_err().contains("401"));
         let e = sonar.get("api/moved").unwrap_err();
         assert!(e.contains("redirect"), "{e}");

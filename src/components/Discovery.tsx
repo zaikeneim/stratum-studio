@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, errorText } from "../api";
 import {
+  CONNECTION_LABEL,
   GATE_LABEL,
   debtDays,
-  findingsOf,
   mergeAsset,
   newAsset,
   plan,
-  proposedId,
   qualityFields,
   type Connection,
   type ConnectionView,
-  type KubeSnapshot,
+  type InventorySnapshot,
+  type Lint,
   type Snapshot,
   type SonarSnapshot,
 } from "../lib/discovery";
@@ -22,7 +22,24 @@ const button = "rounded border border-stone-300 bg-white px-3 py-1.5 text-sm hov
 const primary = "rounded bg-teal-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-40";
 const input = "w-full rounded border border-stone-300 px-2 py-1.5 text-sm";
 const ENVIRONMENTS = ["lab", "dev", "staging", "prod"];
-const STATUS_LABEL = { new: "Nuovo", changed: "Da aggiornare", unchanged: "Invariato" } as const;
+const STATUS_LABEL = { new: "Nuovo", changed: "Da aggiornare", unchanged: "Invariato", conflict: "Conflitto di id" } as const;
+/** Name of the secret kept in the keychain, for the types that need one. */
+const SECRET_LABEL: Partial<Record<Connection["type"], string>> = { sonarqube: "Token", rancher: "API token", postgresql: "Password", mongodb: "Password", rabbitmq: "Password" };
+const counted = (f: Lint[]) => ({ error: f.filter((x) => x.severity === "error" || x.severity === "critical").length, warning: f.filter((x) => x.severity === "warning").length });
+const when = (t: string) => t.replace("T", " ").replace("Z", " UTC");
+
+/** One line on what a snapshot covers. */
+function summary(s: InventorySnapshot): string {
+  switch (s.type) {
+    case "kubernetes": return `Kubernetes ${s.server_version || "?"} · contesto ${s.context} · namespace ${s.namespaces.join(", ") || "nessuno"} · ${s.workloads.length} workload, ${s.services} Service, ${s.ingresses} Ingress`;
+    case "postgresql": return `PostgreSQL ${Math.floor(s.version_num / 10000)}.${s.version_num % 10000} · ${s.server} · ${s.in_recovery ? "replica" : "primario"} · ${s.databases.length} database · ${s.connections} connessioni`;
+    case "mongodb": return `MongoDB ${s.version} · ${s.topology}${s.replica_set ? ` ${s.replica_set}` : ""} · ${s.databases.length} database`;
+    case "rabbitmq": return `RabbitMQ ${s.version} · ${s.cluster_name} · ${s.nodes.length} nodi · ${s.queues.length} code`;
+    case "rancher": return `Rancher ${s.version || "?"} · ${s.host} · ${s.clusters.length} cluster`;
+    case "aws": return `Account ${s.account}${s.profile ? ` · profilo ${s.profile}` : ""} · ${s.regions.join(", ")} · ${s.eks.length} EKS, ${s.rds.length} RDS, ${s.vpcs.length} VPC`;
+  }
+}
+
 const SEVERITY_CLASS: Record<string, string> = { critical: "text-red-800", error: "text-red-700", warning: "text-amber-700", info: "text-stone-500" };
 
 /** Saves one asset through the usual document path: validation, revision check, atomic write. */
@@ -35,6 +52,8 @@ function ConnectionForm({ initial, onDone, onCancel }: { initial: ConnectionView
   const [c, setC] = useState<Connection>({ ...initial });
   const [namespaces, setNamespaces] = useState((initial.namespaces ?? []).join(", "));
   const [projects, setProjects] = useState((initial.projects ?? []).join(", "));
+  const [regions, setRegions] = useState((initial.regions ?? []).join(", "));
+  const [port, setPort] = useState(initial.port ? String(initial.port) : "");
   const [token, setToken] = useState("");
   const [contexts, setContexts] = useState<string[] | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
@@ -48,9 +67,17 @@ function ConnectionForm({ initial, onDone, onCancel }: { initial: ConnectionView
   }, [c.type]);
 
   const save = async () => {
-    const conn: Connection = c.type === "kubernetes"
-      ? { id: c.id, type: c.type, label: c.label, context: c.context, cluster: c.cluster, environment: c.environment, namespaces: list(namespaces) }
-      : { id: c.id, type: c.type, label: c.label, url: c.url?.trim(), projects: list(projects) };
+    const base = { id: c.id, type: c.type, label: c.label };
+    const env = { environment: c.environment };
+    const conn: Connection = {
+      kubernetes: { ...base, ...env, context: c.context, cluster: c.cluster, namespaces: list(namespaces) },
+      sonarqube: { ...base, url: c.url?.trim(), projects: list(projects) },
+      postgresql: { ...base, ...env, host: c.host?.trim(), port: port ? Number(port) : undefined, database: c.database?.trim(), user: c.user?.trim(), tls: c.tls || "verify" },
+      mongodb: { ...base, ...env, uri: c.uri?.trim(), user: c.user?.trim(), database: c.database?.trim() },
+      rabbitmq: { ...base, ...env, url: c.url?.trim(), user: c.user?.trim() },
+      rancher: { ...base, ...env, url: c.url?.trim() },
+      aws: { ...base, ...env, profile: c.profile?.trim(), regions: list(regions) },
+    }[c.type];
     try {
       await api.discoveryConnectionSave(conn, token || null);
       onDone(conn.id);
@@ -72,10 +99,10 @@ function ConnectionForm({ initial, onDone, onCancel }: { initial: ConnectionView
 
   return (
     <form className="max-w-xl space-y-4" aria-label="Connessione" onSubmit={(e) => { e.preventDefault(); save(); }}>
-      <h2 className="text-xl font-semibold">{isNew ? "Nuova connessione" : `Connessione ${initial.id}`} · {c.type === "kubernetes" ? "Kubernetes" : "SonarQube"}</h2>
+      <h2 className="text-xl font-semibold">{isNew ? "Nuova connessione" : `Connessione ${initial.id}`} · {CONNECTION_LABEL[c.type]}</h2>
       {field("Id", <input className={input} value={c.id} disabled={!isNew} onChange={(e) => set("id", e.target.value)} />, "lettere minuscole, cifre e -")}
       {field("Descrizione", <input className={input} value={c.label ?? ""} onChange={(e) => set("label", e.target.value)} />)}
-      {c.type === "kubernetes" ? (
+      {c.type === "kubernetes" && (
         <>
           {field(
             "Contesto kubectl",
@@ -90,20 +117,55 @@ function ConnectionForm({ initial, onDone, onCancel }: { initial: ConnectionView
             "dal tuo kubeconfig: Stratum legge solo i nomi e usa le credenziali che kubectl già usa",
           )}
           {field("Nome del cluster nell'inventario", <input className={input} value={c.cluster ?? ""} onChange={(e) => set("cluster", e.target.value)} />)}
-          {field("Ambiente", (
-            <select className={input} value={c.environment ?? ""} onChange={(e) => set("environment", e.target.value)}>
-              <option value="">Scegli…</option>
-              {ENVIRONMENTS.map((x) => <option key={x}>{x}</option>)}
+        </>
+      )}
+      {c.type !== "sonarqube" && field("Ambiente", (
+        <select className={input} value={c.environment ?? ""} onChange={(e) => set("environment", e.target.value)}>
+          <option value="">Scegli…</option>
+          {ENVIRONMENTS.map((x) => <option key={x}>{x}</option>)}
+        </select>
+      ))}
+      {c.type === "kubernetes" && field("Namespace", <input className={input} value={namespaces} onChange={(e) => setNamespaces(e.target.value)} />, "separati da virgola; vuoto = tutti tranne kube-*. Con permessi limitati elenca quelli autorizzati.")}
+      {(c.type === "sonarqube" || c.type === "rabbitmq" || c.type === "rancher") && field(
+        c.type === "rabbitmq" ? "URL della Management API" : "URL del server",
+        <input className={input} value={c.url ?? ""} placeholder={{ sonarqube: "https://sonar.example.com", rabbitmq: "https://rabbit.example.com:15671", rancher: "https://rancher.example.com" }[c.type]} onChange={(e) => set("url", e.target.value)} />,
+        "HTTPS; HTTP solo verso questo computer",
+      )}
+      {c.type === "sonarqube" && field("Progetti", <input className={input} value={projects} onChange={(e) => setProjects(e.target.value)} />, "chiavi separate da virgola; vuoto = tutti quelli visibili al token")}
+      {c.type === "postgresql" && (
+        <>
+          {field("Host", <input className={input} value={c.host ?? ""} placeholder="db.example.com" onChange={(e) => set("host", e.target.value)} />)}
+          {field("Porta", <input className={input} inputMode="numeric" value={port} placeholder="5432" onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))} />)}
+          {field("Database", <input className={input} value={c.database ?? ""} placeholder="postgres" onChange={(e) => set("database", e.target.value)} />)}
+          {field("TLS", (
+            <select className={input} value={c.tls || "verify"} onChange={(e) => set("tls", e.target.value)}>
+              <option value="verify">Obbligatorio, certificato verificato</option>
+              <option value="disable">Disattivato (solo verso questo computer)</option>
             </select>
           ))}
-          {field("Namespace", <input className={input} value={namespaces} onChange={(e) => setNamespaces(e.target.value)} />, "separati da virgola; vuoto = tutti tranne kube-*. Con permessi limitati elenca quelli autorizzati.")}
         </>
-      ) : (
+      )}
+      {c.type === "mongodb" && (
         <>
-          {field("URL del server", <input className={input} value={c.url ?? ""} placeholder="https://sonar.example.com" onChange={(e) => set("url", e.target.value)} />, "HTTPS; HTTP solo verso questo computer")}
-          {field("Progetti", <input className={input} value={projects} onChange={(e) => setProjects(e.target.value)} />, "chiavi separate da virgola; vuoto = tutti quelli visibili al token")}
-          {field("Token", <input className={input} type="password" autoComplete="off" value={token} placeholder={hasToken ? "salvato nel portachiavi: lascia vuoto per mantenerlo" : "token utente con permesso Browse"} onChange={(e) => setToken(e.target.value)} />, "salvato nel portachiavi del sistema, mai nel workspace")}
+          {field("Connection string", <input className={input} value={c.uri ?? ""} placeholder="mongodb://db1.example.com,db2.example.com/?replicaSet=rs0&tls=true" onChange={(e) => set("uri", e.target.value)} />, "senza utente né password; remoto solo con tls=true o mongodb+srv")}
+          {field("Database di autenticazione", <input className={input} value={c.database ?? ""} placeholder="admin" onChange={(e) => set("database", e.target.value)} />)}
         </>
+      )}
+      {(c.type === "postgresql" || c.type === "mongodb" || c.type === "rabbitmq") && field(
+        "Utente",
+        <input className={input} value={c.user ?? ""} autoComplete="off" onChange={(e) => set("user", e.target.value)} />,
+        { postgresql: "un ruolo con pg_monitor basta", mongodb: "vuoto = nessuna autenticazione; il ruolo clusterMonitor basta", rabbitmq: "un utente con tag monitoring basta" }[c.type],
+      )}
+      {c.type === "aws" && (
+        <>
+          {field("Profilo AWS CLI", <input className={input} value={c.profile ?? ""} placeholder="vuoto = profilo predefinito" onChange={(e) => set("profile", e.target.value)} />, "le credenziali restano alla AWS CLI (SSO o profilo): Stratum non le vede né le salva. Basta la policy ReadOnlyAccess.")}
+          {field("Regioni", <input className={input} value={regions} placeholder="eu-west-1, eu-central-1" onChange={(e) => setRegions(e.target.value)} />, "separate da virgola")}
+        </>
+      )}
+      {SECRET_LABEL[c.type] && field(
+        SECRET_LABEL[c.type]!,
+        <input className={input} type="password" autoComplete="off" value={token} placeholder={hasToken ? "salvato nel portachiavi: lascia vuoto per mantenerlo" : c.type === "sonarqube" ? "token utente con permesso Browse" : ""} onChange={(e) => setToken(e.target.value)} />,
+        "salvato nel portachiavi del sistema, mai nel workspace",
       )}
       {errors.length > 0 && <ul role="alert" className="list-disc rounded bg-red-50 py-2 pr-2 pl-6 text-sm text-red-800">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
       <div className="flex gap-2">
@@ -114,11 +176,11 @@ function ConnectionForm({ initial, onDone, onCancel }: { initial: ConnectionView
   );
 }
 
-function KubeView({ snap, assets, onSaved }: { snap: KubeSnapshot; assets: Summary[]; onSaved: (s: Status) => void }) {
+function InventoryView({ snap, assets, onSaved }: { snap: InventorySnapshot; assets: Summary[]; onSaved: (s: Status) => void }) {
   const today = localToday();
   const p = useMemo(() => plan(snap, assets, today), [snap, assets, today]);
   const linkable = assets.filter((a) => typeof a.meta.source_ref !== "string");
-  const [checked, setChecked] = useState<Set<string>>(() => new Set(p.rows.filter((r) => r.status !== "unchanged").map((r) => r.ref)));
+  const [checked, setChecked] = useState<Set<string>>(() => new Set(p.rows.filter((r) => r.status === "new" || r.status === "changed").map((r) => r.item.ref)));
   const [targets, setTargets] = useState<Record<string, string>>({});
   const [criticality, setCriticality] = useState("medium");
   const [busy, setBusy] = useState(false);
@@ -130,19 +192,21 @@ function KubeView({ snap, assets, onSaved }: { snap: KubeSnapshot; assets: Summa
     setBusy(true);
     const errors: string[] = [];
     let ok = 0;
-    for (const row of p.rows.filter((r) => checked.has(r.ref))) {
+    for (const row of p.rows.filter((r) => checked.has(r.item.ref))) {
       try {
-        const targetId = row.asset?.id ?? targets[row.ref] ?? "";
+        const linked = row.status === "conflict" ? null : row.asset?.id;
+        const targetId = linked ?? targets[row.item.ref] ?? "";
+        if (row.status === "conflict" && !targetId) throw new Error("id già in uso da un altro asset: scegli un asset da collegare");
         if (targetId) {
           const doc = await api.docGet(targetId);
-          onSaved(await saveAsset(mergeAsset(doc.meta, snap, row.workload, today), doc.body, { id: doc.id, revision: doc.revision }));
+          onSaved(await saveAsset(mergeAsset(doc.meta, row.item, snap.environment, today), doc.body, { id: doc.id, revision: doc.revision }));
         } else {
-          const { meta, body } = newAsset(snap, row.workload, today, criticality);
+          const { meta, body } = newAsset(row.item, snap.environment, today, criticality);
           onSaved(await saveAsset(meta, body, null));
         }
         ok++;
       } catch (e) {
-        errors.push(`${row.workload.namespace}/${row.workload.name}: ${errorText(e)}`);
+        errors.push(`${row.item.title}: ${errorText(e)}`);
       }
     }
     setResult({ ok, errors });
@@ -150,14 +214,13 @@ function KubeView({ snap, assets, onSaved }: { snap: KubeSnapshot; assets: Summa
     setBusy(false);
   };
 
-  const counts = { error: 0, warning: 0 };
-  for (const f of snap.findings) if (f.severity === "error" || f.severity === "critical") counts.error++; else if (f.severity === "warning") counts.warning++;
+  const counts = counted(snap.findings);
+  const errors = snap.type === "aws" ? snap.errors : [];
 
   return (
     <div className="space-y-6">
-      <p className="text-sm text-stone-600">
-        Kubernetes {snap.server_version || "?"} · contesto <code>{snap.context}</code> · rilevato {snap.taken_at.replace("T", " ").replace("Z", " UTC")} · namespace {snap.namespaces.join(", ") || "nessuno"} · {snap.workloads.length} workload, {snap.services} Service, {snap.ingresses} Ingress
-      </p>
+      <p className="text-sm text-stone-600">{summary(snap)} · rilevato {when(snap.taken_at)}</p>
+      {errors.length > 0 && <ul role="alert" className="list-disc rounded bg-amber-50 py-2 pr-2 pl-6 text-sm text-amber-900">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
 
       <section aria-label="Import nell'inventario" className="rounded-lg border border-stone-200 bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -171,7 +234,7 @@ function KubeView({ snap, assets, onSaved }: { snap: KubeSnapshot; assets: Summa
             <button className={primary} disabled={busy || checked.size === 0} onClick={runImport}>{busy ? "Import…" : `Importa selezionati (${checked.size})`}</button>
           </div>
         </div>
-        <p className="mt-1 text-xs text-stone-500">Evidenza «rilevato», versione, cluster, namespace e ambiente vengono dal cluster. Owner, criticità, SLO e il resto restano quelli scritti a mano. Tipo ed esposizione dei nuovi asset sono stime.</p>
+        <p className="mt-1 text-xs text-stone-500">Evidenza «rilevato», versione, ambiente e collocazione (cluster, namespace, account, regione) vengono dalla lettura. Owner, criticità, SLO e il resto restano quelli scritti a mano. Tipo ed esposizione dei nuovi asset sono stime.</p>
         {result && (
           <div role="status" className={`mt-2 rounded px-2 py-1 text-sm ${result.errors.length ? "bg-amber-50 text-amber-900" : "bg-emerald-50 text-emerald-900"}`}>
             {result.ok} asset salvati.{result.errors.length > 0 && <ul className="ml-5 list-disc">{result.errors.map((e) => <li key={e}>{e}</li>)}</ul>}
@@ -179,27 +242,27 @@ function KubeView({ snap, assets, onSaved }: { snap: KubeSnapshot; assets: Summa
         )}
         <table className="mt-3 w-full text-sm [&_td]:pr-3 [&_th]:pr-3">
           <thead className="text-left text-xs text-stone-500">
-            <tr><th className="w-8" /><th>Workload</th><th>Immagini</th><th>Repliche</th><th>Stato</th><th>Asset</th><th>Rilievi</th></tr>
+            <tr><th className="w-8" /><th>Elemento</th><th>Dettagli</th><th>Versione</th><th>Stato</th><th>Asset</th><th>Rilievi</th></tr>
           </thead>
           <tbody>
             {p.rows.map((r) => {
-              const f = findingsOf(snap, r.workload);
+              const f = counted(r.item.findings);
               return (
-                <tr key={r.ref} className="border-t border-stone-100 align-top">
-                  <td className="py-1.5"><input type="checkbox" aria-label={`Seleziona ${r.workload.namespace}/${r.workload.name}`} checked={checked.has(r.ref)} onChange={() => toggle(r.ref)} /></td>
-                  <td className="py-1.5"><span className="text-xs text-stone-500">{r.workload.kind} · {r.workload.namespace}</span><br />{r.workload.name}</td>
-                  <td className="py-1.5 font-mono text-xs break-all">{r.workload.images.join(", ")}</td>
-                  <td className="py-1.5">{r.workload.replicas === null ? "—" : `${r.workload.ready ?? 0}/${r.workload.replicas}`}</td>
+                <tr key={r.item.ref} className="border-t border-stone-100 align-top">
+                  <td className="py-1.5"><input type="checkbox" aria-label={`Seleziona ${r.item.ref}`} checked={checked.has(r.item.ref)} onChange={() => toggle(r.item.ref)} /></td>
+                  <td className="py-1.5"><span className="text-xs text-stone-500">{r.item.label}</span><br />{r.item.title}</td>
+                  <td className="py-1.5 font-mono text-xs break-all">{r.item.details.join(" · ")}</td>
+                  <td className="py-1.5 text-xs">{r.item.version || "—"}</td>
                   <td className="py-1.5">{STATUS_LABEL[r.status]}{r.changes.map((c) => <div key={c} className="text-xs text-stone-500">{c}</div>)}</td>
                   <td className="py-1.5">
-                    {r.asset ? <span className="font-mono text-xs">{r.asset.id}</span> : (
-                      <select aria-label={`Asset per ${r.workload.name}`} className="max-w-56 rounded border border-stone-300 px-1 py-0.5 text-xs" value={targets[r.ref] ?? ""} onChange={(e) => setTargets((t) => ({ ...t, [r.ref]: e.target.value }))}>
-                        <option value="">nuovo: {proposedId(snap.cluster, r.workload)}</option>
+                    {r.asset && r.status !== "conflict" ? <span className="font-mono text-xs">{r.asset.id}</span> : (
+                      <select aria-label={`Asset per ${r.item.title}`} className="max-w-56 rounded border border-stone-300 px-1 py-0.5 text-xs" value={targets[r.item.ref] ?? ""} onChange={(e) => setTargets((t) => ({ ...t, [r.item.ref]: e.target.value }))}>
+                        <option value="">{r.status === "conflict" ? "scegli l'asset da collegare…" : `nuovo: ${r.item.proposedId}`}</option>
                         {linkable.map((a) => <option key={a.id} value={a.id}>collega a {a.title} ({a.id})</option>)}
                       </select>
                     )}
                   </td>
-                  <td className="py-1.5 text-xs">{f.length === 0 ? "—" : `${f.filter((x) => x.severity === "error" || x.severity === "critical").length} errori, ${f.filter((x) => x.severity === "warning").length} avvisi`}</td>
+                  <td className="py-1.5 text-xs">{r.item.findings.length === 0 ? "—" : `${f.error} errori, ${f.warning} avvisi`}</td>
                 </tr>
               );
             })}
@@ -207,16 +270,16 @@ function KubeView({ snap, assets, onSaved }: { snap: KubeSnapshot; assets: Summa
         </table>
         {p.missing.length > 0 && (
           <div className="mt-3 rounded bg-amber-50 px-3 py-2 text-sm text-amber-900" aria-label="Non più rilevati">
-            <strong>Non più rilevati</strong> nei namespace letti: {p.missing.map((a) => a.title).join(", ")}. Nessuna modifica automatica: verifica se sono dismessi e aggiorna il ciclo di vita.
+            <strong>Non più rilevati</strong> nell'ambito letto: {p.missing.map((a) => a.title).join(", ")}. Nessuna modifica automatica: verifica se sono dismessi e aggiorna il ciclo di vita.
           </div>
         )}
       </section>
 
       <section aria-label="Rilievi di configurazione" className="rounded-lg border border-stone-200 bg-white p-4">
         <h3 className="font-semibold">Rilievi di configurazione ({counts.error} errori, {counts.warning} avvisi)</h3>
-        <p className="text-xs text-stone-500">Le stesse regole di Infrastructure Studio, applicate allo stato reale del cluster.</p>
+        <p className="text-xs text-stone-500">{snap.type === "kubernetes" ? "Le stesse regole di Infrastructure Studio, applicate allo stato reale del cluster." : "Regole deterministiche sulla configurazione letta: da valutare nel contesto (ambiente, servizi gestiti)."}</p>
         <ul className="mt-2 max-h-80 space-y-1 overflow-y-auto text-sm">
-          {snap.findings.filter((f) => f.severity !== "info").map((f, i) => (
+          {snap.findings.filter((f) => snap.type !== "kubernetes" || f.severity !== "info").map((f, i) => (
             <li key={i}><span className={`font-medium ${SEVERITY_CLASS[f.severity]}`}>{f.severity}</span> <span className="font-mono text-xs text-stone-500">{f.file}</span> {f.message}</li>
           ))}
         </ul>
@@ -251,7 +314,7 @@ function SonarView({ snap, assets, onSaved }: { snap: SonarSnapshot; assets: Sum
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-stone-600">SonarQube {snap.server_version} · {snap.url} · rilevato {snap.taken_at.replace("T", " ").replace("Z", " UTC")} · {snap.projects.length} progetti</p>
+      <p className="text-sm text-stone-600">SonarQube {snap.server_version} · {snap.url} · rilevato {when(snap.taken_at)} · {snap.projects.length} progetti</p>
       {snap.errors.length > 0 && <ul role="alert" className="list-disc rounded bg-amber-50 py-2 pr-2 pl-6 text-sm text-amber-900">{snap.errors.map((e) => <li key={e}>{e}</li>)}</ul>}
       <section aria-label="Progetti SonarQube" className="rounded-lg border border-stone-200 bg-white p-4">
         <div className="flex items-center justify-between">
@@ -287,6 +350,17 @@ function SonarView({ snap, assets, onSaved }: { snap: SonarSnapshot; assets: Sum
       </section>
     </div>
   );
+}
+
+/** Where a connection points, in a few words. */
+function target(c: Connection): string {
+  switch (c.type) {
+    case "kubernetes": return c.context ?? "";
+    case "postgresql": return `${c.host}:${c.port || 5432}`;
+    case "mongodb": return c.uri?.split("://")[1]?.split(/[/?]/)[0] ?? "";
+    case "aws": return `${c.profile || "profilo predefinito"} · ${c.regions?.join(", ")}`;
+    default: return c.url ?? "";
+  }
 }
 
 export function Discovery({ onStatus }: { onStatus: (s: Status) => void }) {
@@ -355,7 +429,7 @@ export function Discovery({ onStatus }: { onStatus: (s: Status) => void }) {
     <div className="flex h-full flex-col">
       <header className="border-b border-stone-200 bg-white px-5 py-3">
         <h1 className="font-semibold">Live Discovery</h1>
-        <p className="text-xs text-stone-500">Connessioni in sola lettura ad ambienti che autorizzi tu. Kubernetes: solo <code>kubectl get</code> su workload, Service e Ingress, mai Secret o ConfigMap. Ogni comando e richiesta è registrato in <code>audit/discovery-*.jsonl</code>.</p>
+        <p className="text-xs text-stone-500">Connessioni in sola lettura ad ambienti che autorizzi tu: solo richieste fisse di lettura scelte da Stratum, mai Secret, ConfigMap o dati applicativi. Credenziali nel portachiavi del sistema; AWS usa il tuo profilo della CLI. Ogni comando e richiesta è registrato in <code>audit/discovery-*.jsonl</code>.</p>
       </header>
       {error && <p role="alert" className="border-b border-red-200 bg-red-50 px-5 py-2 text-sm text-red-800">{error}</p>}
       <div className="flex min-h-0 flex-1">
@@ -363,12 +437,13 @@ export function Discovery({ onStatus }: { onStatus: (s: Status) => void }) {
           {conns.map((c) => (
             <button key={c.id} onClick={() => { setSelected(c.id); setEditing(null); }} className={`block w-full px-4 py-3 text-left ${c.id === selected && !editing ? "bg-teal-50" : "hover:bg-stone-100"}`}>
               <span className="block text-sm font-medium">{c.label || c.id}</span>
-              <span className="block text-xs text-stone-500">{c.type === "kubernetes" ? `Kubernetes · ${c.environment} · ${c.context}` : `SonarQube · ${c.url}`}</span>
+              <span className="block text-xs text-stone-500">{CONNECTION_LABEL[c.type]} · {[c.environment, target(c)].filter(Boolean).join(" · ")}</span>
             </button>
           ))}
           <div className="space-y-1.5 p-3">
-            <button className={`${button} w-full`} onClick={() => setEditing({ id: "", type: "kubernetes", environment: "dev" })}>+ Kubernetes</button>
-            <button className={`${button} w-full`} onClick={() => setEditing({ id: "", type: "sonarqube" })}>+ SonarQube</button>
+            {(Object.keys(CONNECTION_LABEL) as Connection["type"][]).map((t) => (
+              <button key={t} className={`${button} w-full`} onClick={() => setEditing({ id: "", type: t, ...(t === "sonarqube" ? {} : { environment: "dev" }) })}>+ {CONNECTION_LABEL[t]}</button>
+            ))}
           </div>
         </aside>
         <main className="min-w-0 flex-1 overflow-y-auto px-6 py-6">
@@ -382,7 +457,9 @@ export function Discovery({ onStatus }: { onStatus: (s: Status) => void }) {
                   <p className="text-sm text-stone-600">
                     {conn.type === "kubernetes"
                       ? `Contesto ${conn.context} · cluster ${conn.cluster} · ambiente ${conn.environment} · namespace ${conn.namespaces?.join(", ") || "tutti tranne kube-*"}`
-                      : `${conn.url} · progetti ${conn.projects?.join(", ") || "tutti i visibili"} · token ${conn.token ? "nel portachiavi" : "mancante"}`}
+                      : conn.type === "sonarqube"
+                        ? `${conn.url} · progetti ${conn.projects?.join(", ") || "tutti i visibili"} · token ${conn.token ? "nel portachiavi" : "mancante"}`
+                        : [target(conn), `ambiente ${conn.environment}`, conn.user && `utente ${conn.user}`, SECRET_LABEL[conn.type] && `${SECRET_LABEL[conn.type]!.toLowerCase()} ${conn.token ? "nel portachiavi" : "mancante"}`].filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 <div className="flex gap-2">
@@ -392,7 +469,7 @@ export function Discovery({ onStatus }: { onStatus: (s: Status) => void }) {
                 </div>
               </div>
               {snap ? (
-                snap.type === "kubernetes" ? <KubeView key={snap.taken_at} snap={snap} assets={assets} onSaved={saved} /> : <SonarView key={snap.taken_at} snap={snap} assets={assets} onSaved={saved} />
+                snap.type === "sonarqube" ? <SonarView key={snap.taken_at} snap={snap} assets={assets} onSaved={saved} /> : <InventoryView key={snap.taken_at} snap={snap} assets={assets} onSaved={saved} />
               ) : (
                 <p className="text-sm text-stone-500">Nessuna lettura ancora. «Esegui» legge l'ambiente e salva il risultato sanitizzato in <code>discovery/{conn.id}.json</code>.</p>
               )}

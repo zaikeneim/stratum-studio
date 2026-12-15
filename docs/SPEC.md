@@ -22,7 +22,7 @@ Una criticità del censimento deve poter diventare proposta architetturale, item
 
 1. **Local-first.** L'app funziona offline. Nessuna dipendenza da server.
 2. **File come fonte di verità.** Il workspace è una cartella di file Markdown/YAML versionabile con Git. SQLite è un indice ricostruibile, mai l'unica copia di un dato.
-3. **Sola lettura verso l'esterno.** Nessuna modalità di modifica della produzione. I connettori (v0.8) leggono.
+3. **Sola lettura verso l'esterno.** Nessuna modalità di modifica della produzione. I connettori (v0.8, v0.9) leggono.
 4. **Evidenza esplicita.** Ogni dato porta la sua provenienza: dichiarato a mano, rilevato da connettore, da verificare. Ogni contenuto formativo porta fonti, versione tecnologica, data di ultima verifica.
 5. **Regole contestuali, non dogmi.** Le regole di review tengono conto di ambiente e criticità.
 6. **Niente segreti nel workspace.** Credenziali nel portachiavi OS. State e plan Terraform mai copiati nel workspace.
@@ -41,7 +41,7 @@ Una criticità del censimento deve poter diventare proposta architetturale, item
 | Product Governance | Roadmap, backlog, debito tecnico, RACI, prioritizzazione (RICE, WSJF, pesata), onboarding 90 giorni, report | v0.6 |
 | Engineering Lab | Laboratori su kind (poi Docker Compose / K3d), incidenti simulati, validazione runbook | v0.7: kind, HTTP 503, OOMKilled |
 | Quality & Reliability | SonarQube, SLO, correlazione qualità/incidenti/criticità | v0.8: Quality Gate e metriche SonarQube, rilievi live, rischi per asset; SLO e incidenti dopo |
-| Live Discovery | Connettori read-only (K8s, AWS, Rancher, SonarQube, DB, RabbitMQ) | v0.8: Kubernetes e SonarQube; AWS, Rancher, database e RabbitMQ in v0.9 |
+| Live Discovery | Connettori read-only (K8s, AWS, Rancher, SonarQube, DB, RabbitMQ) | v0.8: Kubernetes e SonarQube; v0.9: PostgreSQL, MongoDB, RabbitMQ, Rancher, AWS (EKS, RDS, VPC) |
 
 Modalità operative (gate di sicurezza, applicate dal backend, non solo dalla UI):
 
@@ -169,7 +169,7 @@ sources:
 | Affidabilità | `sla`, `slo` |
 | Backup | `backup_frequency`, `backup_retention`, `rpo`, `rto`, `last_restore_test` |
 | Qualità | `quality_gate`, `coverage`, `sonar_project` (chiave del progetto SonarQube, v0.8), `quality_checked_at` (v0.8) |
-| Origine | `source_ref` (v0.8): `k8s:<cluster>/<namespace>/<Kind>/<nome>` del workload da cui l'asset è stato importato; scritto da Live Discovery |
+| Origine | `source_ref` (v0.8, v0.9): identità stabile di ciò da cui l'asset è stato importato, scritta da Live Discovery: `k8s:<cluster>/<namespace>/<Kind>/<nome>`, `pg:<host>:<porta>`, `mongo:<host>`, `rabbitmq:<host>`, `rancher:<host>/<id cluster>`, `aws:<account>/<regione>/<eks\|rds\|vpc>/<nome o id>` |
 
 Obbligatori: `asset_type`, `criticality`, `evidence`. Il corpo Markdown è la descrizione.
 
@@ -361,6 +361,28 @@ Collegare un progetto a un asset scrive `sonar_project`, `quality_gate`, `covera
 
 **Audit.** `audit/discovery-YYYY-MM.jsonl`: ora UTC, connessione, riga di comando o `GET /percorso` (senza query né token), esito, durata.
 
+**Concorrenza.** Letture, salvataggi ed eliminazioni di connessioni si escludono a vicenda nel backend; il risultato si scrive solo a lettura riuscita, con un file temporaneo per scrittura, e sostituisce il precedente in modo atomico. Una connessione si esegue (o se ne legge il risultato) solo se è valida così com'è in `connections.yaml`, che resta modificabile a mano.
+
+### 4.10 Connettori (v0.9)
+
+Stessi principi di §4.9: richieste fisse scelte dal backend, mai dalla UI; sanitizzazione per allowlist; audit senza credenziali; nessun segreto nel workspace. Le password restano nel portachiavi byte per byte (i token API vengono ripuliti dagli spazi). Il risultato si salva solo se la lettura riesce; un errore lascia l'ultimo risultato. Le letture PostgreSQL e MongoDB hanno una scadenza complessiva di 120 s e girano su un runtime proprio: allo scadere la lettura viene cancellata davvero, con task del driver interrotti e socket chiusi, senza altre richieste. HTTP: 20 s per richiesta; AWS CLI: 60 s per comando, poi il processo viene terminato.
+
+| Tipo | Campi | Credenziale |
+|---|---|---|
+| `postgresql` | `host`, `port` (5432), `database` (`postgres`), `user`, `tls` (`verify` o `disable`), `environment` | password nel portachiavi; basta un ruolo con `pg_monitor` |
+| `mongodb` | `uri` (senza credenziali), `user` (vuoto = senza autenticazione), `database` di autenticazione (`admin`), `environment` | password nel portachiavi; basta `clusterMonitor` |
+| `rabbitmq` | `url` della Management API, `user`, `environment` | password nel portachiavi; basta il tag `monitoring` |
+| `rancher` | `url`, `environment` | API token nel portachiavi |
+| `aws` | `profile` (vuoto = predefinito), `regions`, `environment` | nessuna: la AWS CLI v2 dell'utente con il suo profilo SSO o CLI; basta `ReadOnlyAccess` |
+
+- **PostgreSQL.** Sessione con `default_transaction_read_only=on` e `statement_timeout` imposti all'avvio. Solo query fisse su `version()`, `pg_is_in_recovery()`, `pg_database` (dimensione dove il ruolo può connettersi), `pg_settings` per un elenco chiuso di parametri (mai `archive_command` o altri che possono contenere credenziali), `pg_stat_replication`, `pg_extension`, conteggio di `pg_stat_activity`. TLS obbligatorio con certificato verificato sull'archivio del sistema; TLS disattivabile solo verso questo computer. Rilievi: fine supporto della community per data (tabella delle major, avviso a meno di un anno), `ssl` off, `password_encryption` md5, `archive_mode` off, primario senza repliche, connessioni oltre l'80%.
+- **MongoDB.** Solo `hello`, `buildInfo`, `replSetGetStatus`, `replSetGetConfig` (voti), `listShards` e `listDatabases`. Connection string senza credenziali; remoto solo con TLS (`tls=true` o `mongodb+srv` senza `tls=false`); rifiutate `tlsInsecure`, `tlsAllowInvalidCertificates`, `tlsAllowInvalidHostnames` e `authMechanismProperties` (può contenere credenziali), con le opzioni lette come le legge il driver: percent-decodificate e senza distinzione di maiuscole. Ciò che non si riesce a leggere è registrato come lacuna, mai come topologia sana. Rilievi: versione fuori supporto, istanza standalone, meno di 3 membri votanti, membri non sani, lacune.
+- **RabbitMQ.** `GET` su `api/overview`, `api/nodes`, `api/queues` (elenco completo, senza paginazione) con colonne limitate; di code e nodi si salvano nomi, contatori, tipo e presenza di una dead-letter exchange, mai argomenti, policy o messaggi. Rilievi: allarmi di memoria, disco e partizione, nodi fermi, nodo singolo, backlog oltre 1000 messaggi senza consumer, code classiche in un cluster, code senza dead-letter exchange.
+- **Rancher.** `GET` su `v3/settings/server-version`, `v3/clusters`, `v3/projects` con token Bearer. Le pagine successive si seguono solo sullo stesso server ed endpoint, fino a 20; oltre, o altrove, la lettura fallisce. Rilievo: cluster non `active`.
+- **AWS.** Solo `aws sts get-caller-identity`, `eks list-clusters|describe-cluster|list-nodegroups|describe-nodegroup`, `rds describe-db-instances`, `ec2 describe-vpcs`, con `--profile`, `--region`, `--output json`; `--endpoint-url`, `--debug` e simili rifiutati. Una regione o un servizio non leggibile non ferma gli altri: il risultato elenca gli ambiti letti per intero (`regione/servizio`) e, per gli altri, solo il codice d'errore AWS. Rilievi: endpoint EKS pubblico aperto, log del control plane, node group su versione diversa, capacità in produzione, RDS pubblico, non cifrato, senza backup, senza Multi-AZ in produzione, senza deletion protection, VPC di default.
+
+**Import.** Ogni connettore produce elementi con identità stabile (`source_ref`) e id proposto che la contiene (account, regione, host). L'abbinamento è per `source_ref`, poi per id solo se l'asset con quell'id non proviene da altro: un id già usato da un asset rilevato altrove, o da due elementi della stessa lettura, è un *conflitto* che richiede un collegamento esplicito. «Non più rilevati» vale solo negli ambiti letti per intero (namespace Kubernetes, server Rancher, regione/servizio AWS). Campi del connettore: evidenza, data, versione, collocazione (`cluster`, `namespace`, `aws_account`, `region`), ambiente; il resto resta dell'utente.
+
 ## 5. Import del Pocket Runbook
 
 Il Production Engineering Pocket Runbook v1.1.0 (PDF) è la base del Runbook Studio. Migrazione in due passi:
@@ -467,7 +489,7 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 | **v0.6 Product Governance** | Backlog, debito, rischi, RACI, prioritizzazione, onboarding 90 gg, report | §9.5 |
 | **v0.7 Engineering Lab** | Lab riproducibili con test, incidenti simulati | §9.6 |
 | **v0.8 Live Discovery** | Connettori read-only Kubernetes e SonarQube, Quality & Reliability | §9.7 |
-| v0.9 Connettori | AWS/EKS, Rancher, PostgreSQL, MongoDB, RabbitMQ in sola lettura | import sanitizzato e audit come §4.9 |
+| **v0.9 Connettori** | AWS/EKS, Rancher, PostgreSQL, MongoDB, RabbitMQ in sola lettura | §9.8 |
 | v1.0 | Hardening, installer, backup workspace | build firmate su 3 OS |
 
 ## 9. Criteri di accettazione v0.1
@@ -559,6 +581,16 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 6. La vista Quality & Reliability mette insieme criticità, Quality Gate, vulnerabilità, rilievi live e rischi, e apre l'asset.
 7. `cargo test`, `npm test`, build e test desktop Windows verdi.
 
+## 9.8 Criteri di accettazione v0.9
+
+1. Live Discovery offre connessioni PostgreSQL, MongoDB, RabbitMQ, Rancher e AWS oltre a Kubernetes e SonarQube.
+2. PostgreSQL, MongoDB (replica set) e RabbitMQ reali, in container, vengono letti con un utente di monitoraggio; i rilievi compaiono; l'import crea asset rilevati con `source_ref`. La sessione PostgreSQL rifiuta le scritture.
+3. Password e token non compaiono in `connections.yaml`, risultati, audit o inventario; eliminare una connessione rimuove la credenziale dal portachiavi.
+4. Credenziali in chiaro verso host remoti (TLS disattivato, opzioni che saltano la verifica del certificato, credenziali nella connection string) sono rifiutate.
+5. Rancher: elenco completo o errore; pagine altrove non seguite. AWS: solo operazioni in allowlist; letture parziali dichiarate per ambito; errori ridotti al codice; senza CLI la lettura fallisce senza salvare.
+6. Due elementi con lo stesso nome in account diversi hanno id diversi; un id già di un altro asset rilevato è un conflitto, mai un merge.
+7. `cargo test`, `npm test`, build e test desktop Windows verdi.
+
 ## 10. Fuori scope dichiarato
 
 - Modifica di sistemi remoti, in qualsiasi release fino a decisione esplicita.
@@ -572,7 +604,7 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 - RabbitMQ in produzione: da confermare.
 - Stack CI/CD aziendale (Jenkins, GitHub Actions, Argo CD, Fleet): da censire.
 - Licenza del Pocket Runbook e dei contenuti derivati.
-- Connettori v0.9 (AWS, Rancher, database, RabbitMQ): stessi vincoli di §4.9; per AWS profili SSO/CLI dell'utente, mai chiavi nel workspace.
+- AWS in v0.9 è verificato su JSON reali dei comandi e sull'assenza della CLI, non contro un account: la prima lettura vera va fatta con un profilo `ReadOnlyAccess`. Rancher è verificato su un'API simulata, non su un server Rancher.
 - SLO e incidenti in Quality & Reliability: fonti da scegliere (Prometheus, Datadog, PagerDuty…).
 - Laboratori Docker Compose e K3d (Rancher) e scenari successivi (Helm, MongoDB, PostgreSQL PITR, RabbitMQ): stesso formato `lab.yaml`, da estendere con nuovi tipi di passo solo quando servono.
 - Pesi e soglie del modello pesato (v0.6 fissi: 0,35/0,40/0,25, soglie 2 e 1): renderli configurabili per workspace quando ci saranno dati reali da calibrare.
