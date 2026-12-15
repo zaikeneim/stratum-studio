@@ -24,6 +24,9 @@ Stato: **v0.9 Connettori**.
 ## Comandi
 
 ```
+stratum                  # Windows: avvia l'app (build release se presente, altrimenti sviluppo)
+stratum dev              # app in sviluppo con ricarica a caldo (= npm start)
+stratum build            # build release e installer, poi avvio
 npm install
 npm run tauri dev        # app desktop in sviluppo
 npm test                 # test frontend (Vitest)
