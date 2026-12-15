@@ -1,0 +1,108 @@
+tech: rabbitmq
+title: RabbitMQ
+commands:
+  - id: rabbit-health
+    operation: health
+    title: Controlli di salute del nodo
+    purpose: Verificare che il nodo sia in esecuzione e senza allarmi di risorse.
+    explanation: Si eseguono su un nodo del cluster (ssh o kubectl exec). check_running verifica l'applicazione; check_local_alarms fallisce se ci sono allarmi di memoria o disco, che bloccano i publisher.
+    risk: read-only
+    privileges: accesso al nodo e al cookie Erlang (utente che gestisce il servizio)
+    impact: Nessuno.
+    versions: RabbitMQ 3.12+ e 4.x
+    prerequisites: [Shell su un nodo RabbitMQ]
+    expected: Codice di uscita 0 per entrambi i controlli.
+    interpretation: Un allarme di memoria o disco blocca le pubblicazioni su tutto il cluster finché non rientra.
+    next: [rabbit-cluster-status, rabbit-queues]
+    references:
+      - {title: Monitoring — Health Checks, url: 'https://www.rabbitmq.com/docs/monitoring#health-checks'}
+      - {title: Memory and Disk Alarms, url: 'https://www.rabbitmq.com/docs/alarms'}
+    steps:
+      - argv: [rabbitmq-diagnostics, -q, check_running]
+      - argv: [rabbitmq-diagnostics, -q, check_local_alarms]
+
+  - id: rabbit-cluster-status
+    operation: status
+    title: Stato del cluster
+    purpose: Verificare nodi in esecuzione, partizioni di rete e versioni.
+    explanation: cluster_status elenca nodi su disco, nodi in esecuzione, partizioni e allarmi per nodo.
+    risk: read-only
+    privileges: accesso a un nodo del cluster
+    impact: Nessuno.
+    versions: RabbitMQ 3.12+ e 4.x
+    expected: Tutti i nodi in Running Nodes e nessuna partizione.
+    interpretation: Nodi mancanti o partizioni riducono la disponibilità delle code quorum; versioni diverse sono ammesse solo durante un aggiornamento.
+    references:
+      - {title: Clustering Guide, url: 'https://www.rabbitmq.com/docs/clustering'}
+    steps:
+      - argv: [rabbitmq-diagnostics, cluster_status]
+
+  - id: rabbit-queues
+    operation: diagnostics
+    title: Code, messaggi e consumer
+    purpose: Trovare backlog e code senza consumer.
+    explanation: list_queues con colonne limitate a nome, tipo, messaggi pronti, non confermati e consumer.
+    risk: read-only
+    privileges: tag monitoring o accesso al nodo
+    impact: Con moltissime code l'elenco può pesare sul nodo.
+    versions: RabbitMQ 3.12+ e 4.x
+    expected: Una riga per coda.
+    interpretation: messages_ready in crescita con consumers 0 indica un consumer fermo; messages_unacknowledged alto indica consumer lenti o bloccati.
+    references:
+      - {title: rabbitmqctl list_queues, url: 'https://www.rabbitmq.com/docs/man/rabbitmqctl.8'}
+    steps:
+      - argv: [rabbitmqctl, list_queues, name, type, messages_ready, messages_unacknowledged, consumers, --formatter, pretty_table]
+
+  - id: rabbit-export-definitions
+    operation: backup
+    title: Backup delle definizioni
+    purpose: Salvare utenti, vhost, code, exchange, binding e policy.
+    explanation: export_definitions scrive la topologia in JSON. Non contiene i messaggi; contiene gli hash delle password degli utenti, quindi il file va protetto.
+    risk: read-only
+    privileges: administrator o accesso al nodo
+    impact: Nessuno.
+    versions: RabbitMQ 3.8+
+    prerequisites: [File protetto e fuori dal workspace]
+    expected: Il file JSON delle definizioni.
+    interpretation: 'Le definizioni ricostruiscono la topologia, non i messaggi persistenti: per quelli il recupero dipende dalla replica delle code (quorum queue) o dai dati dei nodi.'
+    next: [rabbit-import-definitions]
+    references:
+      - {title: Schema Definition Export and Import, url: 'https://www.rabbitmq.com/docs/definitions'}
+      - {title: Backup and Restore, url: 'https://www.rabbitmq.com/docs/backup'}
+    steps:
+      - argv: [rabbitmqctl, export_definitions, '{backup_file}']
+
+  - id: rabbit-import-definitions
+    operation: restore
+    title: Ripristino delle definizioni
+    purpose: Ricreare la topologia da un file di definizioni.
+    explanation: import_definitions crea o aggiorna gli oggetti presenti nel file; non elimina quelli assenti.
+    risk: potentially-destructive
+    privileges: administrator
+    impact: Utenti, permessi e policy vengono sovrascritti con quelli del file.
+    versions: RabbitMQ 3.8+
+    prerequisites: [Export delle definizioni correnti prima dell'import]
+    expected: Successfully started definition import.
+    interpretation: Verificare code e binding dopo l'import; le policy cambiano il comportamento delle code esistenti.
+    rollback: Reimportare le definizioni esportate prima dell'operazione.
+    references:
+      - {title: Schema Definition Export and Import, url: 'https://www.rabbitmq.com/docs/definitions'}
+    steps:
+      - argv: [rabbitmqctl, import_definitions, '{backup_file}']
+
+  - id: rabbit-quorum-critical
+    operation: upgrade
+    title: Controllo prima di fermare un nodo
+    purpose: Evitare che l'arresto di un nodo per manutenzione faccia perdere il quorum alle code.
+    explanation: check_if_node_is_quorum_critical fallisce se fermare questo nodo lascerebbe una coda quorum senza maggioranza.
+    risk: read-only
+    privileges: accesso al nodo
+    impact: Nessuno.
+    versions: RabbitMQ 3.12+ e 4.x
+    expected: Codice di uscita 0.
+    interpretation: 'Un errore elenca le code che resterebbero senza quorum: attendere la sincronizzazione o aggiungere repliche prima di procedere.'
+    references:
+      - {title: Upgrading RabbitMQ, url: 'https://www.rabbitmq.com/docs/upgrade'}
+      - {title: Quorum Queues, url: 'https://www.rabbitmq.com/docs/quorum-queues'}
+    steps:
+      - argv: [rabbitmq-queues, check_if_node_is_quorum_critical]

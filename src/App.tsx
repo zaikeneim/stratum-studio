@@ -9,6 +9,7 @@ import { Governance } from "./components/Governance";
 import { ImportReportDialog } from "./components/ImportReportDialog";
 import { Infrastructure } from "./components/Infrastructure";
 import { Lab } from "./components/Lab";
+import { CommandStudio } from "./components/CommandStudio";
 import { Discovery } from "./components/Discovery";
 import { Quality } from "./components/Quality";
 import { Inventory, Risks } from "./components/Inventory";
@@ -139,7 +140,8 @@ export default function App() {
         {area === "academy" && <Academy {...props} />}
         {area === "glossary" && <Glossary {...props} />}
         {area === "runbook" && <Runbook {...props} />}
-        {area === "inventory" && <Inventory {...props} />}
+        {area === "inventory" && <Inventory {...props} onCommands={(id) => go("commands", id)} />}
+        {area === "commands" && <CommandStudio assetId={selected} onAsset={setSelected} onOpen={openDoc} />}
         {area === "risks" && <Risks {...props} />}
         {area === "architecture" && <Architecture {...props} onEdit={setArchitectureDraft} />}
         {area === "decisions" && <Decisions {...props} />}

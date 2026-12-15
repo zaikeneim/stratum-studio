@@ -1,0 +1,206 @@
+tech: postgresql
+title: PostgreSQL
+commands:
+  - id: pg-health
+    operation: health
+    title: Raggiungibilità e ruolo del server
+    purpose: Verificare che il server accetti connessioni e sapere se è primario o standby.
+    explanation: pg_isready controlla solo l'accettazione delle connessioni, senza autenticarsi; la query restituisce versione e stato di recovery (true su uno standby).
+    risk: read-only
+    privileges: login sul database; nessun privilegio speciale
+    impact: Nessuno.
+    versions: PostgreSQL 13+ (client della stessa major o più recente)
+    prerequisites: ['Password tramite prompt, file .pgpass o PGPASSWORD nel tuo ambiente, mai nello script']
+    expected: accepting connections, poi versione e f (primario) o t (standby).
+    interpretation: no response indica server spento o rete; rejecting connections indica avvio, arresto o recovery in corso.
+    errors:
+      - 'FATAL: no pg_hba.conf entry: host, utente o TLS non ammessi dalla configurazione del server.'
+    next: [pg-activity, pg-replication]
+    references:
+      - {title: pg_isready, url: 'https://www.postgresql.org/docs/current/app-pg-isready.html'}
+      - {title: System Information Functions, url: 'https://www.postgresql.org/docs/current/functions-info.html'}
+    steps:
+      - argv: [pg_isready, -h, '{host}', -p, '{port}', -d, '{database}']
+      - argv: [psql, -h, '{host}', -p, '{port}', -U, '{user}', -d, '{database}', -X, -c, 'select version(), pg_is_in_recovery()']
+
+  - id: pg-activity
+    operation: diagnostics
+    title: Sessioni attive e attese
+    purpose: Trovare query lunghe, sessioni in attesa e connessioni idle in transazione.
+    explanation: pg_stat_activity mostra una riga per processo con stato, evento di attesa e inizio della query corrente.
+    risk: read-only
+    privileges: ruolo pg_read_all_stats o pg_monitor per vedere le query degli altri utenti
+    impact: Nessuno.
+    versions: PostgreSQL 10+
+    expected: Le sessioni non idle ordinate per durata.
+    interpretation: idle in transaction a lungo trattiene lock e blocca il vacuum; wait_event_type Lock indica contesa (vedere pg-locks).
+    next: [pg-locks]
+    references:
+      - {title: The Cumulative Statistics System — pg_stat_activity, url: 'https://www.postgresql.org/docs/current/monitoring-stats.html#MONITORING-PG-STAT-ACTIVITY-VIEW'}
+    steps:
+      - argv: [psql, -h, '{host}', -p, '{port}', -U, '{user}', -d, '{database}', -X, -c, 'select pid, usename, state, wait_event_type, wait_event, now() - query_start as running_for, left(query, 80) as query from pg_stat_activity where state <> ''idle'' order by running_for desc nulls last limit 20']
+
+  - id: pg-locks
+    operation: troubleshooting
+    title: Sessioni bloccate e bloccanti
+    purpose: Identificare chi blocca chi prima di decidere un intervento.
+    explanation: pg_blocking_pids restituisce i processi che impediscono a una sessione di ottenere un lock.
+    risk: read-only
+    privileges: pg_monitor per vedere tutte le sessioni
+    impact: Nessuno.
+    versions: PostgreSQL 9.6+
+    expected: Nessuna riga se non ci sono blocchi.
+    interpretation: Una sessione che compare spesso come bloccante è la candidata da analizzare; terminarla (pg_terminate_backend) è una decisione separata e distruttiva per la sua transazione.
+    references:
+      - {title: pg_blocking_pids, url: 'https://www.postgresql.org/docs/current/functions-info.html'}
+      - {title: Explicit Locking, url: 'https://www.postgresql.org/docs/current/explicit-locking.html'}
+    steps:
+      - argv: [psql, -h, '{host}', -p, '{port}', -U, '{user}', -d, '{database}', -X, -c, 'select pid, pg_blocking_pids(pid) as blocked_by, state, now() - query_start as waiting, left(query, 80) as query from pg_stat_activity where cardinality(pg_blocking_pids(pid)) > 0']
+
+  - id: pg-replication
+    operation: status
+    title: Stato della replica in streaming
+    purpose: Verificare standby collegati, modalità sincrona e ritardo di replica.
+    explanation: Sul primario pg_stat_replication elenca gli standby con il ritardo di scrittura, flush e replay.
+    risk: read-only
+    privileges: pg_monitor
+    impact: Nessuno.
+    versions: PostgreSQL 10+
+    expected: Una riga per standby con state streaming.
+    interpretation: Nessuna riga su un primario significa nessuno standby collegato; replay_lag crescente indica standby in ritardo, quindi RPO peggiore in caso di failover.
+    next: [pg-health]
+    references:
+      - {title: pg_stat_replication, url: 'https://www.postgresql.org/docs/current/monitoring-stats.html#MONITORING-PG-STAT-REPLICATION-VIEW'}
+      - {title: Log-Shipping Standby Servers, url: 'https://www.postgresql.org/docs/current/warm-standby.html'}
+    steps:
+      - argv: [psql, -h, '{host}', -p, '{port}', -U, '{user}', -d, '{database}', -X, -c, 'select application_name, client_addr, state, sync_state, write_lag, flush_lag, replay_lag from pg_stat_replication']
+
+  - id: pg-size
+    operation: resources
+    title: Dimensioni di database e tabelle
+    purpose: Stimare volume dei dati e crescita per backup, storage e tempi di ripristino.
+    explanation: pg_database_size per database; pg_total_relation_size include indici e TOAST.
+    risk: read-only
+    privileges: CONNECT sui database misurati
+    impact: Nessuno.
+    versions: PostgreSQL 10+
+    expected: Dimensioni leggibili, le tabelle più grandi in testa.
+    interpretation: Il volume guida la scelta tra backup logico (tempi lineari nei dati) e fisico con WAL.
+    next: [pg-dump, pg-basebackup]
+    references:
+      - {title: Database Object Management Functions, url: 'https://www.postgresql.org/docs/current/functions-admin.html#FUNCTIONS-ADMIN-DBSIZE'}
+    steps:
+      - argv: [psql, -h, '{host}', -p, '{port}', -U, '{user}', -d, '{database}', -X, -c, 'select datname, pg_size_pretty(pg_database_size(datname)) from pg_database where datallowconn order by pg_database_size(datname) desc']
+      - argv: [psql, -h, '{host}', -p, '{port}', -U, '{user}', -d, '{database}', -X, -c, 'select relname, pg_size_pretty(pg_total_relation_size(relid)) from pg_statio_user_tables order by pg_total_relation_size(relid) desc limit 15']
+
+  - id: pg-dump
+    operation: backup
+    title: Backup logico di un database
+    purpose: Esportare un database in formato custom, ripristinabile in modo selettivo con pg_restore.
+    explanation: pg_dump legge uno snapshot consistente del database senza bloccare le scritture; non include ruoli e tablespace (oggetti globali), che vanno salvati con pg_dumpall --globals-only.
+    risk: read-only
+    privileges: SELECT su tutte le tabelle del database (owner o pg_read_all_data)
+    impact: Carico di lettura e I/O sul server per la durata del dump.
+    versions: client pg_dump della stessa major del server o più recente
+    prerequisites: [Spazio su disco per il file, File di backup fuori dal workspace di Stratum]
+    expected: Il file di backup; nessun output in caso di successo.
+    interpretation: Un dump non è verificato finché non è stato ripristinato; il punto di ripristino è l'inizio del dump (RPO pari all'intervallo tra dump).
+    errors:
+      - 'server version mismatch: usare un pg_dump di versione uguale o superiore al server.'
+      - 'permission denied for table: il ruolo non legge tutte le tabelle.'
+    next: [pg-restore-list, pg-globals]
+    references:
+      - {title: pg_dump, url: 'https://www.postgresql.org/docs/current/app-pgdump.html'}
+      - {title: SQL Dump, url: 'https://www.postgresql.org/docs/current/backup-dump.html'}
+    steps:
+      - argv: [pg_dump, -h, '{host}', -p, '{port}', -U, '{user}', -d, '{database}', --format=custom, '--file={backup_file}']
+
+  - id: pg-globals
+    operation: backup
+    title: Backup degli oggetti globali
+    purpose: Salvare ruoli e tablespace, che pg_dump non include.
+    explanation: pg_dumpall --globals-only esporta solo gli oggetti di cluster; --no-role-passwords evita di leggere gli hash delle password (richiesto se non si è superuser).
+    risk: read-only
+    privileges: superuser per esportare anche le password; altrimenti --no-role-passwords
+    impact: Nessuno.
+    versions: PostgreSQL 10+
+    expected: Un file SQL con CREATE ROLE e GRANT.
+    interpretation: Senza questo file un ripristino su un server nuovo fallisce per ruoli mancanti.
+    references:
+      - {title: pg_dumpall, url: 'https://www.postgresql.org/docs/current/app-pg-dumpall.html'}
+    steps:
+      - argv: [pg_dumpall, -h, '{host}', -p, '{port}', -U, '{user}', --globals-only, --no-role-passwords, '--file={backup_file}']
+
+  - id: pg-restore-list
+    operation: restore
+    title: Verifica del contenuto di un backup
+    purpose: Leggere l'indice di un dump custom prima di un ripristino.
+    explanation: pg_restore --list non si collega al server; mostra gli oggetti contenuti nell'archivio.
+    risk: read-only
+    privileges: nessuno, solo lettura del file
+    impact: Nessuno.
+    versions: client della stessa major del dump o più recente
+    expected: Elenco di schemi, tabelle, dati e indici.
+    interpretation: Un errore di lettura indica file corrotto o troncato; la lista non prova che il ripristino funzioni.
+    next: [pg-restore]
+    references:
+      - {title: pg_restore, url: 'https://www.postgresql.org/docs/current/app-pgrestore.html'}
+    steps:
+      - argv: [pg_restore, --list, '{backup_file}']
+
+  - id: pg-restore
+    operation: restore
+    title: Ripristino di un database da backup logico
+    purpose: Ripristinare un dump custom in un database, sostituendo gli oggetti esistenti.
+    explanation: --clean --if-exists elimina gli oggetti prima di ricrearli; --no-owner assegna gli oggetti all'utente che ripristina. Ripristinare prima in un database nuovo o di prova quando possibile.
+    risk: destructive
+    privileges: owner degli oggetti o superuser nel database di destinazione
+    impact: Gli oggetti presenti nel dump vengono eliminati e ricreati; i dati scritti dopo il dump vanno persi.
+    versions: pg_restore della stessa major del dump o più recente
+    prerequisites: [Backup del database di destinazione, Applicazioni ferme o in manutenzione, Oggetti globali già presenti (pg-globals)]
+    expected: Nessun errore; eventuali avvisi su oggetti già assenti.
+    interpretation: Verificare conteggi e funzionalità dopo il ripristino; il tempo misurato concorre all'RTO.
+    errors:
+      - 'role does not exist: ripristinare prima gli oggetti globali.'
+    next: [pg-size]
+    rollback: Nessun rollback automatico; serve un backup del database di destinazione preso prima del ripristino.
+    references:
+      - {title: pg_restore, url: 'https://www.postgresql.org/docs/current/app-pgrestore.html'}
+    steps:
+      - argv: [pg_restore, -h, '{host}', -p, '{port}', -U, '{user}', -d, '{database}', --clean, --if-exists, --no-owner, '{backup_file}']
+
+  - id: pg-basebackup
+    operation: backup
+    title: Backup fisico del cluster
+    purpose: Copia fisica dell'intero cluster, base per standby e Point-in-Time Recovery con archivio WAL.
+    explanation: pg_basebackup copia i file del cluster tramite il protocollo di replica; -X stream include i WAL necessari a rendere consistente la copia; formato tar compresso con progresso.
+    risk: read-only
+    privileges: ruolo con attributo REPLICATION e voce replication in pg_hba.conf
+    impact: I/O e rete sul server per la durata della copia; usa uno slot di connessione walsender.
+    versions: PostgreSQL 13+; backup incrementali da PostgreSQL 17 con --incremental
+    prerequisites: [Cartella di destinazione vuota, 'Per il PITR serve anche l''archivio continuo dei WAL (archive_mode e archive_command, o strumenti come pgBackRest)']
+    expected: base.tar.gz e pg_wal.tar.gz nella cartella.
+    interpretation: Senza archivio WAL il ripristino torna solo al momento del backup.
+    errors:
+      - 'no pg_hba.conf entry for replication connection: manca la regola replication.'
+    references:
+      - {title: pg_basebackup, url: 'https://www.postgresql.org/docs/current/app-pgbasebackup.html'}
+      - {title: Continuous Archiving and PITR, url: 'https://www.postgresql.org/docs/current/continuous-archiving.html'}
+    steps:
+      - argv: [pg_basebackup, -h, '{host}', -p, '{port}', -U, '{user}', -D, '{backup_dir}', -F, tar, -z, -X, stream, -P]
+
+  - id: pg-archiving
+    operation: config
+    title: Configurazione di WAL e archiviazione
+    purpose: Verificare i parametri che determinano PITR, replica e RPO.
+    explanation: archive_mode e archive_timeout governano l'archiviazione continua; wal_level deve essere almeno replica. Non legge archive_command, che può contenere credenziali.
+    risk: read-only
+    privileges: pg_read_all_settings o pg_monitor
+    impact: Nessuno.
+    versions: PostgreSQL 10+
+    expected: Un valore per ciascun parametro.
+    interpretation: archive_mode off significa niente PITR; archive_timeout alto allunga l'RPO nei periodi con poche scritture.
+    references:
+      - {title: Write Ahead Log settings, url: 'https://www.postgresql.org/docs/current/runtime-config-wal.html'}
+    steps:
+      - argv: [psql, -h, '{host}', -p, '{port}', -U, '{user}', -d, '{database}', -X, -c, 'select name, setting, unit from pg_settings where name in (''wal_level'', ''archive_mode'', ''archive_timeout'', ''max_wal_senders'', ''synchronous_standby_names'', ''summarize_wal'')']

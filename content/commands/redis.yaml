@@ -1,0 +1,74 @@
+tech: redis
+title: Redis
+commands:
+  - id: redis-health
+    operation: health
+    title: Raggiungibilità e ruolo
+    purpose: Verificare che Redis risponda e se è master o replica.
+    explanation: PING verifica la connessione; INFO replication mostra ruolo, repliche collegate e offset.
+    risk: read-only
+    privileges: comandi ping e info consentiti dall'ACL
+    impact: Nessuno.
+    versions: Redis 6+ (ACL), redis-cli
+    prerequisites: [Password tramite variabile REDISCLI_AUTH nel tuo ambiente, mai sulla riga di comando]
+    expected: PONG e role:master o role:slave.
+    interpretation: master_link_status:down su una replica indica replica interrotta.
+    next: [redis-persistence]
+    references:
+      - {title: redis-cli, url: 'https://redis.io/docs/latest/develop/tools/cli/'}
+      - {title: INFO, url: 'https://redis.io/docs/latest/commands/info/'}
+    steps:
+      - argv: [redis-cli, -h, '{host}', -p, '{port}', PING]
+      - argv: [redis-cli, -h, '{host}', -p, '{port}', INFO, replication]
+
+  - id: redis-persistence
+    operation: backup
+    title: Configurazione e stato della persistenza
+    purpose: Verificare RDB e AOF, ultimo salvataggio riuscito ed errori.
+    explanation: INFO persistence riporta rdb_last_bgsave_status, rdb_last_save_time e aof_enabled.
+    risk: read-only
+    privileges: comando info
+    impact: Nessuno.
+    versions: Redis 6+
+    expected: rdb_last_bgsave_status:ok e, se attivo, aof_last_write_status:ok.
+    interpretation: Senza RDB né AOF un riavvio perde tutti i dati; con solo RDB si perdono le scritture dall'ultimo snapshot.
+    next: [redis-bgsave]
+    references:
+      - {title: Redis persistence, url: 'https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/'}
+    steps:
+      - argv: [redis-cli, -h, '{host}', -p, '{port}', INFO, persistence]
+
+  - id: redis-bgsave
+    operation: backup
+    title: Snapshot RDB su richiesta
+    purpose: Forzare uno snapshot prima di una manutenzione.
+    explanation: BGSAVE avvia un processo figlio che scrive dump.rdb; LASTSAVE restituisce l'istante dell'ultimo salvataggio riuscito.
+    risk: reversible
+    privileges: comando bgsave
+    impact: Il fork raddoppia temporaneamente le pagine di memoria modificate; su istanze grandi può causare latenza.
+    versions: Redis 6+
+    prerequisites: [Memoria libera sufficiente per il fork]
+    expected: Background saving started, poi un LASTSAVE più recente.
+    interpretation: Copiare dump.rdb fuori dal server per avere un backup; lo snapshot locale da solo non protegge dalla perdita del disco.
+    rollback: Non modifica i dati; il file dump.rdb precedente viene sostituito.
+    references:
+      - {title: BGSAVE, url: 'https://redis.io/docs/latest/commands/bgsave/'}
+    steps:
+      - argv: [redis-cli, -h, '{host}', -p, '{port}', BGSAVE]
+      - argv: [redis-cli, -h, '{host}', -p, '{port}', LASTSAVE]
+
+  - id: redis-slowlog
+    operation: performance
+    title: Comandi lenti
+    purpose: Trovare i comandi che superano la soglia di slowlog.
+    explanation: SLOWLOG GET restituisce gli ultimi comandi lenti con durata in microsecondi.
+    risk: read-only
+    privileges: comando slowlog
+    impact: Nessuno.
+    versions: Redis 6+
+    expected: Elenco, spesso vuoto.
+    interpretation: KEYS, SMEMBERS su insiemi grandi o script Lua lunghi bloccano il thread principale.
+    references:
+      - {title: SLOWLOG GET, url: 'https://redis.io/docs/latest/commands/slowlog-get/'}
+    steps:
+      - argv: [redis-cli, -h, '{host}', -p, '{port}', SLOWLOG, GET, '20']

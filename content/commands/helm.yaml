@@ -1,0 +1,96 @@
+tech: helm
+title: Helm
+commands:
+  - id: helm-status
+    operation: status
+    title: Stato e storico di una release
+    purpose: Conoscere lo stato dell'ultima installazione o aggiornamento e le revisioni disponibili per il rollback.
+    explanation: status mostra stato, revisione e note della release; history elenca le revisioni con chart, app version e descrizione.
+    risk: read-only
+    privileges: lettura dei Secret di tipo helm.sh/release.v1 nel namespace (storage predefinito di Helm 3)
+    impact: Nessuno.
+    versions: Helm 3
+    expected: STATUS deployed e un elenco di revisioni.
+    interpretation: failed o pending-upgrade indicano un aggiornamento interrotto; pending-* blocca i successivi upgrade finché non si risolve.
+    errors:
+      - 'release: not found: nome o namespace errati.'
+    next: [helm-rollback, helm-upgrade-dry-run]
+    references:
+      - {title: helm status, url: 'https://helm.sh/docs/helm/helm_status/'}
+      - {title: helm history, url: 'https://helm.sh/docs/helm/helm_history/'}
+    steps:
+      - argv: [helm, --kube-context, '{context}', -n, '{namespace}', status, '{release}']
+      - argv: [helm, --kube-context, '{context}', -n, '{namespace}', history, '{release}', --max, '10']
+
+  - id: helm-values
+    operation: config
+    title: Values applicati a una release
+    purpose: Leggere i values effettivi dell'ultima revisione per confrontarli con quelli versionati.
+    explanation: get values restituisce i values forniti dall'utente; con --all anche quelli calcolati dai default del chart.
+    risk: read-only
+    privileges: lettura dei Secret della release
+    impact: Nessuno sul cluster. I values possono contenere segreti in chiaro; non salvarli nel workspace.
+    versions: Helm 3
+    expected: YAML dei values.
+    interpretation: Differenze con i file nel repository indicano modifiche manuali (drift).
+    references:
+      - {title: helm get values, url: 'https://helm.sh/docs/helm/helm_get_values/'}
+    steps:
+      - argv: [helm, --kube-context, '{context}', -n, '{namespace}', get, values, '{release}', -o, yaml]
+
+  - id: helm-upgrade-dry-run
+    operation: upgrade
+    title: Anteprima di un aggiornamento
+    purpose: Verificare il risultato di un upgrade senza applicarlo.
+    explanation: --dry-run=server rende il chart e lo valida contro l'API server, senza creare risorse; non sostituisce il test del rilascio.
+    risk: read-only
+    privileges: lettura della release e permessi di validazione lato server sulle risorse del chart
+    impact: Nessuna modifica; contatta l'API server.
+    versions: Helm 3.13+ per --dry-run=server
+    expected: I manifest che verrebbero applicati, senza errori.
+    interpretation: Errori di validazione indicano campi non supportati dalla versione del cluster o conflitti di proprietà delle risorse.
+    next: [helm-upgrade]
+    references:
+      - {title: helm upgrade, url: 'https://helm.sh/docs/helm/helm_upgrade/'}
+    steps:
+      - argv: [helm, --kube-context, '{context}', -n, '{namespace}', upgrade, '{release}', '{chart}', --dry-run=server]
+
+  - id: helm-upgrade
+    operation: upgrade
+    title: Aggiornamento atomico di una release
+    purpose: Applicare una nuova versione del chart con ritorno automatico alla revisione precedente se fallisce.
+    explanation: --atomic attende che le risorse siano pronte e, in caso di errore o timeout, esegue il rollback.
+    risk: reversible
+    privileges: create, patch e delete sulle risorse del chart nel namespace
+    impact: Rollout dei workload del chart; migrazioni o hook del chart possono avere effetti non reversibili.
+    versions: Helm 3
+    prerequisites: [Anteprima eseguita con helm-upgrade-dry-run, Values versionati nel repository]
+    expected: Release "NOME" has been upgraded.
+    interpretation: 'Un rollback automatico lascia la release alla revisione precedente: leggere la causa con helm-status ed eventi.'
+    errors:
+      - 'another operation (install/upgrade/rollback) is in progress: release in stato pending.'
+    next: [helm-status]
+    rollback: helm rollback alla revisione precedente (helm-rollback); gli hook e le migrazioni del chart vanno valutati a parte.
+    references:
+      - {title: helm upgrade, url: 'https://helm.sh/docs/helm/helm_upgrade/'}
+    steps:
+      - argv: [helm, --kube-context, '{context}', -n, '{namespace}', upgrade, '{release}', '{chart}', --atomic, --timeout, 10m]
+
+  - id: helm-rollback
+    operation: rollback
+    title: Rollback di una release
+    purpose: Tornare a una revisione precedente della release.
+    explanation: Crea una nuova revisione con il contenuto della revisione indicata; non annulla migrazioni di dati eseguite dagli hook.
+    risk: reversible
+    privileges: create, patch e delete sulle risorse del chart
+    impact: Rollout dei workload alla configurazione precedente.
+    versions: Helm 3
+    prerequisites: [Revisione scelta con helm-status]
+    expected: Rollback was a success!
+    interpretation: Verificare i workload dopo il rollback; un errore lascia la release in stato failed.
+    next: [helm-status]
+    rollback: Un nuovo rollback alla revisione da cui si è partiti.
+    references:
+      - {title: helm rollback, url: 'https://helm.sh/docs/helm/helm_rollback/'}
+    steps:
+      - argv: [helm, --kube-context, '{context}', -n, '{namespace}', rollback, '{release}', '{revision}', --wait, --timeout, 10m]

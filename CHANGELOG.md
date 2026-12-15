@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [SemVer](https://semver.org/lang/it/).
 
+## [1.1.0] - 2026-12-15
+
+### Aggiunto
+- Command Studio: catalogo dichiarativo di 59 comandi (Kubernetes, Helm, PostgreSQL, MongoDB, RabbitMQ, AWS, Docker, Redis, Terraform) con scopo, rischio a quattro livelli, privilegi, output atteso, errori, rollback e riferimenti ufficiali.
+- Parametri dei comandi dai fatti dell'asset, con origine visibile e modificabili senza toccare l'inventario.
+- Export dei comandi in Bash, PowerShell e Markdown, con destinazione dichiarata, arresto sui parametri mancanti e conferma prima delle modifiche. Nessuna esecuzione.
+- Export runbook PDF A4 2-up (due A5 per foglio in ordine di lettura).
+- Assessment e piano: `docs/CURRENT_STATE.md`, `TARGET_ARCHITECTURE.md`, `IMPLEMENTATION_ROADMAP.md`, `ARCHITECTURE_DECISIONS.md`, `FEATURE_MATRIX.md`.
+
 ## [1.0.0] - 2026-12-15
 
 ### Aggiunto

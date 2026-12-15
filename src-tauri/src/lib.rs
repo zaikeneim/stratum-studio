@@ -1,5 +1,6 @@
 mod architecture;
 mod backup;
+mod commands;
 mod doc;
 mod edit;
 mod export;
@@ -128,6 +129,47 @@ async fn workspace_restore(app: AppHandle, state: State<'_, AppState>, archive: 
     let report = tauri::async_runtime::spawn_blocking(move || backup::restore(Path::new(&archive), &target)).await.map_err(|e| e.to_string())??;
     let status = load(&app, &state, Path::new(&path))?;
     Ok((report, status))
+}
+
+/// Command Studio catalog (SPEC §4.12): bundled, read-only.
+#[tauri::command]
+fn commands_catalog() -> Result<&'static [commands::Tech], String> {
+    commands::catalog()
+}
+
+/// Parameters known from an inventory asset, with their origin.
+#[tauri::command]
+fn commands_params(state: State<AppState>, asset_id: String) -> Result<commands::AssetParams, String> {
+    with_ws(&state, |ws| {
+        let d = ws.index.get(&asset_id)?.filter(|d| d.kind == "asset").ok_or_else(|| format!("asset non trovato: {asset_id}"))?;
+        Ok(commands::from_asset(&d.meta))
+    })
+}
+
+#[tauri::command]
+fn commands_render(ids: Vec<String>, params: std::collections::BTreeMap<String, String>) -> Result<Vec<commands::Rendered>, String> {
+    ids.iter().map(|id| commands::render(id, &params)).collect()
+}
+
+/// Writes the selected commands as a Bash or PowerShell script or a Markdown document. Never runs them.
+#[tauri::command]
+fn commands_export(
+    app: AppHandle,
+    path: String,
+    format: commands::ScriptFormat,
+    ids: Vec<String>,
+    params: std::collections::BTreeMap<String, String>,
+    title: String,
+    environments: Vec<String>,
+) -> Result<(), String> {
+    let ext = format.extension();
+    if !path.to_ascii_lowercase().ends_with(&format!(".{ext}")) {
+        return Err(format!("il file deve avere estensione .{ext}"));
+    }
+    let version = app.package_info().version.to_string();
+    let now = exec::utc_now().1;
+    let req = commands::ScriptRequest { ids: &ids, params: &params, title: &title, environments: &environments, generated_at: &now, app_version: &version };
+    edit::write_atomic(Path::new(&path), &commands::script(format, &req)?)
 }
 
 #[tauri::command]
@@ -456,6 +498,10 @@ pub fn run() {
             workspace_close,
             workspace_backup,
             workspace_restore,
+            commands_catalog,
+            commands_params,
+            commands_render,
+            commands_export,
             doc_list,
             doc_get,
             search,

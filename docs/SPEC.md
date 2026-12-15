@@ -389,6 +389,18 @@ Stessi principi di §4.9: richieste fisse scelte dal backend, mai dalla UI; sani
 
 *Ripristina da backup…* scrive solo in una cartella vuota o nuova e poi la apre come workspace, con lo stesso tipo (`personal`/`company`) del backup. Accetta solo i file dichiarati nel manifest con dimensione e checksum uguali; rifiuta percorsi assoluti, con `..` o con lettere di unità, link, file esclusi, file non dichiarati o mancanti, archivi oltre 4 GiB o 100 000 file. Un ripristino fallito non lascia niente nella cartella.
 
+### 4.12 Command Studio (v1.1)
+
+Comandi operativi generati da un catalogo dichiarativo incluso nell'app (`content/commands/<tecnologia>.yaml`, 59 comandi per Kubernetes, Helm, PostgreSQL, MongoDB, RabbitMQ, AWS, Docker, Redis, Terraform). Stratum **non esegue** i comandi: li mostra, li copia e li esporta.
+
+Ogni voce ha id stabile, operazione (`discovery`, `diagnostics`, `status`, `logs`, `resources`, `troubleshooting`, `dependencies`, `backup`, `restore`, `health`, `upgrade`, `rollout`, `rollback`, `failover`, `config`, `performance`, `security`), rischio a quattro livelli (`read-only`, `reversible`, `potentially-destructive`, `destructive`), scopo, spiegazione, privilegi, impatto, versioni, prerequisiti, output atteso, interpretazione, errori comuni, comandi successivi, rollback (obbligatorio se non sola lettura), riferimenti ufficiali `https` e passi come vettori di argomenti con segnaposto `{param}` da un elenco chiuso. Il catalogo è validato al caricamento: parametri sconosciuti, virgolette doppie negli argomenti (non passano integre a PowerShell 5.1), caratteri di controllo, riferimenti mancanti o successivi inesistenti lo rendono non valido.
+
+**Parametri.** Presi solo da fatti dell'asset: `source_ref` rilevato (contesto, namespace, tipo e nome del workload; host e porta; regione, cluster EKS, istanza RDS), `cluster`, `namespace`, `region`, `helm_chart`. Nessuna deduzione dai nomi; il contesto kubectl derivato dal nome del cluster è segnalato come da verificare. L'utente può modificarli nella vista senza cambiare l'asset. Valori con caratteri di controllo o oltre 512 caratteri sono rifiutati.
+
+**Resa.** Bash: parola nuda solo con caratteri sicuri, altrimenti apici singoli con `'\''`. PowerShell: parola nuda solo con `[A-Za-z0-9_./:=+-]`, altrimenti letterale tra apici singoli con `''`. Un valore non può diventare sintassi di shell. Un parametro mancante resta un segnaposto `<nome>`. L'output su file usa `>` in Bash e `Out-File -Encoding utf8` in PowerShell, solo per testo.
+
+**Export.** `.sh`, `.ps1` o `.md` (estensione verificata). Gli script riportano destinazione (ambiente, contesto, namespace, profilo, regione, host), avvertono se l'ambiente è `prod` e ci sono modifiche, si fermano prima del primo comando se mancano parametri, chiedono conferma prima di ogni comando non in sola lettura e, in PowerShell, si fermano al primo codice di uscita non zero. Il Markdown include metadati, entrambe le shell e i riferimenti. Nessuna credenziale: gli strumenti la chiedono o la leggono dall'ambiente dell'utente (`.pgpass`, `REDISCLI_AUTH`, profilo AWS).
+
 ## 5. Import del Pocket Runbook
 
 Il Production Engineering Pocket Runbook v1.1.0 (PDF) è la base del Runbook Studio. Migrazione in due passi:
@@ -499,6 +511,8 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 | **v0.8 Live Discovery** | Connettori read-only Kubernetes e SonarQube, Quality & Reliability | §9.7 |
 | **v0.9 Connettori** | AWS/EKS, Rancher, PostgreSQL, MongoDB, RabbitMQ in sola lettura | §9.8 |
 | **v1.0 Production Release** | Hardening, installer, backup workspace, CI su 3 OS, documentazione | §9.9 |
+| **v1.1 Command Studio** | Assessment per la nuova specifica, Command Studio, export PDF A4 2-up | §9.10 |
+| v1.2 e successive | Vedi [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) | |
 
 ## 9. Criteri di accettazione v0.1
 
@@ -607,6 +621,15 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 4. `npm run tauri build` produce gli installer Windows (NSIS per utente, senza privilegi di amministratore, e MSI).
 5. CI: test, clippy e build su Windows, macOS e Linux; `npm audit` e `cargo audit`. Release: installer per i 3 OS da tag, firmati quando i segreti di firma sono configurati.
 6. `cargo test`, `npm test`, build e test desktop Windows verdi.
+
+## 9.10 Criteri di accettazione v1.1
+
+1. Da una scheda asset, *Comandi operativi* apre Command Studio con le tecnologie dell'asset preselezionate e i parametri presi dai suoi fatti, con l'origine di ciascuno.
+2. I comandi resi in Bash e PowerShell non permettono a un valore di diventare sintassi di shell; nessun comando contiene credenziali.
+3. Un parametro mancante è visibile come segnaposto; gli script esportati si fermano prima del primo comando; i comandi che modificano chiedono conferma; in produzione compare un avviso.
+4. Il catalogo incluso è valido (parametri noti, rollback per le modifiche, riferimenti ufficiali) e copre Kubernetes, Helm, PostgreSQL, MongoDB, RabbitMQ, AWS, Docker, Redis, Terraform.
+5. L'export runbook offre A4 2-up: fogli A4 orizzontali con due pagine A5 in ordine di lettura, distinto dal booklet.
+6. `cargo test`, `npm test`, build e test desktop verdi.
 
 ## 10. Fuori scope dichiarato
 

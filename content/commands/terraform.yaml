@@ -1,0 +1,70 @@
+tech: terraform
+title: Terraform
+commands:
+  - id: tf-validate
+    operation: config
+    title: Validazione della configurazione
+    purpose: Verificare sintassi e coerenza interna di un modulo senza accedere al backend.
+    explanation: init -backend=false scarica i provider senza toccare lo state remoto; validate controlla la configurazione.
+    risk: read-only
+    privileges: nessuno verso il cloud
+    impact: Crea .terraform/ nella cartella del modulo.
+    versions: Terraform 1.5+
+    expected: Success! The configuration is valid.
+    interpretation: validate non verifica valori, permessi né esistenza delle risorse.
+    next: [tf-plan]
+    references:
+      - {title: terraform validate, url: 'https://developer.hashicorp.com/terraform/cli/commands/validate'}
+    steps:
+      - argv: [terraform, '-chdir={tf_dir}', init, -backend=false]
+      - argv: [terraform, '-chdir={tf_dir}', validate]
+
+  - id: tf-plan
+    operation: upgrade
+    title: Piano delle modifiche
+    purpose: Vedere cosa cambierebbe un apply, senza applicarlo.
+    explanation: plan confronta configurazione, state e risorse reali; -detailed-exitcode restituisce 2 se ci sono modifiche. Il piano non viene salvato su file perché può contenere valori sensibili.
+    risk: read-only
+    privileges: lettura delle risorse e dello state remoto; lock dello state
+    impact: Prende il lock dello state per la durata del comando.
+    versions: Terraform 1.5+
+    prerequisites: [Backend e credenziali configurati nel tuo ambiente]
+    expected: 'Plan: N to add, N to change, N to destroy, oppure No changes.'
+    interpretation: Ogni destroy inatteso va capito prima di qualsiasi apply; replace di risorse con dati (database, volumi) significa perdita di dati.
+    next: [tf-drift]
+    references:
+      - {title: terraform plan, url: 'https://developer.hashicorp.com/terraform/cli/commands/plan'}
+    steps:
+      - argv: [terraform, '-chdir={tf_dir}', plan, -detailed-exitcode, -lock-timeout=60s]
+
+  - id: tf-drift
+    operation: config
+    title: Rilevamento del drift
+    purpose: Scoprire modifiche fatte fuori da Terraform.
+    explanation: plan -refresh-only confronta lo state con le risorse reali senza proporre modifiche alla configurazione.
+    risk: read-only
+    privileges: lettura delle risorse e dello state
+    impact: Lock dello state per la durata del comando.
+    versions: Terraform 1.5+
+    expected: No changes, oppure le differenze rilevate.
+    interpretation: 'Differenze indicano modifiche manuali: decidere se riportarle nel codice o annullarle.'
+    references:
+      - {title: Refresh-only mode, url: 'https://developer.hashicorp.com/terraform/cli/commands/plan#planning-modes'}
+    steps:
+      - argv: [terraform, '-chdir={tf_dir}', plan, -refresh-only, -detailed-exitcode, -lock-timeout=60s]
+
+  - id: tf-state-list
+    operation: discovery
+    title: Risorse nello state
+    purpose: Elencare le risorse gestite da una configurazione.
+    explanation: state list legge lo state e stampa gli indirizzi delle risorse, senza valori.
+    risk: read-only
+    privileges: lettura dello state
+    impact: Nessuno.
+    versions: Terraform 1.5+
+    expected: Un indirizzo di risorsa per riga.
+    interpretation: Utile per l'inventario; non copiare lo state nel workspace.
+    references:
+      - {title: terraform state list, url: 'https://developer.hashicorp.com/terraform/cli/commands/state/list'}
+    steps:
+      - argv: [terraform, '-chdir={tf_dir}', state, list]

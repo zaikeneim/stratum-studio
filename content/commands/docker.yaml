@@ -1,0 +1,53 @@
+tech: docker
+title: Docker
+commands:
+  - id: docker-status
+    operation: status
+    title: Stato e salute di un container
+    purpose: Verificare stato, riavvii e health check di un container.
+    explanation: ps mostra lo stato; inspect estrae stato, riavvii e l'esito dell'health check definito nell'immagine o nel Compose.
+    risk: read-only
+    privileges: accesso al demone Docker
+    impact: Nessuno.
+    versions: Docker Engine 20.10+
+    expected: Stato running e, se l'immagine definisce un health check, Status healthy; null se non c'è health check.
+    interpretation: unhealthy indica health check fallito; RestartCount crescente indica crash ripetuti.
+    next: [docker-logs]
+    references:
+      - {title: docker container inspect, url: 'https://docs.docker.com/reference/cli/docker/container/inspect/'}
+      - {title: docker container ls, url: 'https://docs.docker.com/reference/cli/docker/container/ls/'}
+    steps:
+      - argv: [docker, ps, --all, --filter, 'name={container}']
+      - argv: [docker, inspect, --format, '{{.State.Status}} restarts={{.RestartCount}} health={{json .State.Health}}', '{container}']
+
+  - id: docker-logs
+    operation: logs
+    title: Log di un container
+    purpose: Leggere le ultime righe di log con timestamp.
+    explanation: docker logs legge stdout e stderr registrati dal driver di log.
+    risk: read-only
+    privileges: accesso al demone Docker
+    impact: Nessuno.
+    versions: Docker Engine 20.10+
+    expected: Ultime 200 righe.
+    interpretation: Con driver di log diversi da json-file o local i log possono non essere leggibili da qui.
+    references:
+      - {title: docker container logs, url: 'https://docs.docker.com/reference/cli/docker/container/logs/'}
+    steps:
+      - argv: [docker, logs, --timestamps, --tail, '200', '{container}']
+
+  - id: docker-stats
+    operation: resources
+    title: Consumo di risorse
+    purpose: Confrontare CPU e memoria del container con i limiti.
+    explanation: stats --no-stream restituisce una sola lettura.
+    risk: read-only
+    privileges: accesso al demone Docker
+    impact: Nessuno.
+    versions: Docker Engine 20.10+
+    expected: Una riga con CPU, memoria e limite.
+    interpretation: MEM USAGE vicino a LIMIT porta a OOM kill.
+    references:
+      - {title: docker container stats, url: 'https://docs.docker.com/reference/cli/docker/container/stats/'}
+    steps:
+      - argv: [docker, stats, --no-stream, '{container}']

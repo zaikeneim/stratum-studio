@@ -13,6 +13,7 @@ interface Props {
   onEdit: (kind: EditableKind, doc: Doc | undefined, existingIds: string[]) => void;
   onImport: (kind: DocKind) => void;
   refresh: unknown;
+  onCommands?: (assetId: string) => void;
 }
 
 function useKind(kind: DocKind, refresh: unknown): Summary[] {
@@ -90,7 +91,7 @@ function Relations({ id, assets, risks, onSelect, onOpen }: { id: string; assets
   );
 }
 
-export function Inventory({ selected, onSelect, onOpen, onEdit, onImport, refresh }: Props) {
+export function Inventory({ selected, onSelect, onOpen, onEdit, onImport, refresh, onCommands }: Props) {
   const assets = useKind("asset", refresh);
   const risks = useKind("risk", refresh);
   const [filter, setFilter] = useState(EMPTY_INVENTORY_FILTER);
@@ -177,6 +178,11 @@ export function Inventory({ selected, onSelect, onOpen, onEdit, onImport, refres
         <main className="flex-1 overflow-y-auto">
           {selected && assets.some((a) => a.id === selected) ? (
             <DocView id={selected} onOpen={onOpen} refresh={refresh} onEdit={(d) => onEdit("asset", d, assets.map((a) => a.id))}>
+              {onCommands && (
+                <button onClick={() => onCommands(selected)} className="mt-6 rounded border border-stone-300 bg-white px-3 py-1 text-sm hover:border-teal-600">
+                  Comandi operativi per questo asset →
+                </button>
+              )}
               <Relations id={selected} assets={assets} risks={risks} onSelect={onSelect} onOpen={onOpen} />
             </DocView>
           ) : (

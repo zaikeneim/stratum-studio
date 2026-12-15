@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { ArchitectureChange, ArchitectureMeta, Finding } from "./lib/architecture";
 import type { Analysis, Listing, TemplateInfo } from "./lib/infra";
 import type { Doctor, Lab, StageResult } from "./lib/lab";
+import type { AssetParams, Rendered, ScriptFormat, Tech } from "./lib/commands";
 import type { Connection, ConnectionView, Snapshot } from "./lib/discovery";
 import type { BackupReport, Bump, Doc, DocKind, ExportFormat, Hit, ImportReport, Meta, Recent, RestoreReport, Status, Summary, WorkspaceKind } from "./types";
 
@@ -13,6 +14,11 @@ export const api = {
   workspaceStatus: () => invoke<Status | null>("workspace_status"),
   workspaceClose: () => invoke<void>("workspace_close"),
   workspaceBackup: (path: string) => invoke<BackupReport>("workspace_backup", { path }),
+  commandsCatalog: () => invoke<Tech[]>("commands_catalog"),
+  commandsParams: (assetId: string) => invoke<AssetParams>("commands_params", { assetId }),
+  commandsRender: (ids: string[], params: Record<string, string>) => invoke<Rendered[]>("commands_render", { ids, params }),
+  commandsExport: (path: string, format: ScriptFormat, ids: string[], params: Record<string, string>, title: string, environments: string[]) =>
+    invoke<void>("commands_export", { path, format, ids, params, title, environments }),
   workspaceRestore: (archive: string, path: string) => invoke<[RestoreReport, Status]>("workspace_restore", { archive, path }),
   docList: (kind: DocKind) => invoke<Summary[]>("doc_list", { kind }),
   docGet: (id: string) => invoke<Doc>("doc_get", { id }),

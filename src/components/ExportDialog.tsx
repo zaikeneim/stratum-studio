@@ -7,6 +7,7 @@ import type { ExportFormat } from "../types";
 const FORMATS: { id: ExportFormat; label: string; hint: string }[] = [
   { id: "a5", label: "PDF A5 tascabile", hint: "Una pagina A5 per facciata." },
   { id: "booklet", label: "Booklet A4", hint: "Pagine A5 imposte due per foglio A4. Stampa fronte-retro, capovolgi sul lato corto, piega a metà e pinza." },
+  { id: "a4-2up", label: "A4 2-up", hint: "Due pagine A5 affiancate per foglio A4 orizzontale, in ordine di lettura: stampa e taglia a metà. Non è un libretto." },
   { id: "a4", label: "PDF A4", hint: "Manuale operativo tradizionale." },
 ];
 

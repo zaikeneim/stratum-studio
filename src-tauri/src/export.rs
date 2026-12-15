@@ -1,5 +1,5 @@
-//! Runbook export to PDF via embedded Typst (SPEC §5.2): A5 pocket,
-//! A4, and A4 booklet (A5 pages imposed two-up for saddle stitching).
+//! Runbook export to PDF via embedded Typst (SPEC §5.2): A5 pocket, A4, A4 2-up (A5 pages side by
+//! side in reading order, to print and cut) and A4 booklet (A5 pages imposed for saddle stitching).
 //! Offline: fonts come from typst-assets, no package downloads.
 
 use crate::doc::Doc;
@@ -22,6 +22,9 @@ pub enum Format {
     A5,
     A4,
     Booklet,
+    /// Two A5 pages per landscape A4 side in reading order (1|2, 3|4…): not a booklet.
+    #[serde(rename = "a4-2up")]
+    TwoUp,
 }
 
 pub struct Cover<'a> {
@@ -346,12 +349,17 @@ pub fn booklet_slots(pages: usize) -> Vec<(Option<usize>, Option<usize>)> {
         .collect()
 }
 
-fn booklet_source(pages: usize) -> String {
+/// Reading-order 2-up: pages 1|2, 3|4…; an odd last page leaves the right half blank.
+pub fn two_up_slots(pages: usize) -> Vec<(Option<usize>, Option<usize>)> {
+    (0..pages.div_ceil(2).max(1)).map(|s| (Some(2 * s + 1).filter(|p| *p <= pages), Some(2 * s + 2).filter(|p| *p <= pages))).collect()
+}
+
+fn imposed_source(slots: Vec<(Option<usize>, Option<usize>)>) -> String {
     let half = |p: Option<usize>| match p {
         Some(p) => format!("image(\"a5.pdf\", page: {p}, width: 148.5mm, height: 210mm)"),
         None => "[]".into(),
     };
-    let sides: Vec<String> = booklet_slots(pages)
+    let sides: Vec<String> = slots
         .into_iter()
         .map(|(l, r)| format!("grid(columns: (148.5mm, 148.5mm), {}, {})", half(l), half(r)))
         .collect();
@@ -367,11 +375,14 @@ pub fn export(procs: &[Doc], format: Format, cover: &Cover) -> Result<Vec<u8>, S
     }
     let paper = if format == Format::A4 { "a4" } else { "a5" };
     let (doc, pdf) = compile(pocket_source(procs, cover, paper), HashMap::new())?;
-    if format != Format::Booklet {
-        return Ok(pdf);
-    }
+    let pages = doc.pages().len();
+    let slots = match format {
+        Format::A5 | Format::A4 => return Ok(pdf),
+        Format::Booklet => booklet_slots(pages),
+        Format::TwoUp => two_up_slots(pages),
+    };
     let files = HashMap::from([("a5.pdf".to_string(), Bytes::new(pdf))]);
-    compile(booklet_source(doc.pages().len()), files).map(|(_, pdf)| pdf)
+    compile(imposed_source(slots), files).map(|(_, pdf)| pdf)
 }
 
 #[cfg(test)]
@@ -395,6 +406,31 @@ mod tests {
     }
 
     #[test]
+    fn two_up_is_reading_order_not_booklet() {
+        assert_eq!(two_up_slots(4), vec![(Some(1), Some(2)), (Some(3), Some(4))]);
+        assert_eq!(two_up_slots(5), vec![(Some(1), Some(2)), (Some(3), Some(4)), (Some(5), None)]);
+        assert_ne!(two_up_slots(8), booklet_slots(8));
+    }
+
+    #[test]
+    fn imposed_pdfs_have_the_expected_sheets_and_size() {
+        let ws = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../content/starter/runbook");
+        let docs: Vec<Doc> = ["RUN-K8S-023.md", "RUN-K8S-024.md"].iter().map(|f| parse(f, &std::fs::read_to_string(ws.join(f)).unwrap()).unwrap()).collect();
+        let cover = Cover { title: "T", selection: "S", today: "2026-12-15" };
+        let (a5, pdf) = compile(pocket_source(&docs, &cover, "a5"), HashMap::new()).unwrap();
+        let pages = a5.pages().len();
+        assert!(pages >= 3, "{pages}");
+        let files = || HashMap::from([("a5.pdf".to_string(), Bytes::new(pdf.clone()))]);
+        for (slots, sheets) in [(two_up_slots(pages), pages.div_ceil(2)), (booklet_slots(pages), pages.div_ceil(4) * 2)] {
+            let (doc, _) = compile(imposed_source(slots), files()).unwrap();
+            assert_eq!(doc.pages().len(), sheets);
+            let size = doc.pages()[0].frame.size();
+            // Landscape A4: 297 × 210 mm.
+            assert!((size.x.to_mm() - 297.0).abs() < 0.5 && (size.y.to_mm() - 210.0).abs() < 0.5, "{size:?}");
+        }
+    }
+
+    #[test]
     fn markdown_escapes_typst_syntax() {
         let t = markdown_to_typst("Costo $5 #tag *ok* `a\"b`\n\n- uno\n- due\n\n3. tre\n");
         assert!(t.contains("#enum(start: 3,"), "{t}");
@@ -414,7 +450,7 @@ mod tests {
         )
         .unwrap();
         let cover = Cover { title: "Pocket Runbook", selection: "Tutte le procedure", today: "2026-12-14" };
-        for format in [Format::A5, Format::A4, Format::Booklet] {
+        for format in [Format::A5, Format::A4, Format::Booklet, Format::TwoUp] {
             let pdf = export(&[d.clone(), tricky.clone()], format, &cover).unwrap_or_else(|e| panic!("{format:?}: {e}"));
             assert!(pdf.starts_with(b"%PDF"), "{format:?}");
         }
@@ -437,7 +473,7 @@ fn write_samples() {
         docs.push(crate::doc::parse("r.md", &std::fs::read_to_string(p).unwrap()).unwrap());
     }
     let cover = Cover { title: "Production Engineering Pocket Runbook", selection: "Dominio: kubernetes", today: "2026-12-14" };
-    for (name, f) in [("a5", Format::A5), ("a4", Format::A4), ("booklet", Format::Booklet)] {
+    for (name, f) in [("a5", Format::A5), ("a4", Format::A4), ("booklet", Format::Booklet), ("a4-2up", Format::TwoUp)] {
         std::fs::write(dir.join(format!("{name}.pdf")), export(&docs, f, &cover).unwrap()).unwrap();
     }
 }

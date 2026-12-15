@@ -1,0 +1,248 @@
+tech: kubernetes
+title: Kubernetes (kubectl)
+commands:
+  - id: k8s-workload-status
+    operation: status
+    title: Stato di un workload
+    purpose: Verificare repliche pronte, immagine e condizioni di un Deployment, StatefulSet o DaemonSet.
+    explanation: get mostra repliche desiderate e pronte; describe aggiunge condizioni, strategia di rollout ed eventi recenti del workload.
+    risk: read-only
+    privileges: get e list sul tipo di workload e sugli eventi del namespace
+    impact: Nessuno, solo lettura dall'API server.
+    versions: kubectl entro una minor version dal cluster (policy di version skew)
+    prerequisites: [Contesto kubectl configurato verso il cluster corretto]
+    expected: Una riga con READY uguale alle repliche desiderate e condizioni Available=True, Progressing=True.
+    interpretation: READY inferiore al desiderato indica Pod non pronti; Progressing=False con ProgressDeadlineExceeded indica un rollout bloccato.
+    errors:
+      - 'Error from server (NotFound): nome, tipo o namespace errati.'
+      - 'Forbidden: mancano i permessi RBAC di lettura nel namespace.'
+    next: [k8s-pods-diagnostics, k8s-logs]
+    references:
+      - {title: kubectl get, url: 'https://kubernetes.io/docs/reference/kubectl/generated/kubectl_get/'}
+      - {title: Deployments — stato del rollout, url: 'https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#deployment-status'}
+    steps:
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', get, '{kind}', '{workload}', -o, wide]
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', describe, '{kind}', '{workload}']
+
+  - id: k8s-pods-diagnostics
+    operation: diagnostics
+    title: Diagnosi dei Pod e degli eventi
+    purpose: Individuare Pod non pronti, riavvii, OOMKilled, problemi di scheduling o di immagine.
+    explanation: L'elenco dei Pod con nodo e riavvii mostra dove si concentra il problema; gli eventi ordinati per tempo mostrano probe fallite, FailedScheduling, BackOff e kill per memoria.
+    risk: read-only
+    privileges: get e list su pods ed events nel namespace
+    impact: Nessuno.
+    versions: Kubernetes 1.21+ (EndpointSlice e campi eventi stabili)
+    expected: Pod Running e READY completi; eventi senza Warning ripetuti.
+    interpretation: CrashLoopBackOff porta ai log con --previous; OOMKilled indica limiti di memoria; FailedScheduling indica risorse o vincoli di nodo insufficienti; ImagePullBackOff indica immagine o credenziali del registry.
+    errors:
+      - 'Nessun evento: gli eventi scadono dopo circa un''ora (default di kube-apiserver).'
+    next: [k8s-logs, k8s-resources]
+    references:
+      - {title: Debug Pods, url: 'https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/'}
+      - {title: Debug Running Pods, url: 'https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/'}
+    steps:
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', get, pods, -o, wide]
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', get, events, '--sort-by=.lastTimestamp']
+
+  - id: k8s-logs
+    operation: logs
+    title: Log del workload
+    purpose: Leggere i log recenti di tutti i container del workload, anche dell'istanza precedente dopo un riavvio.
+    explanation: kubectl logs su kind/nome sceglie un Pod del workload; --previous legge il container terminato, utile dopo CrashLoopBackOff o OOMKilled.
+    risk: read-only
+    privileges: get su pods/log nel namespace
+    impact: Nessuno sul servizio; i log possono contenere dati personali, maneggiare con cura.
+    versions: kubectl 1.20+
+    expected: Righe di log con timestamp; il secondo comando fallisce se non c'è un'istanza precedente.
+    interpretation: Cercare l'ultimo errore prima della terminazione; un log vuoto con riavvii indica crash all'avvio o probe che uccidono il container prima che scriva.
+    errors:
+      - 'previous terminated container not found: il container non è mai stato riavviato.'
+      - 'Il comando legge un solo Pod: per tutti i Pod usare un selettore di label (-l).'
+    next: [k8s-pods-diagnostics]
+    references:
+      - {title: kubectl logs, url: 'https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/'}
+    steps:
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', logs, '{kind}/{workload}', --all-containers, --timestamps, '--tail=200']
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', logs, '{kind}/{workload}', --all-containers, --timestamps, --previous, '--tail=200']
+        note: Istanza precedente del container.
+
+  - id: k8s-resources
+    operation: resources
+    title: Consumo e limiti di risorse
+    purpose: Confrontare consumo reale di CPU e memoria con requests e limits dichiarati.
+    explanation: top mostra il consumo istantaneo dai dati di metrics-server; jsonpath estrae requests e limits dalla specifica del workload.
+    risk: read-only
+    privileges: get su pods.metrics.k8s.io e sul workload
+    impact: Nessuno.
+    versions: metrics-server installato nel cluster
+    prerequisites: [metrics-server attivo (su EKS va installato)]
+    expected: Una riga per Pod con CPU in millicore e memoria in Mi; una mappa requests/limits per container.
+    interpretation: Memoria vicina al limite porta a OOMKilled; consumo di CPU stabile al limite indica throttling; limits assenti sono un rischio in produzione.
+    errors:
+      - 'Metrics API not available: metrics-server non installato o non pronto.'
+    next: [k8s-pods-diagnostics]
+    references:
+      - {title: Resource Management for Pods and Containers, url: 'https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/'}
+      - {title: kubectl top pod, url: 'https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/kubectl_top_pod/'}
+    steps:
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', top, pods]
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', get, '{kind}', '{workload}', -o, 'jsonpath={.spec.template.spec.containers[*].resources}']
+
+  - id: k8s-service-endpoints
+    operation: troubleshooting
+    title: Service senza backend (HTTP 503)
+    purpose: Verificare che il Service selezioni Pod pronti, prima causa di 503 dietro un Ingress o un gateway.
+    explanation: Il selector del Service deve corrispondere alle label dei Pod; l'EndpointSlice elenca gli indirizzi selezionati con la condizione ready.
+    risk: read-only
+    privileges: get su services ed endpointslices nel namespace
+    impact: Nessuno.
+    versions: Kubernetes 1.21+ (discovery.k8s.io/v1)
+    expected: Selector e porte coerenti con i Pod; almeno un endpoint con ready=true.
+    interpretation: EndpointSlice vuota indica selector errato o nessun Pod; endpoint presenti ma non ready indicano readiness probe fallite; targetPort errata produce connessioni rifiutate.
+    errors:
+      - 'NotFound sul Service: nome errato o Service in un altro namespace.'
+    next: [k8s-pods-diagnostics]
+    references:
+      - {title: Debug Services, url: 'https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/'}
+      - {title: EndpointSlices, url: 'https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/'}
+    steps:
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', get, service, '{service}', -o, yaml]
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', get, endpointslices, -l, 'kubernetes.io/service-name={service}', -o, wide]
+
+  - id: k8s-rollout-history
+    operation: rollout
+    title: Storico dei rollout
+    purpose: Conoscere le revisioni del workload prima di un rollback.
+    explanation: Ogni revisione corrisponde a un ReplicaSet (Deployment) o ControllerRevision (StatefulSet, DaemonSet).
+    risk: read-only
+    privileges: get e list sul workload e sui ReplicaSet
+    impact: Nessuno.
+    versions: kubectl 1.20+
+    expected: Elenco numerato delle revisioni con eventuale change-cause.
+    interpretation: Il numero più alto è la revisione corrente; il rollback torna alla precedente salvo --to-revision.
+    errors:
+      - 'Revisioni mancanti: revisionHistoryLimit basso le ha rimosse.'
+    next: [k8s-rollback]
+    references:
+      - {title: kubectl rollout history, url: 'https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_history/'}
+    steps:
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', rollout, history, '{kind}/{workload}']
+
+  - id: k8s-rollout-restart
+    operation: rollout
+    title: Riavvio progressivo del workload
+    purpose: Ricreare i Pod con la strategia di rollout del workload, ad esempio dopo la rotazione di un Secret montato come variabile d'ambiente.
+    explanation: rollout restart aggiunge un'annotazione al template dei Pod e avvia un nuovo rollout; rollout status attende la fine.
+    risk: reversible
+    privileges: patch sul workload
+    impact: I Pod vengono sostituiti secondo maxUnavailable e maxSurge; con una sola replica c'è indisponibilità.
+    versions: kubectl 1.15+
+    prerequisites: [PodDisruptionBudget e repliche adeguate per non interrompere il servizio]
+    expected: deployment.apps/NOME restarted, poi successfully rolled out.
+    interpretation: 'Un rollout che non termina indica Pod nuovi non pronti: vedere diagnosi e log.'
+    errors:
+      - 'Timeout: i nuovi Pod non diventano pronti; valutare il rollback.'
+    next: [k8s-workload-status, k8s-rollback]
+    rollback: kubectl rollout undo sullo stesso workload torna alla revisione precedente.
+    references:
+      - {title: kubectl rollout restart, url: 'https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_restart/'}
+    steps:
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', rollout, restart, '{kind}/{workload}']
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', rollout, status, '{kind}/{workload}', '--timeout=5m']
+
+  - id: k8s-rollback
+    operation: rollback
+    title: Rollback alla revisione precedente
+    purpose: Tornare alla revisione precedente del workload dopo un rilascio difettoso.
+    explanation: rollout undo riapplica il template dei Pod della revisione precedente; non ripristina ConfigMap, Secret o dati modificati dal rilascio.
+    risk: reversible
+    privileges: patch sul workload
+    impact: Nuovo rollout verso l'immagine e la configurazione precedenti.
+    versions: kubectl 1.15+
+    prerequisites: [Storico verificato con k8s-rollout-history]
+    expected: rolled back, poi successfully rolled out.
+    interpretation: Se il problema persiste dopo il rollback, la causa non è nel template dei Pod (dati, dipendenze, configurazione esterna).
+    errors:
+      - 'Se il workload è gestito da Helm o GitOps il controller può riportarlo alla versione dichiarata: fare il rollback lì.'
+    next: [k8s-workload-status]
+    rollback: Un nuovo rollout undo torna alla revisione da cui si è partiti.
+    references:
+      - {title: Rolling Back a Deployment, url: 'https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#rolling-back-a-deployment'}
+    steps:
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', rollout, undo, '{kind}/{workload}']
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', rollout, status, '{kind}/{workload}', '--timeout=5m']
+
+  - id: k8s-delete-pod
+    operation: troubleshooting
+    title: Eliminazione di un Pod bloccato
+    purpose: Far ricreare dal controller un singolo Pod bloccato.
+    explanation: Il Pod viene terminato con il grace period; il ReplicaSet o lo StatefulSet ne crea uno nuovo. Un Pod senza controller non viene ricreato.
+    risk: potentially-destructive
+    privileges: delete su pods nel namespace
+    impact: Perdita delle richieste in corso sul Pod e dei dati non persistenti; con una sola replica indisponibilità fino al nuovo Pod.
+    versions: kubectl 1.20+
+    prerequisites: [Il Pod appartiene a un controller (ownerReferences)]
+    expected: pod NOME deleted e un nuovo Pod in avvio.
+    interpretation: Se il nuovo Pod si blocca allo stesso modo la causa è nel template, nel nodo o nelle dipendenze.
+    errors:
+      - 'Pod in Terminating per molto tempo: finalizer o nodo non raggiungibile; non forzare senza capire la causa.'
+    next: [k8s-pods-diagnostics]
+    rollback: Non esiste rollback; il controller ricrea il Pod, i dati locali del Pod sono persi.
+    references:
+      - {title: Pod Lifecycle — Termination of Pods, url: 'https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination'}
+    steps:
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', delete, pod, '{pod}']
+
+  - id: k8s-export-manifests
+    operation: backup
+    title: Esportazione dichiarativa di un workload
+    purpose: Salvare la definizione corrente del workload e del Service prima di una modifica.
+    explanation: Esporta lo stato dell'API server in YAML; contiene campi di stato e metadati da ripulire prima di riapplicarlo. Non salva i dati dei volumi.
+    risk: read-only
+    privileges: get sul workload e sul Service
+    impact: Nessuno sul cluster; scrive un file locale.
+    versions: kubectl 1.20+
+    expected: Un file YAML con il workload.
+    interpretation: È una fotografia, non un backup completo; per volumi e ripristino di namespace servono strumenti come Velero o snapshot CSI.
+    errors:
+      - 'Non esportare Secret in file non cifrati.'
+    references:
+      - {title: kubectl get, url: 'https://kubernetes.io/docs/reference/kubectl/generated/kubectl_get/'}
+      - {title: Volume Snapshots, url: 'https://kubernetes.io/docs/concepts/storage/volume-snapshots/'}
+    steps:
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', get, '{kind}', '{workload}', -o, yaml]
+        stdout: '{backup_file}'
+
+  - id: k8s-rbac-check
+    operation: security
+    title: Permessi effettivi nel namespace
+    purpose: Verificare cosa può fare l'identità corrente prima di eseguire una procedura.
+    explanation: auth can-i --list interroga l'API di autorizzazione per l'utente del contesto corrente.
+    risk: read-only
+    privileges: nessun privilegio aggiuntivo
+    impact: Nessuno.
+    versions: kubectl 1.14+
+    expected: Tabella risorse e verbi consentiti.
+    interpretation: Verbi create, delete, patch su risorse sensibili indicano privilegi superiori a quelli di sola lettura.
+    references:
+      - {title: Checking API access, url: 'https://kubernetes.io/docs/reference/access-authn-authz/authorization/#checking-api-access'}
+    steps:
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', auth, can-i, --list]
+
+  - id: k8s-network-policies
+    operation: security
+    title: Network Policy del namespace
+    purpose: Verificare quali flussi di rete sono consentiti verso e dal workload.
+    explanation: Le NetworkPolicy sono additive; senza policy che selezionano un Pod tutto il traffico è consentito, se il plugin di rete le applica.
+    risk: read-only
+    privileges: get e list su networkpolicies
+    impact: Nessuno.
+    versions: CNI che applica le NetworkPolicy (Calico, Cilium, VPC CNI con policy abilitate)
+    expected: Elenco delle policy con selettori.
+    interpretation: Nessuna policy significa traffico libero; una policy di deny senza regole di allow verso DNS blocca anche la risoluzione dei nomi.
+    references:
+      - {title: Network Policies, url: 'https://kubernetes.io/docs/concepts/services-networking/network-policies/'}
+    steps:
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', get, networkpolicies, -o, wide]
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', describe, networkpolicies]

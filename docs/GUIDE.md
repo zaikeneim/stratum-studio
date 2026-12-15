@@ -21,9 +21,10 @@ Il workspace contiene `stratum.yaml` e una cartella per area. `.stratum/` è l'i
 | Area | A cosa serve |
 |---|---|
 | Academy, Glossario | Percorsi formativi e termini, con fonti e data di verifica |
-| Runbook Studio | Procedure con rischio, ambiente e stato di validazione; export PDF A5, booklet A4, A4 |
+| Runbook Studio | Procedure con rischio, ambiente e stato di validazione; export PDF A5, A4 2-up, booklet A4, A4 |
 | Asset Inventory, Registro rischi | Censimento con ownership, dipendenze ed evidenze; rischi in matrice 5×5; import/export CSV |
 | Architecture Studio, Decisioni | Diagrammi C4 AS-IS e TO-BE, confronto, review, ADR |
+| Command Studio | Comandi operativi per 9 tecnologie con parametri dall'inventario, rischio e rollback; copia o export Bash, PowerShell, Markdown. Non esegue nulla |
 | Infrastructure Studio | Manifest Kubernetes, chart Helm, moduli Terraform; lint, render e grafo, senza eseguire nulla |
 | Product Governance | Backlog con RICE, WSJF o modello pesato, debito tecnico, RACI, piano 90 giorni, report |
 | Engineering Lab | Incidenti simulati su un cluster kind locale, con diagnosi guidata e verifica |
@@ -31,6 +32,12 @@ Il workspace contiene `stratum.yaml` e una cartella per area. `.stratum/` è l'i
 | Quality & Reliability | Per asset: qualità, rilievi live e rischi, in ordine di attenzione |
 
 `Ctrl K` apre la ricerca su tutto il workspace.
+
+## Stampare il runbook
+
+- **A5**: una pagina A5 per facciata, per stampanti che gestiscono l'A5.
+- **A4 2-up**: due pagine A5 affiancate su A4 orizzontale, in ordine di lettura. Stampa solo fronte e taglia a metà.
+- **Booklet A4**: pagine imposte per un libretto. Stampa fronte-retro capovolgendo sul lato corto, piega a metà e pinza.
 
 ## Credenziali
 

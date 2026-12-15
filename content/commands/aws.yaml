@@ -1,0 +1,125 @@
+tech: aws
+title: AWS (CLI v2)
+commands:
+  - id: aws-identity
+    operation: discovery
+    title: Identità e account in uso
+    purpose: Verificare account e ruolo del profilo prima di qualsiasi altro comando.
+    explanation: sts get-caller-identity non richiede permessi e mostra account, ARN e user id del profilo.
+    risk: read-only
+    privileges: nessuno
+    impact: Nessuno.
+    versions: AWS CLI v2
+    prerequisites: ['Profilo configurato (SSO con aws sso login, o credenziali CLI); mai chiavi nello script']
+    expected: Account e ARN del ruolo atteso.
+    interpretation: 'Un account diverso da quello previsto significa profilo sbagliato: fermarsi.'
+    references:
+      - {title: sts get-caller-identity, url: 'https://docs.aws.amazon.com/cli/latest/reference/sts/get-caller-identity.html'}
+    steps:
+      - argv: [aws, sts, get-caller-identity, --profile, '{profile}', --output, table]
+
+  - id: aws-eks-status
+    operation: status
+    title: Stato di un cluster EKS
+    purpose: Leggere versione, stato, accesso all'endpoint e node group.
+    explanation: describe-cluster con una query limitata ai campi operativi; list-nodegroups elenca i gruppi di nodi gestiti.
+    risk: read-only
+    privileges: eks:DescribeCluster, eks:ListNodegroups
+    impact: Nessuno.
+    versions: AWS CLI v2
+    expected: Versione Kubernetes, stato ACTIVE e i node group.
+    interpretation: Endpoint pubblico aperto a 0.0.0.0/0 è un rischio; una versione vicina alla fine del supporto standard comporta costi di supporto esteso.
+    next: [aws-eks-kubeconfig]
+    references:
+      - {title: eks describe-cluster, url: 'https://docs.aws.amazon.com/cli/latest/reference/eks/describe-cluster.html'}
+      - {title: EKS Kubernetes versions, url: 'https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html'}
+    steps:
+      - argv: [aws, eks, describe-cluster, --name, '{eks_cluster}', --region, '{region}', --profile, '{profile}', --query, 'cluster.{version:version,status:status,publicEndpoint:resourcesVpcConfig.endpointPublicAccess,publicCidrs:resourcesVpcConfig.publicAccessCidrs}', --output, table]
+      - argv: [aws, eks, list-nodegroups, --cluster-name, '{eks_cluster}', --region, '{region}', --profile, '{profile}']
+
+  - id: aws-eks-kubeconfig
+    operation: discovery
+    title: Contesto kubectl per EKS
+    purpose: Aggiungere al kubeconfig locale un contesto per il cluster EKS.
+    explanation: update-kubeconfig scrive cluster, utente e contesto nel kubeconfig dell'utente; l'autenticazione usa aws eks get-token con il profilo indicato.
+    risk: reversible
+    privileges: eks:DescribeCluster e un accesso al cluster (access entry o aws-auth)
+    impact: Modifica il kubeconfig locale e il contesto corrente.
+    versions: AWS CLI v2
+    expected: Added new context.
+    interpretation: 'Il contesto corrente cambia: verificarlo prima di altri comandi kubectl.'
+    rollback: kubectl config delete-context e kubectl config use-context sul contesto precedente.
+    references:
+      - {title: eks update-kubeconfig, url: 'https://docs.aws.amazon.com/cli/latest/reference/eks/update-kubeconfig.html'}
+    steps:
+      - argv: [aws, eks, update-kubeconfig, --name, '{eks_cluster}', --region, '{region}', --profile, '{profile}', --alias, '{context}']
+
+  - id: aws-rds-status
+    operation: status
+    title: Stato e protezioni di un'istanza RDS
+    purpose: Verificare motore, versione, Multi-AZ, backup, cifratura ed esposizione.
+    explanation: describe-db-instances con una query sui campi di affidabilità e sicurezza.
+    risk: read-only
+    privileges: rds:DescribeDBInstances
+    impact: Nessuno.
+    versions: AWS CLI v2
+    expected: Una tabella con i campi richiesti.
+    interpretation: BackupRetentionPeriod 0 disattiva backup automatici e PITR; PubliclyAccessible true, StorageEncrypted false o MultiAZ false in produzione sono rischi.
+    next: [aws-rds-snapshots]
+    references:
+      - {title: rds describe-db-instances, url: 'https://docs.aws.amazon.com/cli/latest/reference/rds/describe-db-instances.html'}
+    steps:
+      - argv: [aws, rds, describe-db-instances, --db-instance-identifier, '{db_instance}', --region, '{region}', --profile, '{profile}', --query, 'DBInstances[0].{engine:Engine,version:EngineVersion,multiAz:MultiAZ,retention:BackupRetentionPeriod,latestRestorable:LatestRestorableTime,encrypted:StorageEncrypted,public:PubliclyAccessible,deletionProtection:DeletionProtection}', --output, table]
+
+  - id: aws-rds-snapshots
+    operation: backup
+    title: Snapshot disponibili
+    purpose: Elencare gli snapshot manuali e automatici dell'istanza.
+    explanation: describe-db-snapshots mostra tipo, stato e data di ogni snapshot.
+    risk: read-only
+    privileges: rds:DescribeDBSnapshots
+    impact: Nessuno.
+    versions: AWS CLI v2
+    expected: Snapshot available con date recenti.
+    interpretation: Gli snapshot automatici scadono con il periodo di retention e vengono eliminati con l'istanza se non conservati.
+    references:
+      - {title: rds describe-db-snapshots, url: 'https://docs.aws.amazon.com/cli/latest/reference/rds/describe-db-snapshots.html'}
+    steps:
+      - argv: [aws, rds, describe-db-snapshots, --db-instance-identifier, '{db_instance}', --region, '{region}', --profile, '{profile}', --query, 'DBSnapshots[].{id:DBSnapshotIdentifier,type:SnapshotType,status:Status,created:SnapshotCreateTime}', --output, table]
+
+  - id: aws-rds-snapshot-create
+    operation: backup
+    title: Snapshot manuale prima di una modifica
+    purpose: Creare un punto di ripristino esplicito prima di un aggiornamento o di una migrazione.
+    explanation: Gli snapshot manuali restano finché non vengono eliminati, anche dopo la cancellazione dell'istanza.
+    risk: reversible
+    privileges: rds:CreateDBSnapshot
+    impact: Breve sospensione dell'I/O su istanze Single-AZ durante l'avvio dello snapshot; costo di storage.
+    versions: AWS CLI v2
+    expected: Lo snapshot in stato creating, poi available.
+    interpretation: Attendere available prima di procedere con la modifica.
+    next: [aws-rds-snapshots]
+    rollback: aws rds delete-db-snapshot con lo stesso identificativo, se lo snapshot non serve più.
+    references:
+      - {title: rds create-db-snapshot, url: 'https://docs.aws.amazon.com/cli/latest/reference/rds/create-db-snapshot.html'}
+    steps:
+      - argv: [aws, rds, create-db-snapshot, --db-instance-identifier, '{db_instance}', --db-snapshot-identifier, '{snapshot_id}', --region, '{region}', --profile, '{profile}']
+      - argv: [aws, rds, wait, db-snapshot-available, --db-snapshot-identifier, '{snapshot_id}', --region, '{region}', --profile, '{profile}']
+
+  - id: aws-rds-restore-pitr
+    operation: restore
+    title: Ripristino a un istante (PITR) in una nuova istanza
+    purpose: Recuperare i dati a un istante preciso senza toccare l'istanza originale.
+    explanation: RDS crea una nuova istanza dallo snapshot automatico più vicino e riapplica i log fino all'istante richiesto, entro LatestRestorableTime.
+    risk: reversible
+    privileges: rds:RestoreDBInstanceToPointInTime e permessi su subnet group e security group
+    impact: Crea una nuova istanza con costi propri; usa parametri, rete e security group di default se non specificati.
+    versions: AWS CLI v2
+    prerequisites: [Istante entro il periodo di retention (aws-rds-status), Nome della nuova istanza non in uso]
+    expected: La nuova istanza in creating, poi available.
+    interpretation: Il tempo fino ad available è parte dell'RTO; l'applicazione va poi puntata alla nuova istanza.
+    rollback: Eliminare la nuova istanza (aws rds delete-db-instance) se non serve; l'originale non viene modificata.
+    references:
+      - {title: rds restore-db-instance-to-point-in-time, url: 'https://docs.aws.amazon.com/cli/latest/reference/rds/restore-db-instance-to-point-in-time.html'}
+    steps:
+      - argv: [aws, rds, restore-db-instance-to-point-in-time, --source-db-instance-identifier, '{db_instance}', --target-db-instance-identifier, '{target_instance}', --restore-time, '{restore_time}', --region, '{region}', --profile, '{profile}']

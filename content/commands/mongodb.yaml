@@ -1,0 +1,130 @@
+tech: mongodb
+title: MongoDB
+commands:
+  - id: mongo-health
+    operation: health
+    title: Raggiungibilità del server
+    purpose: Verificare che il server risponda e con quale ruolo nel replica set.
+    explanation: ping verifica la connessione; hello restituisce ruolo (primario o secondario), nome del replica set e membri visti dal nodo.
+    risk: read-only
+    privileges: utente autenticato; nessun ruolo speciale per ping e hello
+    impact: Nessuno.
+    versions: MongoDB 5.0+, mongosh
+    prerequisites: [mongosh chiede la password; aggiungere --tls se il server la richiede]
+    expected: '{ ok: 1 } e un documento hello con isWritablePrimary.'
+    interpretation: Timeout indica rete o server spento; isWritablePrimary false su tutti i membri indica replica set senza primario.
+    next: [mongo-rs-status]
+    references:
+      - {title: hello, url: 'https://www.mongodb.com/docs/manual/reference/command/hello/'}
+      - {title: mongosh, url: 'https://www.mongodb.com/docs/mongodb-shell/'}
+    steps:
+      - argv: [mongosh, 'mongodb://{host}:{port}/', --quiet, --username, '{user}', --authenticationDatabase, admin, --eval, 'db.adminCommand({ ping: 1 })']
+      - argv: [mongosh, 'mongodb://{host}:{port}/', --quiet, --username, '{user}', --authenticationDatabase, admin, --eval, 'db.hello()']
+
+  - id: mongo-rs-status
+    operation: status
+    title: Stato del replica set
+    purpose: Verificare membri, stato, salute e ritardo di replica.
+    explanation: rs.status restituisce per ogni membro stato (PRIMARY, SECONDARY, ARBITER…), health e ultimo optime applicato.
+    risk: read-only
+    privileges: ruolo clusterMonitor
+    impact: Nessuno.
+    versions: MongoDB 5.0+
+    expected: Un PRIMARY e i SECONDARY con health 1.
+    interpretation: Membri con health 0 o stato RECOVERING riducono la tolleranza ai guasti; con meno della maggioranza dei voti non si elegge un primario.
+    next: [mongo-oplog-window]
+    references:
+      - {title: rs.status(), url: 'https://www.mongodb.com/docs/manual/reference/method/rs.status/'}
+    steps:
+      - argv: [mongosh, 'mongodb://{host}:{port}/', --quiet, --username, '{user}', --authenticationDatabase, admin, --eval, 'rs.status().members.map(m => ({ name: m.name, state: m.stateStr, health: m.health, optime: m.optimeDate }))']
+
+  - id: mongo-oplog-window
+    operation: backup
+    title: Finestra dell'oplog
+    purpose: Sapere quanto tempo di modifiche conserva l'oplog, limite per backup con oplog e per il recupero dei secondari.
+    explanation: rs.printReplicationInfo mostra dimensione dell'oplog e intervallo tra la prima e l'ultima operazione.
+    risk: read-only
+    privileges: clusterMonitor
+    impact: Nessuno.
+    versions: MongoDB 5.0+
+    expected: log length start to end in ore.
+    interpretation: Una finestra più corta della durata di un dump o di un fermo di un secondario rende impossibile recuperarlo senza resync completo.
+    references:
+      - {title: rs.printReplicationInfo(), url: 'https://www.mongodb.com/docs/manual/reference/method/rs.printReplicationInfo/'}
+    steps:
+      - argv: [mongosh, 'mongodb://{host}:{port}/', --quiet, --username, '{user}', --authenticationDatabase, admin, --eval, 'rs.printReplicationInfo()']
+
+  - id: mongo-current-op
+    operation: diagnostics
+    title: Operazioni in corso da più di 5 secondi
+    purpose: Trovare operazioni lente o bloccate.
+    explanation: currentOp filtrato su operazioni attive con secs_running maggiore di 5.
+    risk: read-only
+    privileges: inprog (incluso in clusterMonitor)
+    impact: Nessuno.
+    versions: MongoDB 5.0+
+    expected: Un elenco, spesso vuoto.
+    interpretation: Operazioni lunghe su collezioni senza indice (planSummary COLLSCAN) sono candidate a un indice; terminarle è una decisione separata.
+    references:
+      - {title: db.currentOp(), url: 'https://www.mongodb.com/docs/manual/reference/method/db.currentOp/'}
+    steps:
+      - argv: [mongosh, 'mongodb://{host}:{port}/', --quiet, --username, '{user}', --authenticationDatabase, admin, --eval, 'db.currentOp({ active: true, secs_running: { $gt: 5 } }).inprog.map(o => ({ opid: o.opid, secs: o.secs_running, ns: o.ns, op: o.op, plan: o.planSummary }))']
+
+  - id: mongo-dump
+    operation: backup
+    title: Backup logico di un replica set
+    purpose: Esportare tutti i database in un archivio compresso, consistente a un istante grazie all'oplog.
+    explanation: --oplog cattura le scritture avvenute durante il dump, da riapplicare con --oplogReplay. Vale per replica set e standalone, non per cluster sharded, dove serve un backup coordinato (snapshot o strumenti dedicati).
+    risk: read-only
+    privileges: ruolo backup sul database admin
+    impact: Carico di lettura e cache sul nodo letto; preferire un secondario con readPreference.
+    versions: MongoDB Database Tools 100.x, MongoDB 5.0+
+    prerequisites: [Non usare su cluster sharded, Finestra dell'oplog più lunga della durata del dump (mongo-oplog-window), File fuori dal workspace]
+    expected: Righe di avanzamento per collezione e done dumping.
+    interpretation: Il dump non è verificato finché non è stato ripristinato in un ambiente isolato.
+    errors:
+      - '--oplog mode only supported on full dumps: non si può combinare con --db o --collection.'
+    next: [mongo-restore]
+    references:
+      - {title: mongodump, url: 'https://www.mongodb.com/docs/database-tools/mongodump/'}
+      - {title: Backup Methods for a Self-Managed Deployment, url: 'https://www.mongodb.com/docs/manual/core/backups/'}
+    steps:
+      - argv: [mongodump, '--host={host}', '--port={port}', '--username={user}', --authenticationDatabase=admin, --oplog, --gzip, '--archive={backup_file}']
+
+  - id: mongo-restore
+    operation: restore
+    title: Ripristino da archivio con riapplicazione dell'oplog
+    purpose: Ripristinare un archivio prodotto da mongo-dump, sostituendo le collezioni esistenti.
+    explanation: --drop elimina ogni collezione prima di ripristinarla; --oplogReplay riapplica le scritture catturate durante il dump.
+    risk: destructive
+    privileges: ruolo restore sul database admin
+    impact: Le collezioni nell'archivio vengono sostituite; i dati scritti dopo il dump vanno persi.
+    versions: MongoDB Database Tools 100.x, stessa versione maggiore del server di origine
+    prerequisites: [Ripristino provato prima in un ambiente isolato, Applicazioni ferme, Backup della destinazione]
+    expected: N document(s) restored successfully.
+    interpretation: Confrontare conteggi e indici con l'origine; il tempo misurato concorre all'RTO.
+    next: [mongo-rs-status]
+    rollback: Nessun rollback automatico; serve un backup della destinazione preso prima.
+    references:
+      - {title: mongorestore, url: 'https://www.mongodb.com/docs/database-tools/mongorestore/'}
+    steps:
+      - argv: [mongorestore, '--host={host}', '--port={port}', '--username={user}', --authenticationDatabase=admin, --gzip, '--archive={backup_file}', --oplogReplay, --drop]
+
+  - id: mongo-step-down
+    operation: failover
+    title: Passaggio controllato del primario
+    purpose: Far cedere il ruolo al primario per manutenzione o per provare il failover.
+    explanation: rs.stepDown chiede al primario di diventare secondario per 60 secondi; gli altri membri eleggono un nuovo primario.
+    risk: potentially-destructive
+    privileges: ruolo clusterManager
+    impact: Scritture rifiutate per alcuni secondi durante l'elezione; i client devono riconnettersi e ripetere le scritture fallite.
+    versions: MongoDB 5.0+
+    prerequisites: [Secondari sani e allineati (mongo-rs-status), Driver con retryable writes]
+    expected: La connessione si chiude; un altro membro diventa PRIMARY.
+    interpretation: Se nessun membro viene eletto, il replica set non ha una maggioranza disponibile.
+    next: [mongo-rs-status]
+    rollback: Non esiste rollback diretto; il vecchio primario può tornare primario con un nuovo stepDown o con la priorità dei membri.
+    references:
+      - {title: rs.stepDown(), url: 'https://www.mongodb.com/docs/manual/reference/method/rs.stepDown/'}
+    steps:
+      - argv: [mongosh, 'mongodb://{host}:{port}/', --quiet, --username, '{user}', --authenticationDatabase, admin, --eval, 'rs.stepDown(60)']
