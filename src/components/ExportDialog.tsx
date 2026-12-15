@@ -9,7 +9,14 @@ const FORMATS: { id: ExportFormat; label: string; hint: string }[] = [
   { id: "booklet", label: "Booklet A4", hint: "Pagine A5 imposte due per foglio A4. Stampa fronte-retro, capovolgi sul lato corto, piega a metà e pinza." },
   { id: "a4-2up", label: "A4 2-up", hint: "Due pagine A5 affiancate per foglio A4 orizzontale, in ordine di lettura: stampa e taglia a metà. Non è un libretto." },
   { id: "a4", label: "PDF A4", hint: "Manuale operativo tradizionale." },
+  { id: "html", label: "HTML offline", hint: "Un solo file da aprire nel browser, senza rete: indice navigabile, stampabile. Nessuno script, nessuna risorsa esterna." },
+  { id: "markdown", label: "Markdown", hint: "Un solo file, per wiki e repository Git. Gli alberi decisionali diventano passi numerati." },
 ];
+
+const FILE: Record<ExportFormat, { ext: string; name: string }> = {
+  a5: { ext: "pdf", name: "PDF" }, a4: { ext: "pdf", name: "PDF" }, "a4-2up": { ext: "pdf", name: "PDF" }, booklet: { ext: "pdf", name: "PDF" },
+  html: { ext: "html", name: "HTML" }, markdown: { ext: "md", name: "Markdown" },
+};
 
 interface Props {
   ids: string[];
@@ -27,8 +34,8 @@ export function ExportDialog({ ids, selection, onClose }: Props) {
     const today = localToday();
     const path = await save({
       title: "Esporta runbook",
-      defaultPath: `runbook-${format}-${today}.pdf`,
-      filters: [{ name: "PDF", extensions: ["pdf"] }],
+      defaultPath: `runbook-${format}-${today}.${FILE[format].ext}`,
+      filters: [{ name: FILE[format].name, extensions: [FILE[format].ext] }],
     });
     if (!path) return;
     setBusy(true);

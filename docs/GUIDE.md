@@ -21,7 +21,7 @@ Il workspace contiene `stratum.yaml` e una cartella per area. `.stratum/` è l'i
 | Area | A cosa serve |
 |---|---|
 | Academy, Glossario | Percorsi formativi e termini, con fonti e data di verifica |
-| Runbook Studio | Procedure con rischio, ambiente e stato di validazione; export PDF A5, A4 2-up, booklet A4, A4 |
+| Runbook Studio | Procedure del workspace e libreria universale inclusa (offline), alberi decisionali interattivi, tipologie e stati di approvazione; export PDF A5, A4 2-up, booklet A4, A4, HTML offline, Markdown |
 | Asset Inventory, Registro rischi | Censimento con ownership, dipendenze ed evidenze; rischi in matrice 5×5; import/export CSV |
 | Architecture Studio, Decisioni | Diagrammi C4 con palette tecnologica, relazioni tipizzate, blast radius, snapshot, alternative TO-BE e promozione, confronto dei rischi, export SVG/PNG; ADR |
 | Command Studio | Comandi operativi per 9 tecnologie con parametri dall'inventario, rischio e rollback; copia o export Bash, PowerShell, Markdown. Non esegue nulla |
@@ -42,8 +42,19 @@ Il workspace contiene `stratum.yaml` e una cartella per area. `.stratum/` è l'i
 
 Stratum aggiorna solo i file del workspace: non applica nulla all'infrastruttura.
 
+## Libreria universale
+
+La scheda **Libreria universale** di Runbook Studio contiene procedure generali incluse in Stratum, consultabili senza rete e in sola lettura. Sono in stato *bozza*: scritte a partire dalla documentazione ufficiale citata in ciascuna, non ancora provate in laboratorio. Verificarle prima dell'uso in produzione.
+
+- **Albero decisionale**: rispondi a una domanda alla volta, annota cosa hai osservato, torna indietro se serve. *Copia percorso* produce un riepilogo Markdown per il ticket o la cronologia dell'incidente.
+- **Copia nel workspace**: crea un runbook di progetto in bozza (`RUN-…`) da adattare all'infrastruttura. La copia ricorda da quale versione della libreria deriva; gli aggiornamenti della libreria non la modificano.
+
+Stati di approvazione: bozza, in revisione, approvato (richiede un revisore), validato (richiede la data dell'ultimo test), obsoleto, archiviato.
+
 ## Stampare il runbook
 
+- **HTML offline**: un solo file da aprire nel browser, con indice; si stampa dal browser.
+- **Markdown**: un solo file per wiki o repository.
 - **A5**: una pagina A5 per facciata, per stampanti che gestiscono l'A5.
 - **A4 2-up**: due pagine A5 affiancate su A4 orizzontale, in ordine di lettura. Stampa solo fronte e taglia a metà.
 - **Booklet A4**: pagine imposte per un libretto. Stampa fronte-retro capovolgendo sul lato corto, piega a metà e pinza.

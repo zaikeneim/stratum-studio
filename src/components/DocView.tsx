@@ -2,7 +2,16 @@ import { useEffect, useState } from "react";
 import { api, errorText } from "../api";
 import { ASSET_TYPE_LABEL, CRITICALITY_LABEL, EVIDENCE_LABEL, groups, RISK_STATUS_LABEL, type EditableKind } from "../lib/editor";
 import { BACKLOG_STATUS_LABEL, BACKLOG_TYPE_LABEL, ESCALATION_LABEL, HORIZON_LABEL } from "../lib/governance";
-import { RISK_LABEL, VALIDATION_LABEL } from "../lib/runbook";
+import { APPROVAL_LABEL, asTree, RISK_LABEL, RUNBOOK_TYPE_LABEL, runbookType, VALIDATION_LABEL } from "../lib/runbook";
+import { DecisionTreePanel } from "./DecisionTree";
+
+const RUNBOOK_FIELD_LABEL = {
+  owner: "Owner",
+  reviewer: "Revisore",
+  last_reviewed: "Ultima revisione",
+  last_tested: "Ultimo test",
+  derived_from: "Derivato da (libreria)",
+} as const;
 import type { Doc, HistoryEntry, Meta } from "../types";
 import { ExternalLink } from "./ExternalLink";
 import { Markdown } from "./Markdown";
@@ -108,9 +117,11 @@ interface DocViewProps {
   refresh?: unknown;
   /** Area-specific panels, shown between the card and the body. */
   children?: React.ReactNode;
+  /** Opens Command Studio from a decision tree step. */
+  onCommands?: (techs: string[]) => void;
 }
 
-export function DocView({ id, onOpen, onEdit, refresh, children }: DocViewProps) {
+export function DocView({ id, onOpen, onEdit, refresh, children, onCommands }: DocViewProps) {
   const [doc, setDoc] = useState<Doc | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -134,7 +145,7 @@ export function DocView({ id, onOpen, onEdit, refresh, children }: DocViewProps)
           </div>
           <h1 className="mt-1 text-2xl font-semibold">{doc.title}</h1>
         </div>
-        {onEdit && ["procedure", "term", "asset", "risk", "adr", "backlog_item", "raci", "onboarding"].includes(doc.kind) && (
+        {onEdit && runbookType(m) !== "universal" && ["procedure", "term", "asset", "risk", "adr", "backlog_item", "raci", "onboarding"].includes(doc.kind) && (
           <button onClick={() => onEdit(doc)} className="shrink-0 rounded border border-stone-300 bg-white px-3 py-1.5 text-sm hover:border-teal-600">
             Modifica
           </button>
@@ -145,6 +156,8 @@ export function DocView({ id, onOpen, onEdit, refresh, children }: DocViewProps)
         {isProc && <RiskBadge risk={m.risk} />}
         {isProc && <ValidationBadge validation={m.validation} />}
         {isProc && <Badge>{String(m.category)}</Badge>}
+        {isProc && <Badge className="bg-indigo-50 text-indigo-800">Runbook {RUNBOOK_TYPE_LABEL[runbookType(m)]?.toLowerCase() ?? runbookType(m)}</Badge>}
+        {isProc && typeof m.approval === "string" && <Badge className="bg-white text-stone-700 ring-1 ring-stone-300">{APPROVAL_LABEL[m.approval] ?? m.approval}</Badge>}
         {doc.kind === "asset" && <CriticalityBadge value={m.criticality} />}
         {doc.kind === "asset" && <Badge>{ASSET_TYPE_LABEL[String(m.asset_type)] ?? String(m.asset_type)}</Badge>}
         {doc.kind === "asset" && <EvidenceBadge value={m.evidence} />}
@@ -172,8 +185,18 @@ export function DocView({ id, onOpen, onEdit, refresh, children }: DocViewProps)
             ) : "—"}
           </Field>
           <Field label="Rollback">{typeof m.rollback === "string" ? m.rollback : "—"}</Field>
+          {strings(m.versions).length > 0 && <Field label="Versioni supportate">{strings(m.versions).join("; ")}</Field>}
+          {strings(m.permissions).length > 0 && (
+            <Field label="Permessi necessari">
+              <ul className="list-disc pl-5">{strings(m.permissions).map((p) => <li key={p}>{p}</li>)}</ul>
+            </Field>
+          )}
+          {(["owner", "reviewer", "last_reviewed", "last_tested", "derived_from"] as const).map((k) =>
+            typeof m[k] === "string" ? <Field key={k} label={RUNBOOK_FIELD_LABEL[k]}>{String(m[k])}</Field> : null,
+          )}
         </dl>
       )}
+      {isProc && asTree(m.decision_tree) && <DecisionTreePanel tree={asTree(m.decision_tree)!} runbook={doc.id} onCommands={onCommands} />}
 
       {(["asset", "risk", "adr", "backlog_item", "raci", "onboarding"] as const).map((k) => doc.kind === k && <SchemaCard key={k} kind={k} meta={m} />)}
       {children}

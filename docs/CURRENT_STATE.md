@@ -43,7 +43,7 @@ Documenti tipizzati (`kind`): `track`, `lesson`, `term`, `procedure`, `asset`, `
 | Command Studio | assente (v1.1: catalogo, parametri dall'inventario, export script) | esecuzione controllata, comandi da componenti del modello architetturale |
 | Configuration Studio | template statici (4) | generazione dal modello |
 | Backup & DR Studio | solo campi `rpo`, `rto`, `last_restore_test` sull'asset | strategie, confronto, laboratorio di validazione |
-| Runbook Library | 2 procedure | libreria universale, alberi decisionali, 4 tipologie, stati di approvazione |
+| Runbook Library | 2 procedure starter (v1.3: libreria universale di 18 runbook inclusa nell'app, alberi decisionali, 4 tipologie, stati di approvazione, export Markdown/HTML) | domini restanti della §12.1, verifica in laboratorio dei runbook, merge con nuove versioni della libreria, runbook impattati da modifiche all'architettura |
 | Export | PDF A5, A4, booklet (v1.1: A4 2-up) | Markdown/HTML/DOCX, Export Builder, bundle, sanitizzazione |
 | Migration, Observability Studio | assenti | interi moduli |
 | Academy | 12 percorsi, 1 lezione | contenuti, integrazione contestuale |

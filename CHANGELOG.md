@@ -2,6 +2,19 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [SemVer](https://semver.org/lang/it/).
 
+## [1.3.0] - 2026-12-15
+
+### Aggiunto
+- Runbook Studio: libreria universale inclusa nell'app e consultabile offline, 18 runbook in 8 domini (Kubernetes, Helm, PostgreSQL, MongoDB, RabbitMQ, AWS, Linux, incident). Ogni runbook ha versioni supportate, permessi, checklist, procedura, interpretazione, errori frequenti, verifiche finali, rollback, escalation e fonti ufficiali. Stato: bozza, non ancora verificati in laboratorio.
+- Alberi decisionali interattivi (4 nella libreria): una domanda alla volta, note sul risultato, ritorno indietro, percorso copiabile in Markdown, comando suggerito con apertura di Command Studio. Validati: niente cicli, passi tutti raggiungibili, comandi esistenti nel catalogo.
+- Tipologie di runbook (universale, progetto, componente, incidente) e stati di approvazione (bozza, in revisione, approvato, validato, obsoleto, archiviato) con regole: approvato richiede un revisore, validato la data dell'ultimo test, componente almeno un asset.
+- Copia di un runbook universale nel workspace come runbook di progetto in bozza, con `derived_from`.
+- Export Markdown e HTML offline (file unico, nessuno script né risorsa esterna, markup dei documenti neutralizzato). Il PDF include anche alberi decisionali, versioni supportate, permessi e stato di approvazione; la copertina riporta la versione di Stratum.
+
+### Modificato
+- L'export rispetta l'ordine delle procedure ricevuto invece di riordinarle per id.
+- Il pulsante «Esporta PDF…» diventa «Esporta…».
+
 ## [1.2.0] - 2026-12-15
 
 ### Aggiunto

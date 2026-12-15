@@ -84,7 +84,7 @@ export interface HistoryEntry {
 }
 
 export type Bump = "patch" | "minor" | "major";
-export type ExportFormat = "a5" | "a4" | "a4-2up" | "booklet";
+export type ExportFormat = "a5" | "a4" | "a4-2up" | "booklet" | "markdown" | "html";
 
 export interface Hit {
   id: string;

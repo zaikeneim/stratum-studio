@@ -34,3 +34,15 @@ Decisione: un file per categoria con `version`, incorporato come catalogo comand
 
 Decisione: SVG generato in Rust dal documento salvato (posizioni, tipi, relazioni), PNG con resvg (già nel grafo delle dipendenze tramite Typst) e i font inclusi. Conseguenze: output deterministico e indipendente dalla macchina; il diagramma esportato può differire nell'aspetto dal canvas, mai nel contenuto. Le modifiche non salvate non vengono esportate.
 
+## AD-009 — Libreria universale inclusa nell'app, separata dal workspace
+
+Decisione: i runbook universali stanno in `content/library/<dominio>/UNI-<DOMINIO>-<NNN>.md`, inclusi con `include_dir` e validati al caricamento (sezioni obbligatorie, fonti https, permessi, campi di revisione). Non vengono copiati nel workspace né indicizzati: si leggono dall'app, quindi un aggiornamento di Stratum aggiorna la libreria senza toccare i file dell'utente. Per adattarne uno, l'utente lo copia: nasce un runbook di progetto `RUN-…` in bozza con `derived_from: UNI-…@<versione>`. Conseguenze: nessun conflitto fra libreria e personalizzazioni; il confronto con una nuova versione della libreria è possibile in futuro grazie a `derived_from`, ma non è ancora implementato.
+
+## AD-010 — Alberi decisionali nel frontmatter
+
+Decisione: `decision_tree` (titolo, passo iniziale, passi con domanda, suggerimento, comando del catalogo e risposte che portano a un passo o a un esito) sta nel frontmatter del runbook, validato come grafo aciclico e connesso. Il corpo Markdown resta leggibile da solo; l'export stampa l'albero come passi numerati. Il percorso dell'operatore (risposte e note) non viene salvato nel runbook: si copia in Markdown dove serve (ticket, cronologia dell'incidente).
+
+## AD-011 — Export HTML senza script
+
+Decisione: HTML generato in Rust con pulldown-cmark; l'HTML grezzo dei documenti diventa testo, i link non web diventano `#`, le immagini diventano testo; CSS inline e Content-Security-Policy `default-src 'none'`. Conseguenze: il file si apre offline, non carica nulla dalla rete e non esegue codice, anche se un runbook importato contiene markup ostile.
+

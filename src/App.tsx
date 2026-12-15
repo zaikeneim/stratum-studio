@@ -142,7 +142,7 @@ export default function App() {
         )}
         {area === "academy" && <Academy {...props} />}
         {area === "glossary" && <Glossary {...props} />}
-        {area === "runbook" && <Runbook {...props} />}
+        {area === "runbook" && <Runbook {...props} onStatus={setStatus} onCommands={(techs) => { go("commands"); setCommandTechs(techs); }} />}
         {area === "inventory" && <Inventory {...props} onCommands={(id) => go("commands", id)} />}
         {area === "commands" && <CommandStudio assetId={selected} techs={commandTechs} onAsset={setSelected} onOpen={openDoc} />}
         {area === "risks" && <Risks {...props} />}

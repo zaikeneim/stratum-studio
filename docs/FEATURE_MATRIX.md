@@ -27,11 +27,17 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | Backup & DR | Backup workspace | sì | |
 | | Strategie, confronto, validation lab | no | |
 | Runbook | Editor, versioni, validazione | sì | |
-| | Libreria universale | parziale | 2 procedure |
-| | Alberi decisionali | no | |
+| | Libreria universale | **parziale (v1.3)** | 18 runbook in 8 domini (Kubernetes, Helm, PostgreSQL, MongoDB, RabbitMQ, AWS, Linux, incident); stato «bozza», non ancora verificati in laboratorio. Mancano gli altri domini della specifica §12.1 |
+| | Alberi decisionali interattivi | **sì (v1.3)** | percorso con note, copia in Markdown, link a Command Studio |
+| | Tipologie (universale, progetto, componente, incidente) e stati di approvazione | **sì (v1.3)** | regole: approvato → revisore, validato → data ultimo test |
+| | Copia di un runbook universale nel workspace | **sì (v1.3)** | `derived_from` registra la versione; la libreria non tocca la copia |
+| | Confronto e merge con nuove versioni della libreria; runbook impattati da modifiche all'architettura | no | |
+| | Generazione contestuale dal modello | no | |
 | Export | PDF A5, A4, booklet A4→A5 | sì | |
 | | PDF A4 2-up | **sì (v1.1)** | |
-| | Markdown, HTML, DOCX, bundle | no | i file del workspace sono già Markdown |
+| | Markdown, HTML offline | **sì (v1.3)** | file unico; HTML senza script né risorse esterne, markup dei documenti neutralizzato |
+| | Ordine dei capitoli scelto dall'utente | parziale | il backend rispetta l'ordine ricevuto; l'interfaccia esporta nell'ordine della lista |
+| | DOCX, JSON, bundle, Export Builder, profili Handbook/Quick Reference | no | |
 | Lab | kind: HTTP 503, OOMKilled | sì | |
 | | Compose, K3d, scenari aggiuntivi | no | |
 | Governance | Backlog, RACI, rischi, ADR, onboarding, report | sì | |

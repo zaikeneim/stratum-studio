@@ -25,6 +25,20 @@ pub enum Format {
     /// Two A5 pages per landscape A4 side in reading order (1|2, 3|4…): not a booklet.
     #[serde(rename = "a4-2up")]
     TwoUp,
+    /// One Markdown file: chapters, index anchors, decision trees as numbered steps.
+    Markdown,
+    /// One self-contained HTML file, readable offline and printable from the browser.
+    Html,
+}
+
+impl Format {
+    pub fn extension(self) -> &'static str {
+        match self {
+            Format::Markdown => "md",
+            Format::Html => "html",
+            _ => "pdf",
+        }
+    }
 }
 
 pub struct Cover<'a> {
@@ -32,6 +46,8 @@ pub struct Cover<'a> {
     /// Human description of the selection (filters), printed on the cover.
     pub selection: &'a str,
     pub today: &'a str,
+    /// Stratum version that generated the document.
+    pub version: &'a str,
 }
 
 // ---------------------------------------------------------------- Typst world
@@ -277,6 +293,20 @@ fn procedure_typst(d: &Doc) -> String {
         lit(&s("category")),
     ));
     let mut rows = vec![("Ambienti".to_string(), text(&strings(&m["environments"]).join(", ")))];
+    for (key, label) in [("runbook_type", "Tipologia"), ("approval", "Approvazione"), ("owner", "Owner"), ("last_reviewed", "Revisione"), ("last_tested", "Ultimo test")] {
+        if !s(key).is_empty() {
+            rows.push((label.into(), text(&s(key))));
+        }
+    }
+    let versions = strings(&m["versions"]);
+    if !versions.is_empty() {
+        rows.push(("Versioni supportate".into(), text(&versions.join("; "))));
+    }
+    let permissions = strings(&m["permissions"]);
+    if !permissions.is_empty() {
+        let items: Vec<String> = permissions.iter().map(|p| format!("[{}]", text(p))).collect();
+        rows.push(("Permessi".into(), format!("#list({})", items.join(", "))));
+    }
     let prereq = strings(&m["prerequisites"]);
     if !prereq.is_empty() {
         let items: Vec<String> = prereq.iter().map(|p| format!("[{}]", text(p))).collect();
@@ -298,6 +328,9 @@ fn procedure_typst(d: &Doc) -> String {
     let rows: Vec<String> = rows.iter().map(|(k, v)| format!("({}, [{v}])", lit(k))).collect();
     out.push_str(&format!("#meta({})\n#v(4pt)\n", rows.join(", ")));
     out.push_str(&markdown_to_typst(&d.body));
+    if let Some(tree) = m.get("decision_tree") {
+        out.push_str(&markdown_to_typst(&crate::runbook::tree_markdown(tree)));
+    }
 
     if let Some(sources) = m["sources"].as_array().filter(|a| !a.is_empty()) {
         let items: Vec<String> = sources
@@ -326,11 +359,12 @@ pub fn pocket_source(procs: &[Doc], cover: &Cover, paper: &str) -> String {
     ));
     out.push_str(STYLE);
     out.push_str(&format!(
-        "#page(numbering: none)[#v(30%)\n#text(size: 20pt, weight: \"semibold\")[{}]\n\n#text(size: 10pt)[{}]\n\n#v(1fr)\n#text(size: 8pt, fill: luma(90))[{} \\ {} \\ Generato da Stratum Studio]]\n",
+        "#page(numbering: none)[#v(30%)\n#text(size: 20pt, weight: \"semibold\")[{}]\n\n#text(size: 10pt)[{}]\n\n#v(1fr)\n#text(size: 8pt, fill: luma(90))[{} \\ {} \\ Generato da Stratum Studio {}]]\n",
         text(cover.title),
         text(&format!("{} procedure", procs.len())),
         text(cover.selection),
         text(cover.today),
+        text(cover.version),
     ));
     out.push_str("#outline(title: [Indice], depth: 1)\n");
     for p in procs {
@@ -373,11 +407,16 @@ pub fn export(procs: &[Doc], format: Format, cover: &Cover) -> Result<Vec<u8>, S
     if procs.is_empty() {
         return Err("nessuna procedura da esportare".into());
     }
+    match format {
+        Format::Markdown => return Ok(crate::runbook::markdown(procs, cover).into_bytes()),
+        Format::Html => return Ok(crate::runbook::html(procs, cover).into_bytes()),
+        _ => {}
+    }
     let paper = if format == Format::A4 { "a4" } else { "a5" };
     let (doc, pdf) = compile(pocket_source(procs, cover, paper), HashMap::new())?;
     let pages = doc.pages().len();
     let slots = match format {
-        Format::A5 | Format::A4 => return Ok(pdf),
+        Format::A5 | Format::A4 | Format::Markdown | Format::Html => return Ok(pdf),
         Format::Booklet => booklet_slots(pages),
         Format::TwoUp => two_up_slots(pages),
     };
@@ -416,7 +455,7 @@ mod tests {
     fn imposed_pdfs_have_the_expected_sheets_and_size() {
         let ws = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../content/starter/runbook");
         let docs: Vec<Doc> = ["RUN-K8S-023.md", "RUN-K8S-024.md"].iter().map(|f| parse(f, &std::fs::read_to_string(ws.join(f)).unwrap()).unwrap()).collect();
-        let cover = Cover { title: "T", selection: "S", today: "2026-12-15" };
+        let cover = Cover { title: "T", selection: "S", today: "2026-12-15", version: "1.3.0" };
         let (a5, pdf) = compile(pocket_source(&docs, &cover, "a5"), HashMap::new()).unwrap();
         let pages = a5.pages().len();
         assert!(pages >= 3, "{pages}");
@@ -449,7 +488,7 @@ mod tests {
             "---\nid: RUN-X-001\nkind: procedure\ntitle: \"Caratteri #$*_[]<>@ \\\\ \\\"\"\ndomain: x\ncategory: triage\nrisk: destructive\nrollback: \"#nope\"\nenvironments: [lab]\nvalidation: draft\n---\n\n| a | b |\n|---|---|\n| `x` | **y** |\n\n> nota\n\n1. uno\n   - annidato\n2. due\n\n```bash\necho \"$HOME\" \\\n```\n",
         )
         .unwrap();
-        let cover = Cover { title: "Pocket Runbook", selection: "Tutte le procedure", today: "2026-12-14" };
+        let cover = Cover { title: "Pocket Runbook", selection: "Tutte le procedure", today: "2026-12-14", version: "1.3.0" };
         for format in [Format::A5, Format::A4, Format::Booklet, Format::TwoUp] {
             let pdf = export(&[d.clone(), tricky.clone()], format, &cover).unwrap_or_else(|e| panic!("{format:?}: {e}"));
             assert!(pdf.starts_with(b"%PDF"), "{format:?}");
@@ -472,7 +511,7 @@ fn write_samples() {
         let p = f.unwrap().path();
         docs.push(crate::doc::parse("r.md", &std::fs::read_to_string(p).unwrap()).unwrap());
     }
-    let cover = Cover { title: "Production Engineering Pocket Runbook", selection: "Dominio: kubernetes", today: "2026-12-14" };
+    let cover = Cover { title: "Production Engineering Pocket Runbook", selection: "Dominio: kubernetes", today: "2026-12-14", version: "1.3.0" };
     for (name, f) in [("a5", Format::A5), ("a4", Format::A4), ("booklet", Format::Booklet), ("a4-2up", Format::TwoUp)] {
         std::fs::write(dir.join(format!("{name}.pdf")), export(&docs, f, &cover).unwrap()).unwrap();
     }

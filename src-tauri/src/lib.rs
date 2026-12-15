@@ -12,6 +12,7 @@ mod k8s;
 mod connectors;
 mod diagram;
 mod palette;
+mod runbook;
 mod discovery;
 mod exec;
 mod lab;
@@ -179,9 +180,36 @@ fn doc_list(state: State<AppState>, kind: String) -> Result<Vec<index::Summary>,
     with_ws(&state, |ws| ws.index.list(&kind))
 }
 
+/// A workspace document or, for `UNI-` ids not adopted under the same id, the bundled library copy.
+fn find_doc(index: &index::Index, id: &str) -> Result<Option<doc::Doc>, String> {
+    match index.get(id)? {
+        Some(d) => Ok(Some(d)),
+        None if doc::is_library_id(id) => Ok(runbook::library_get(id).ok().cloned()),
+        None => Ok(None),
+    }
+}
+
 #[tauri::command]
 fn doc_get(state: State<AppState>, id: String) -> Result<doc::Doc, String> {
-    with_ws(&state, |ws| ws.index.get(&id)?.ok_or_else(|| format!("documento non trovato: {id}")))
+    with_ws(&state, |ws| find_doc(&ws.index, &id)?.ok_or_else(|| format!("documento non trovato: {id}")))
+}
+
+/// The bundled Universal Runbook Library: read-only, available offline in every workspace.
+#[tauri::command]
+fn library_list() -> Result<Vec<index::Summary>, String> {
+    Ok(runbook::library()?
+        .iter()
+        .map(|d| index::Summary { id: d.id.clone(), kind: d.kind.clone(), title: d.title.clone(), path: d.path.clone(), meta: d.meta.clone() })
+        .collect())
+}
+
+/// Copies a library runbook into the workspace as a project runbook to adapt.
+#[tauri::command]
+fn library_adopt(app: AppHandle, state: State<AppState>, id: String, today: String) -> Result<(String, Status), Vec<String>> {
+    let root = with_ws(&state, |ws| Ok(ws.root.clone())).map_err(|e| vec![e])?;
+    let saved = with_ws(&state, |ws| Ok(runbook::adopt(&root, &ws.index, &id, &today))).map_err(|e| vec![e])??;
+    let status = load(&app, &state, &root).map_err(|e| vec![e])?;
+    Ok((saved.id, status))
 }
 
 #[tauri::command]
@@ -323,25 +351,31 @@ struct ExportRequest {
 
 /// Composes the PDF off the main thread so the window stays responsive.
 #[tauri::command]
-async fn runbook_export(state: State<'_, AppState>, request: ExportRequest) -> Result<(), String> {
-    if !request.path.to_ascii_lowercase().ends_with(".pdf") {
-        return Err("il file di destinazione deve avere estensione .pdf".into());
+async fn runbook_export(app: AppHandle, state: State<'_, AppState>, request: ExportRequest) -> Result<(), String> {
+    let ext = request.format.extension();
+    if !request.path.to_ascii_lowercase().ends_with(&format!(".{ext}")) {
+        return Err(format!("il file di destinazione deve avere estensione .{ext}"));
     }
-    let mut docs = with_ws(&state, |ws| {
+    // Chapters in the order chosen by the user; workspace documents first, then the bundled library.
+    let mut seen = std::collections::HashSet::new();
+    let docs = with_ws(&state, |ws| {
         request
             .ids
             .iter()
-            .map(|id| ws.index.get(id)?.ok_or_else(|| format!("documento non trovato: {id}")))
+            .filter(|id| seen.insert(id.as_str()))
+            .map(|id| find_doc(&ws.index, id)?.ok_or_else(|| format!("documento non trovato: {id}")))
             .collect::<Result<Vec<_>, _>>()
     })?;
     if docs.iter().any(|d| d.kind != "procedure") {
         return Err("si possono esportare solo procedure".into());
     }
-    docs.sort_by(|a, b| a.id.cmp(&b.id));
+    let version = app.package_info().version.to_string();
     tauri::async_runtime::spawn_blocking(move || {
-        let cover = export::Cover { title: &request.title, selection: &request.selection, today: &request.today };
-        let pdf = export::export(&docs, request.format, &cover)?;
-        std::fs::write(&request.path, pdf).map_err(workspace::io_err)
+        let cover = export::Cover { title: &request.title, selection: &request.selection, today: &request.today, version: &version };
+        let bytes = export::export(&docs, request.format, &cover)?;
+        let path = std::path::Path::new(&request.path);
+        let tmp = path.with_extension(format!("{ext}.stratum-tmp"));
+        std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, path)).map_err(workspace::io_err)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -562,6 +596,8 @@ pub fn run() {
             commands_export,
             doc_list,
             doc_get,
+            library_list,
+            library_adopt,
             search,
             documents_import,
             inventory_export_csv,

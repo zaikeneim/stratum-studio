@@ -34,7 +34,7 @@ pub const LIFECYCLE: &[&str] = &["planned", "active", "deprecated", "retired"];
 pub const EVIDENCE: &[&str] = &["declared", "detected", "to-verify"];
 pub const EXPOSURE: &[&str] = &["internal", "partner", "public"];
 pub const RISK_STATUS: &[&str] = &["open", "mitigating", "accepted", "closed"];
-const DATE_FIELDS: &[&str] = &["verified_at", "end_of_support", "last_restore_test", "evidence_date", "review_date", "closed_at", "start_date", "quality_checked_at"];
+const DATE_FIELDS: &[&str] = &["verified_at", "end_of_support", "last_restore_test", "evidence_date", "review_date", "closed_at", "start_date", "quality_checked_at", "last_reviewed", "last_tested"];
 pub const BACKLOG_TYPES: &[&str] = &["feature", "tech-debt", "reliability", "security", "upgrade", "ops", "discovery"];
 pub const BACKLOG_STATUS: &[&str] = &["idea", "ready", "in-progress", "done", "dropped"];
 pub const HORIZONS: &[&str] = &["now", "next", "later"];
@@ -52,6 +52,8 @@ const REFERENCES: &[(&str, &str, &str)] = &[
     ("backlog_item", "risks", "risk"),
     ("backlog_item", "decisions", "adr"),
     ("raci", "assets", "asset"),
+    ("procedure", "assets", "asset"),
+    ("procedure", "architectures", "architecture"),
 ];
 
 /// `(field, target kind, id)` for every typed reference in a document.
@@ -178,7 +180,7 @@ fn validate(map: &Map<String, Value>) -> Vec<String> {
             e.push(format!("campo obbligatorio mancante: {key}"));
         }
     }
-    for key in ["tags", "tech", "links", "aliases", "prerequisites", "depends_on", "assets", "architectures", "risks", "decisions"] {
+    for key in ["tags", "tech", "links", "aliases", "prerequisites", "depends_on", "assets", "architectures", "risks", "decisions", "versions", "permissions"] {
         if map.contains_key(key) && str_list(map, key).is_none() {
             e.push(format!("{key} deve essere una lista di stringhe"));
         }
@@ -261,10 +263,32 @@ fn validate(map: &Map<String, Value>) -> Vec<String> {
 }
 
 fn validate_procedure(map: &Map<String, Value>, e: &mut Vec<String>) {
+    let runbook_type = str_field(map, "runbook_type").unwrap_or("project");
     if let Some(id) = str_field(map, "id") {
-        if !is_procedure_id(id) {
-            e.push(format!("id procedura non valido: {id} (atteso RUN-<DOMINIO>-<NNN>)"));
+        match runbook_type {
+            "universal" if !is_library_id(id) => e.push(format!("id runbook universale non valido: {id} (atteso UNI-<DOMINIO>-<NNN>)")),
+            "universal" => {}
+            _ if !is_procedure_id(id) => e.push(format!("id procedura non valido: {id} (atteso RUN-<DOMINIO>-<NNN>)")),
+            _ => {}
         }
+    }
+    enum_field(map, "runbook_type", crate::runbook::RUNBOOK_TYPES, false, e);
+    enum_field(map, "approval", crate::runbook::APPROVALS, false, e);
+    for key in ["owner", "reviewer", "derived_from"] {
+        if map.get(key).is_some_and(|v| !v.as_str().is_some_and(|s| !s.trim().is_empty() && s.len() <= 200)) {
+            e.push(format!("{key} deve essere un testo"));
+        }
+    }
+    if runbook_type == "component" && str_list(map, "assets").is_none_or(|a| a.is_empty()) {
+        e.push("un runbook di componente indica almeno un asset in assets".into());
+    }
+    match str_field(map, "approval") {
+        Some("approved") if str_field(map, "reviewer").is_none() => e.push("approval approved richiede reviewer".into()),
+        Some("validated") if !map.contains_key("last_tested") => e.push("approval validated richiede last_tested".into()),
+        _ => {}
+    }
+    if let Some(tree) = map.get("decision_tree") {
+        e.extend(crate::runbook::validate_tree(tree));
     }
     if str_field(map, "domain").is_none() {
         e.push("campo obbligatorio mancante: domain".into());
@@ -434,9 +458,18 @@ pub fn is_risk_id(id: &str) -> bool {
 
 /// `RUN-<A-Z0-9>+-<3 digits>`; also guarantees a safe file name.
 pub fn is_procedure_id(id: &str) -> bool {
+    has_runbook_id("RUN", id)
+}
+
+/// Universal Runbook Library ids: `UNI-<DOMINIO>-<NNN>`.
+pub fn is_library_id(id: &str) -> bool {
+    has_runbook_id("UNI", id)
+}
+
+fn has_runbook_id(prefix: &str, id: &str) -> bool {
     let parts: Vec<&str> = id.split('-').collect();
-    matches!(parts.as_slice(), ["RUN", domain, num]
-        if !domain.is_empty()
+    matches!(parts.as_slice(), [p, domain, num] if *p == prefix
+        && !domain.is_empty()
             && domain.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
             && num.len() == 3
             && num.chars().all(|c| c.is_ascii_digit()))

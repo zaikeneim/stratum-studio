@@ -415,6 +415,16 @@ Ogni voce ha id stabile, operazione (`discovery`, `diagnostics`, `status`, `logs
 
 **Editor.** Palette con ricerca, proprietà tipizzate, relazioni tipizzate, annulla/ripeti (Ctrl+Z, Ctrl+Y; le modifiche continue a uno stesso campo sono un passo), minimappa. **Export** SVG e PNG del documento salvato. Da un elemento, *Comandi operativi* apre Command Studio con l'asset collegato o le tecnologie del componente.
 
+### 4.14 Runbook Library, alberi decisionali e pubblicazione (v1.3)
+
+**Libreria universale.** `content/library/<dominio>/UNI-<DOMINIO>-<NNN>.md`, `runbook_type: universal`, inclusa nell'app, in sola lettura, consultabile offline. Campi obbligatori oltre a quelli delle procedure: `version`, `versions`, `permissions`, `last_reviewed`, `approval`, `rollback`, fonti con URL https. Sezioni obbligatorie del corpo: Scopo, Quando usarla, Checklist preliminare, Procedura, Output atteso e interpretazione, Errori frequenti, Verifiche finali e criteri di successo, Rollback, Escalation. *Copia nel workspace* crea `RUN-<DOMINIO>-<NNN>` (primo numero libero) con `runbook_type: project`, `approval: draft`, `derived_from: <id>@<versione>`.
+
+**Tipologie e approvazione.** `runbook_type`: universal (solo id `UNI-`), project (predefinito), component (richiede `assets`), incident. `approval`: draft, under-review, approved (richiede `reviewer`), validated (richiede `last_tested`), outdated, archived. Facoltativi: `owner`, `reviewer`, `last_reviewed`, `last_tested`, `versions`, `permissions`, `assets`, `architectures`.
+
+**Albero decisionale.** `decision_tree: {title, start, nodes: [{id, question, hint?, command?, answers: [{label, next | outcome}]}]}`; da 1 a 100 passi, da 1 a 8 risposte; aciclico, ogni passo raggiungibile, `command` esistente nel catalogo di Command Studio. Navigazione interattiva con note; il percorso si copia in Markdown e non viene salvato.
+
+**Pubblicazione.** Formati `markdown` e `html` oltre ai PDF, stesso contenuto: tabella dei metadati, corpo, albero come passi numerati, riferimenti. Capitoli nell'ordine ricevuto. HTML autonomo: CSS inline, CSP `default-src 'none'`, HTML grezzo dei documenti reso come testo, link solo http(s) o ancore, nessuna immagine remota.
+
 ## 5. Import del Pocket Runbook
 
 Il Production Engineering Pocket Runbook v1.1.0 (PDF) è la base del Runbook Studio. Migrazione in due passi:
@@ -527,7 +537,8 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 | **v1.0 Production Release** | Hardening, installer, backup workspace, CI su 3 OS, documentazione | §9.9 |
 | **v1.1 Command Studio** | Assessment per la nuova specifica, Command Studio, export PDF A4 2-up | §9.10 |
 | **v1.2 Architecture Studio** | Palette, relazioni tipizzate, blast radius, snapshot e promozione, confronto dei rischi, undo/redo, minimap, export SVG/PNG | §9.11 |
-| v1.3 e successive | Vedi [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) | |
+| **v1.3 Runbook Library** | Libreria universale, alberi decisionali, tipologie e approvazione, export Markdown/HTML | §9.12 |
+| v1.4 e successive | Vedi [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) | |
 
 ## 9. Criteri di accettazione v0.1
 
@@ -654,6 +665,16 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 4. Uno snapshot non si modifica né si crea a mano; una proposta si promuove solo con date di implementazione e verifica, ADR accettato e conferma; la promozione congela lo stato precedente e sposta le alternative sorelle.
 5. Il confronto mostra differenze, rischi introdotti e mitigati e un overlay accessibile.
 6. Annulla/ripeti e minimappa nell'editor; export SVG e PNG del documento salvato.
+7. `cargo test`, `npm test`, build e test desktop verdi.
+
+## 9.12 Criteri di accettazione v1.3
+
+1. In un workspace vuoto la libreria universale è consultabile, filtrabile e in sola lettura.
+2. Ogni runbook della libreria ha le sezioni e i campi obbligatori; il caricamento fallisce altrimenti (test).
+3. Un albero decisionale si percorre con note, si torna indietro, si copia il percorso; un albero con cicli, passi irraggiungibili o comandi sconosciuti è rifiutato.
+4. La copia nel workspace produce un runbook di progetto in bozza con `derived_from`; la libreria resta invariata.
+5. Le regole di approvazione e tipologia sono applicate al salvataggio.
+6. Export HTML autonomo senza script, Markdown e PDF di runbook della libreria e del workspace insieme.
 7. `cargo test`, `npm test`, build e test desktop verdi.
 
 ## 10. Fuori scope dichiarato

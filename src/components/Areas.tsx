@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { api } from "../api";
-import type { EditableKind } from "../lib/editor";
-import { describeFilter, domains, EMPTY_FILTER, ENVIRONMENTS, filterProcedures, RISK_LABEL, RISKS, VALIDATION_LABEL, VALIDATIONS } from "../lib/runbook";
-import type { Doc, DocKind, Issue, Summary } from "../types";
+import { api, errorText } from "../api";
+import { localToday, type EditableKind } from "../lib/editor";
+import { APPROVAL_LABEL, APPROVALS, describeFilter, domains, EMPTY_FILTER, ENVIRONMENTS, filterProcedures, RISK_LABEL, RISKS, RUNBOOK_TYPE_LABEL, RUNBOOK_TYPES, runbookType, VALIDATION_LABEL, VALIDATIONS } from "../lib/runbook";
+import type { Doc, DocKind, Issue, Status, Summary } from "../types";
 import { DocView, RiskBadge, ValidationBadge } from "./DocView";
 import { ExportDialog } from "./ExportDialog";
 
@@ -112,25 +112,63 @@ export function Glossary({ selected, onSelect, onOpen, onEdit, refresh }: AreaPr
   );
 }
 
-export function Runbook({ selected, onSelect, onOpen, onEdit, refresh }: AreaProps) {
+interface RunbookProps extends AreaProps {
+  onStatus: (s: Status) => void;
+  onCommands: (techs: string[]) => void;
+}
+
+export function Runbook({ selected, onSelect, onOpen, onEdit, refresh, onStatus, onCommands }: RunbookProps) {
   const procs = useDocs("procedure", refresh);
+  const [library, setLibrary] = useState<Summary[]>([]);
+  const [source, setSource] = useState<"workspace" | "library">("workspace");
   const [filter, setFilter] = useState(EMPTY_FILTER);
   const [exporting, setExporting] = useState(false);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => { api.libraryList().then(setLibrary, () => setLibrary([])); }, []);
+  // A library runbook opened from elsewhere (search, links) shows the library.
+  useEffect(() => {
+    if (selected && !procs.some((p) => p.id === selected) && library.some((p) => p.id === selected)) setSource("library");
+  }, [selected, procs, library]);
+  const list = source === "library" ? library : procs;
   const ids = procs.map((p) => p.id);
-  const visible = useMemo(() => filterProcedures(procs, filter), [procs, filter]);
+  const visible = useMemo(() => filterProcedures(list, filter), [list, filter]);
   const set = (k: keyof typeof filter) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setFilter({ ...filter, [k]: e.target.value });
+  const switchTo = (s: typeof source) => { setSource(s); setFilter(EMPTY_FILTER); setNotice(null); };
   const select = "rounded border border-stone-300 bg-white px-2 py-1 text-sm";
+  const isLibraryDoc = source === "library" && selected !== null && library.some((p) => p.id === selected);
+  const adoptions = (id: string) => procs.filter((p) => typeof p.meta.derived_from === "string" && p.meta.derived_from.startsWith(`${id}@`));
+
+  const adopt = async (id: string) => {
+    try {
+      const [newId, s] = await api.libraryAdopt(id, localToday());
+      onStatus(s);
+      setSource("workspace");
+      setFilter(EMPTY_FILTER);
+      onSelect(newId);
+      setNotice({ ok: true, text: `Copiato nel workspace come ${newId}, in bozza: adattalo all'infrastruttura del progetto.` });
+    } catch (e) {
+      setNotice({ ok: false, text: errorText(e) });
+    }
+  };
 
   return (
     <div className="flex h-full">
       <aside className="flex w-96 shrink-0 flex-col border-r border-stone-200 bg-white">
+        <div className="flex border-b border-stone-200 text-sm" role="group" aria-label="Origine dei runbook">
+          {(["workspace", "library"] as const).map((s) => (
+            <button key={s} aria-pressed={source === s} onClick={() => switchTo(s)}
+              className={`flex-1 px-3 py-2 ${source === s ? "border-b-2 border-teal-700 font-medium text-teal-900" : "text-stone-600 hover:bg-stone-50"}`}>
+              {s === "workspace" ? `Workspace (${procs.length})` : `Libreria universale (${library.length})`}
+            </button>
+          ))}
+        </div>
         <div className="space-y-2 border-b border-stone-200 p-3">
           <input placeholder="Filtra per id o titolo" value={filter.text} onChange={set("text")} className="w-full rounded border border-stone-300 px-2 py-1 text-sm" />
           <div className="flex gap-2">
             <select value={filter.domain} onChange={set("domain")} className={select} aria-label="Dominio">
               <option value="">Tutti i domini</option>
-              {domains(procs).map((d) => <option key={d} value={d}>{d}</option>)}
+              {domains(list).map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
             <select value={filter.risk} onChange={set("risk")} className={select} aria-label="Rischio">
               <option value="">Ogni rischio</option>
@@ -147,23 +185,37 @@ export function Runbook({ selected, onSelect, onOpen, onEdit, refresh }: AreaPro
               {ENVIRONMENTS.map((e) => <option key={e} value={e}>{e}</option>)}
             </select>
           </div>
+          {source === "workspace" && (
+            <div className="flex gap-2">
+              <select value={filter.type} onChange={set("type")} className={`${select} min-w-0 flex-1`} aria-label="Tipologia">
+                <option value="">Ogni tipologia</option>
+                {RUNBOOK_TYPES.filter((t) => t !== "universal").map((t) => <option key={t} value={t}>{RUNBOOK_TYPE_LABEL[t]}</option>)}
+              </select>
+              <select value={filter.approval} onChange={set("approval")} className={`${select} min-w-0 flex-1`} aria-label="Approvazione">
+                <option value="">Ogni approvazione</option>
+                {APPROVALS.map((a) => <option key={a} value={a}>{APPROVAL_LABEL[a]}</option>)}
+              </select>
+            </div>
+          )}
         </div>
         <div className="flex items-center justify-between px-4 py-2 text-xs text-stone-500">
-          <span>{visible.length} di {procs.length} procedure</span>
+          <span>{visible.length} di {list.length} procedure</span>
           <span className="flex gap-3">
-            <button onClick={() => setExporting(true)} disabled={visible.length === 0} className="text-teal-700 hover:underline disabled:opacity-40">Esporta PDF…</button>
-            <button onClick={() => onEdit("procedure", undefined, ids)} className="text-teal-700 hover:underline">+ Nuova</button>
+            <button onClick={() => setExporting(true)} disabled={visible.length === 0} className="text-teal-700 hover:underline disabled:opacity-40">Esporta…</button>
+            {source === "workspace" && <button onClick={() => onEdit("procedure", undefined, ids)} className="text-teal-700 hover:underline">+ Nuova</button>}
           </span>
         </div>
         <ul className="flex-1 overflow-y-auto">
           {visible.map((p) => (
             <li key={p.id}>
-              <ListButton active={p.id === selected} onClick={() => onSelect(p.id)}>
+              <ListButton active={p.id === selected} onClick={() => { setNotice(null); onSelect(p.id); }}>
                 <div className="font-mono text-xs text-stone-500">{p.id}</div>
                 <div className="mt-0.5">{p.title}</div>
-                <div className="mt-1 flex gap-1.5">
+                <div className="mt-1 flex flex-wrap gap-1.5">
                   <RiskBadge risk={p.meta.risk} />
                   <ValidationBadge validation={p.meta.validation} />
+                  {source === "workspace" && runbookType(p.meta) !== "project" && <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-xs text-indigo-800">{RUNBOOK_TYPE_LABEL[runbookType(p.meta)]}</span>}
+                  {p.meta.decision_tree != null && <span className="rounded bg-teal-50 px-1.5 py-0.5 text-xs text-teal-800">Albero decisionale</span>}
                 </div>
               </ListButton>
             </li>
@@ -171,9 +223,27 @@ export function Runbook({ selected, onSelect, onOpen, onEdit, refresh }: AreaPro
         </ul>
       </aside>
       <main className="flex-1 overflow-y-auto">
-        {selected ? <DocView id={selected} onOpen={onOpen} refresh={refresh} onEdit={(d) => onEdit("procedure", d, ids)} /> : <Empty>Seleziona una procedura.</Empty>}
+        {notice && (
+          <div role="status" className={`flex items-start justify-between gap-4 px-10 py-3 text-sm ${notice.ok ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-800"}`}>
+            <span>{notice.text}</span>
+            <button onClick={() => setNotice(null)} aria-label="Chiudi avviso">✕</button>
+          </div>
+        )}
+        {selected ? (
+          <DocView id={selected} onOpen={onOpen} refresh={refresh} onCommands={onCommands} onEdit={(d) => onEdit("procedure", d, ids)}>
+            {isLibraryDoc && (
+              <div className="mt-6 flex max-w-3xl flex-wrap items-center gap-3 rounded-lg border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900">
+                <span className="flex-1">
+                  Runbook della libreria universale, in sola lettura e disponibile offline. Per adattarlo al progetto, copialo nel workspace: gli aggiornamenti della libreria non toccano la copia.
+                  {adoptions(selected).length > 0 && <> Già copiato come {adoptions(selected).map((p) => p.id).join(", ")}.</>}
+                </span>
+                <button onClick={() => adopt(selected)} className="rounded bg-teal-700 px-3 py-1.5 font-medium text-white">Copia nel workspace</button>
+              </div>
+            )}
+          </DocView>
+        ) : <Empty>Seleziona una procedura.</Empty>}
       </main>
-      {exporting && <ExportDialog ids={visible.map((p) => p.id)} selection={describeFilter(filter)} onClose={() => setExporting(false)} />}
+      {exporting && <ExportDialog ids={visible.map((p) => p.id)} selection={`${source === "library" ? "Libreria universale" : "Workspace"} · ${describeFilter(filter)}`} onClose={() => setExporting(false)} />}
     </div>
   );
 }

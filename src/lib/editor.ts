@@ -1,6 +1,6 @@
 import type { Meta, Source } from "../types";
 import { BACKLOG_STATUS_LABEL, BACKLOG_TYPE_LABEL, ESCALATION_LABEL, HORIZON_LABEL } from "./governance";
-import { RISK_LABEL, VALIDATION_LABEL } from "./runbook";
+import { APPROVAL_LABEL, APPROVALS, RISK_LABEL, RUNBOOK_TYPE_LABEL, VALIDATION_LABEL } from "./runbook";
 
 /** Kinds the app can create and edit. */
 export type EditableKind = "procedure" | "term" | "asset" | "risk" | "adr" | "backlog_item" | "raci" | "onboarding";
@@ -146,6 +146,16 @@ export const SCHEMAS: Record<EditableKind, Field[]> = {
     { key: "prerequisites", label: "Prerequisiti", type: "lines", hint: "uno per riga" },
     { key: "rollback", label: "Rollback", type: "textarea" },
     { key: "verified_at", label: "Verificata il", type: "date" },
+    { key: "runbook_type", label: "Tipologia", type: "select", options: ["project", "component", "incident"], labels: RUNBOOK_TYPE_LABEL, optional: true, hint: "vuoto: di progetto" },
+    { key: "approval", label: "Stato di approvazione", type: "select", options: APPROVALS, labels: APPROVAL_LABEL, optional: true, hint: "Approvato richiede revisore; Validato richiede la data dell'ultimo test" },
+    { key: "owner", label: "Owner", type: "text" },
+    { key: "reviewer", label: "Revisore", type: "text" },
+    { key: "last_reviewed", label: "Ultima revisione", type: "date" },
+    { key: "last_tested", label: "Ultimo test", type: "date" },
+    { key: "versions", label: "Versioni supportate", type: "lines", hint: "una per riga" },
+    { key: "permissions", label: "Permessi necessari", type: "lines", hint: "uno per riga; mai credenziali" },
+    { key: "assets", label: "Asset", type: "refs", refKind: "asset", hint: "obbligatorio per un runbook di componente" },
+    { key: "architectures", label: "Architetture di riferimento", type: "refs", refKind: "architecture" },
     ...COMMON_TAIL,
   ],
   term: [
