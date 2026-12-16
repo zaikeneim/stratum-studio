@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, errorText } from "../api";
 import { nextTheme, THEME_LABEL, type ThemeMode } from "../lib/theme";
 import type { Recent, Status, WorkspaceKind } from "../types";
+import { EnvironmentDoctor } from "./EnvironmentDoctor";
 
 interface DemoInfo {
   id: string;
@@ -14,6 +15,7 @@ interface DemoInfo {
 export function Welcome({ onOpened, theme, onTheme }: { onOpened: (s: Status) => void; theme: ThemeMode; onTheme: (m: ThemeMode) => void }) {
   const [recent, setRecent] = useState<Recent[]>([]);
   const [demos, setDemos] = useState<DemoInfo[]>([]);
+  const [showDoctor, setShowDoctor] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [path, setPath] = useState("");
   const [name, setName] = useState("Personale");
@@ -61,9 +63,14 @@ export function Welcome({ onOpened, theme, onTheme }: { onOpened: (s: Status) =>
           <h1 className="text-3xl font-semibold">Stratum Studio</h1>
           <p className="mt-1 text-stone-600">Engineering &amp; Product Operations</p>
         </div>
-        <button onClick={() => onTheme(nextTheme(theme))} className="rounded border border-stone-300 bg-white px-3 py-1.5 text-sm hover:border-teal-600">
-          Tema: {THEME_LABEL[theme]}
-        </button>
+        <div className="flex gap-2">
+          <button onClick={() => setShowDoctor(true)} className="rounded border border-stone-300 bg-white px-3 py-1.5 text-sm hover:border-teal-600">
+            Environment Doctor
+          </button>
+          <button onClick={() => onTheme(nextTheme(theme))} className="rounded border border-stone-300 bg-white px-3 py-1.5 text-sm hover:border-teal-600">
+            Tema: {THEME_LABEL[theme]}
+          </button>
+        </div>
       </header>
 
       {error && <p className="rounded border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800">{error}</p>}
@@ -158,6 +165,16 @@ export function Welcome({ onOpened, theme, onTheme }: { onOpened: (s: Status) =>
             ))}
           </div>
         </section>
+      )}
+      {showDoctor && (
+        <div className="fixed inset-0 z-20 flex items-center justify-center bg-stone-900/50 p-6" onMouseDown={() => setShowDoctor(false)}>
+          <div role="dialog" aria-label="Environment Doctor" className="relative flex h-[85vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg bg-stone-50 shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
+            <button onClick={() => setShowDoctor(false)} aria-label="Chiudi Environment Doctor" className="absolute top-3 right-32 z-10 rounded border border-stone-300 bg-white px-3 py-1.5 text-sm hover:border-teal-600">
+              Chiudi
+            </button>
+            <EnvironmentDoctor />
+          </div>
+        </div>
       )}
     </div>
   );

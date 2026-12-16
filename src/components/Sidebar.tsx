@@ -38,7 +38,7 @@ interface Props {
 
 export function Sidebar({ status, area, theme, onTheme, onArea, onSearch, onImport, onBackup, onClose }: Props) {
   const item = (active: boolean) =>
-    `w-full rounded px-3 py-1.5 text-left text-sm ${active ? "bg-stone-800 text-white" : "text-stone-300 hover:bg-stone-800/60"}`;
+    `w-full rounded px-3 py-1 text-left text-sm ${active ? "bg-stone-800 text-white" : "text-stone-300 hover:bg-stone-800/60"}`;
   return (
     <nav className="flex w-60 shrink-0 flex-col bg-stone-900 text-stone-200">
       <div className="px-4 pt-5 pb-4">
