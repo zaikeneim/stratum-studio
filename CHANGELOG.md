@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [SemVer](https://semver.org/lang/it/).
 
+## [1.7.0] - 2026-12-16
+
+### Aggiunto
+- **Migration Studio** (`migration_plan`, `MIG-NNN` in `migrations/`): strategie di migrazione, fasi di cutover con durata, verifica e rollback, abort trigger e checklist Go/No-Go aggiornabili dal vivo; valutazione di prontezza incrociata con Validation Lab, backup verificati e rischi critici.
+- **Observability Studio** (`slo`, `SLO-NNN` in `observability/`): error budget, politiche multi-window burn-rate (14.4×, 6×, 1×), copertura Golden Signals per asset dell'inventario e generazione deterministica senza segreti di Prometheus Alert Rules e snippet OpenTelemetry Collector.
+- **Production Readiness Review** (`readiness_review`, `PRR-NNN` in `readiness/`, tab in *Product Governance*): checklist sui 6 pilastri affiancata alle evidenze reali del workspace, deroghe con motivazione obbligatoria e verdetto deterministico (`approved`, `conditional`, `blocked`).
+- **Export Builder & Document Bundle sanitizzato**: selezione multi-area con profili (*Technical Handbook*, *Executive Summary*, *Audit & Compliance*, manuale), riordino capitoli, sanitizzazione (`none`, `standard`, `strict`) con report delle redazioni (segreti, IP, host interni, email, account AWS, percorsi locali), export **Word (.docx)** OOXML in-process, PDF A4, HTML offline, Markdown e archivio **Document Bundle (.zip)** con `manifest.json`, hash e diagrammi SVG. Formato `.docx` aggiunto anche a *Runbook Studio → Esporta…*.
+
 ## [1.6.0] - 2026-12-16
 
 ### Aggiunto

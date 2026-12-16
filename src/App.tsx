@@ -16,6 +16,9 @@ import { Inventory, Risks } from "./components/Inventory";
 import type { EditableKind } from "./lib/editor";
 import { SearchPalette } from "./components/SearchPalette";
 import { BackupStudio } from "./components/BackupStudio";
+import { ExportBuilder } from "./components/ExportBuilder";
+import { MigrationStudio } from "./components/MigrationStudio";
+import { ObservabilityStudio } from "./components/ObservabilityStudio";
 import { Sidebar, type Area } from "./components/Sidebar";
 import { Welcome } from "./components/Welcome";
 import type { Doc, DocKind, ImportReport, Status } from "./types";
@@ -35,6 +38,9 @@ const AREA_OF: Record<DocKind, Area> = {
   backup_strategy: "backup",
   backup_report: "backup",
   validation_report: "architecture",
+  migration_plan: "migration",
+  slo: "observability",
+  readiness_review: "governance",
 };
 
 export default function App() {
@@ -152,6 +158,9 @@ export default function App() {
         {area === "commands" && <CommandStudio assetId={selected} techs={commandTechs} onAsset={setSelected} onOpen={openDoc} />}
         {area === "risks" && <Risks {...props} />}
         {area === "backup" && <BackupStudio {...props} onStatus={setStatus} />}
+        {area === "migration" && <MigrationStudio selected={selected} onSelect={setSelected} onOpen={openDoc} onStatus={setStatus} refresh={status} />}
+        {area === "observability" && <ObservabilityStudio selected={selected} onSelect={setSelected} onOpen={openDoc} onStatus={setStatus} refresh={status} />}
+        {area === "export" && <ExportBuilder refresh={status} />}
         {area === "architecture" && <Architecture {...props} onEdit={setArchitectureDraft} onStatus={setStatus}
           onCommands={(assetId, techs) => { go("commands", assetId); setCommandTechs(techs); }}
           onInfrastructure={(path) => { go("infrastructure"); setInfraTarget({ path, nonce: Date.now() }); }} />}

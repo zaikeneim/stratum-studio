@@ -455,6 +455,22 @@ Ogni voce ha id stabile, operazione (`discovery`, `diagnostics`, `status`, `logs
 
 **Report** `validation_report`, id `VLR-NNN`, cartella `validation-reports/`: generato solo dal laboratorio, mai modificabile dall'editor (`doc_save` lo rifiuta); contiene esito, scenario, tabella comparativa delle misure (con sezione *Confronto* se eseguito su TO-BE e baseline), criteri richiesti e osservati, servizi avviati, log dei comandi, ambiente host, limiti espliciti (livello 4, integrazione locale). Ogni esecuzione registra l'impronta della vista: se una vista cambia dopo il test o viene eliminata, il report risulta *obsoleto*.
 
+### 4.18 Migration Studio (v1.7)
+
+**Piano di migrazione** `migration_plan`, id `MIG-NNN`, cartella `migrations/`. Strategia (`big-bang`, `strangler-fig`, `blue-green`, `canary`, `parallel-run`, `expand-contract`), stato (`draft`, `planned`, `in-progress`, `completed`, `rolled-back`), ambiente, architetture `source_architecture` e `target_architecture` (distinte), asset, `rollback_trigger`, `phases` (nome, durata, verifica, `rollback_step`, stato `done`), `checks` Go/No-Go (categoria, `required`, `passed`). La valutazione (`migration_assess`) calcola durata stimata, copertura rollback e verifiche, incrocia evidenze reali (Validation Lab su target, restore verificati sugli asset, rischi critici aperti) ed emette `ready`, `conditional` o `not-ready`.
+
+### 4.19 Observability Studio (v1.7)
+
+**SLO** `slo`, id `SLO-NNN`, cartella `observability/`. Indicatore (`availability`, `latency`, `error-rate`, `saturation`, `freshness`, `throughput`), `target_pct` (0..100 esclusi), `window_days` (1..365), soglia opzionale, owner, `asset`, `architecture`, `runbook`, `sli_query`, `dashboard_url` (`https://`). Calcola error budget (percentuale, minuti nella finestra, errori ammessi su 100k richieste), politiche multi-window burn-rate (14.4× 1h/5m page, 6× 6h/30m page, 1× 3d/6h ticket), copertura Golden Signals per asset, e genera snippet YAML deterministici e senza segreti per Prometheus Alert Rules e OpenTelemetry Collector.
+
+### 4.20 Production Readiness Review (v1.7)
+
+**Readiness review** `readiness_review`, id `PRR-NNN`, cartella `readiness/`, integrata in Product Governance. Checklist sui 6 pilastri (`architecture`, `backup-dr`, `observability`, `security`, `operations`, `deployment`), stato per voce (`pending`, `passed`, `failed`, `waived` — deroga con motivazione obbligatoria in `note`; approvazione con `reviewer` e `review_date`). La valutazione (`readiness_evaluate`) combina la checklist con le evidenze reali del workspace (Validation Lab, backup verificati, SLO, runbook approvati, rischi critici, piano di migrazione) ed emette `approved`, `conditional` o `blocked`.
+
+### 4.21 Export Builder, DOCX e Document Bundle sanitizzato (v1.7)
+
+**DOCX** (`.docx`, OOXML generato in-process via `zip`, senza binari esterni): disponibile sia in Runbook Studio (`runbook_export`, formato `docx`) sia nell'Export Builder. **Export Builder** seleziona documenti multi-area con profili (`handbook`, `executive`, `audit`, `custom`), ordine dei capitoli modificabile, formati `docx`, `pdf`, `html`, `markdown` e `bundle` (`.zip` contenente `manifest.json` con hash per file e report di sanitizzazione, `README.md`, output combinati nei 4 formati, file sorgenti sanitizzati `docs/` e diagrammi `diagrams/*.svg`). **Sanitizzazione** (`none`, `standard`, `strict`): oscura segreti (via `secrets::scan` e token), IPv4/CIDR (preservando loopback), host interni (`.internal`, `.local`, `.corp`, `.lan`, `.svc.cluster.local`), email, account AWS negli ARN e (in `strict`) percorsi locali, restituendo i conteggi esatti per categoria.
+
 
 ## 5. Import del Pocket Runbook
 
@@ -733,6 +749,14 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 3. Il confronto TO-BE vs baseline AS-IS esegue lo stesso scenario sullo stesso elemento in sequenza e mostra le differenze misurate (es. 1 vs 2 repliche su `instance-loss`).
 4. Il report `VLR-NNN` è generato, immutabile, include limiti di livello 4 e comandi nell'audit `vlab`, e risulta obsoleto dopo una modifica alla vista.
 5. `cargo test`, `npm test`, build e test desktop verdi, laboratorio reale compreso.
+
+## 9.16 Criteri di accettazione v1.7
+
+1. Migration Studio crea e salva `MIG-NNN`, calcola durata, rollback mancanti, Go/No-Go e evidenze incrociate dal workspace, aggiornando le spunte dal vivo.
+2. Observability Studio crea `SLO-NNN`, calcola error budget e politiche multi-window burn-rate, mostra la copertura Golden Signals per asset e genera YAML Prometheus e OpenTelemetry.
+3. Production Readiness Review (`PRR-NNN`) in Product Governance sintetizza evidenze automatiche del workspace accanto alla checklist dei 6 pilastri e blocca il verdetto finché esistono controlli bloccanti.
+4. Export Builder e `runbook_export` producono `.docx` validi offline e Document Bundle `.zip` sanitizzati con `manifest.json` e conteggio esatto delle redazioni (IP, host interni, email, account AWS, segreti, percorsi).
+5. `cargo test`, `npm test`, build e test desktop verdi.
 
 ## 10. Fuori scope dichiarato
 

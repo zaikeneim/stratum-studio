@@ -18,7 +18,7 @@ pub struct Doc {
     pub revision: String,
 }
 
-pub const KINDS: &[&str] = &["track", "lesson", "term", "procedure", "asset", "risk", "architecture", "adr", "backlog_item", "raci", "onboarding", "backup_strategy", "backup_report", "validation_report"];
+pub const KINDS: &[&str] = &["track", "lesson", "term", "procedure", "asset", "risk", "architecture", "adr", "backlog_item", "raci", "onboarding", "backup_strategy", "backup_report", "validation_report", "migration_plan", "slo", "readiness_review"];
 pub const RISKS: &[&str] = &["read-only", "write", "destructive"];
 pub const ENVIRONMENTS: &[&str] = &["lab", "dev", "staging", "prod"];
 pub const VALIDATIONS: &[&str] = &["draft", "doc-verified", "lab-tested", "prod-verified"];
@@ -54,6 +54,8 @@ const REFERENCES: &[(&str, &str, &str)] = &[
     ("raci", "assets", "asset"),
     ("procedure", "assets", "asset"),
     ("procedure", "architectures", "architecture"),
+    ("migration_plan", "assets", "asset"),
+    ("migration_plan", "runbooks", "procedure"),
 ];
 
 /// `(field, target kind, id)` for every typed reference in a document.
@@ -76,6 +78,9 @@ pub fn references(meta: &Value) -> Vec<(&'static str, &'static str, String)> {
         "backup_strategy" => vec![("asset", "asset")],
         "backup_report" => vec![("strategy", "backup_strategy")],
         "validation_report" => vec![("architecture", "architecture"), ("baseline", "architecture")],
+        "migration_plan" => vec![("source_architecture", "architecture"), ("target_architecture", "architecture")],
+        "slo" => vec![("asset", "asset"), ("architecture", "architecture"), ("runbook", "procedure")],
+        "readiness_review" => vec![("asset", "asset"), ("architecture", "architecture"), ("migration", "migration_plan")],
         _ => vec![],
     } {
         if let Some(id) = meta[field].as_str() {
@@ -262,6 +267,9 @@ fn validate(map: &Map<String, Value>) -> Vec<String> {
         "backup_strategy" => crate::dr::validate_strategy(map, &mut e),
         "backup_report" => crate::dr::validate_report(map, &mut e),
         "validation_report" => crate::vlab::validate_report(map, &mut e),
+        "migration_plan" => crate::migration::validate(map, &mut e),
+        "slo" => crate::observability::validate(map, &mut e),
+        "readiness_review" => crate::readiness::validate(map, &mut e),
         "onboarding" => validate_onboarding(map, &mut e),
         other => e.push(format!("kind sconosciuto: {other} (ammessi: {})", KINDS.join(", "))),
     }

@@ -1,4 +1,5 @@
 import type { Assessment, DrDoctor } from "./lib/dr";
+import type { BundleRequest, BundleResult, CoverageRow, MigrationAssessment, ReadinessEvaluation, SloAssessment } from "./lib/v17";
 import type { ValidationSummary, VlabDoctor, VlabRequest, VlabScenario, VlabTargets } from "./lib/vlab";
 import type { ComposeCheck, ConfigOptions, Generation, ImportDraft, ImportKind } from "./lib/config";
 import { invoke } from "@tauri-apps/api/core";
@@ -38,6 +39,11 @@ export const api = {
   vlabDoctor: () => invoke<VlabDoctor>("vlab_doctor"),
   vlabReports: (architecture: string) => invoke<ValidationSummary[]>("vlab_reports", { architecture }),
   vlabRun: (request: VlabRequest, today: string) => invoke<[string, Status]>("vlab_run", { request, today }),
+  migrationAssess: (today: string) => invoke<Record<string, MigrationAssessment>>("migration_assess", { today }),
+  observabilityAssess: () => invoke<Record<string, SloAssessment>>("observability_assess"),
+  observabilityCoverage: () => invoke<CoverageRow[]>("observability_coverage"),
+  readinessEvaluate: (today: string) => invoke<Record<string, ReadinessEvaluation>>("readiness_evaluate", { today }),
+  bundleExport: (request: BundleRequest) => invoke<BundleResult>("bundle_export", { request }),
   libraryAdopt: (id: string, today: string) => invoke<[string, Status]>("library_adopt", { id, today }),
   search: (query: string, limit?: number) => invoke<Hit[]>("search", { query, limit }),
   documentsImport: (path: string, kind: DocKind) => invoke<[ImportReport, Status]>("documents_import", { path, kind }),

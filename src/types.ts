@@ -60,7 +60,7 @@ export interface Meta {
   [key: string]: unknown;
 }
 
-export type DocKind = "track" | "lesson" | "term" | "procedure" | "asset" | "risk" | "architecture" | "adr" | "backlog_item" | "raci" | "onboarding" | "backup_strategy" | "backup_report" | "validation_report";
+export type DocKind = "track" | "lesson" | "term" | "procedure" | "asset" | "risk" | "architecture" | "adr" | "backlog_item" | "raci" | "onboarding" | "backup_strategy" | "backup_report" | "validation_report" | "migration_plan" | "slo" | "readiness_review";
 
 export interface Summary {
   id: string;
@@ -84,7 +84,7 @@ export interface HistoryEntry {
 }
 
 export type Bump = "patch" | "minor" | "major";
-export type ExportFormat = "a5" | "a4" | "a4-2up" | "booklet" | "markdown" | "html";
+export type ExportFormat = "a5" | "a4" | "a4-2up" | "booklet" | "markdown" | "html" | "docx";
 
 export interface Hit {
   id: string;

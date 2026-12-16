@@ -29,6 +29,8 @@ pub enum Format {
     Markdown,
     /// One self-contained HTML file, readable offline and printable from the browser.
     Html,
+    /// One Word document (.docx, OOXML) generated in-process.
+    Docx,
 }
 
 impl Format {
@@ -36,6 +38,7 @@ impl Format {
         match self {
             Format::Markdown => "md",
             Format::Html => "html",
+            Format::Docx => "docx",
             _ => "pdf",
         }
     }
@@ -410,18 +413,37 @@ pub fn export(procs: &[Doc], format: Format, cover: &Cover) -> Result<Vec<u8>, S
     match format {
         Format::Markdown => return Ok(crate::runbook::markdown(procs, cover).into_bytes()),
         Format::Html => return Ok(crate::runbook::html(procs, cover).into_bytes()),
+        Format::Docx => return crate::bundle::build_docx(procs, cover.title, cover.selection, cover.today, cover.version),
         _ => {}
     }
     let paper = if format == Format::A4 { "a4" } else { "a5" };
     let (doc, pdf) = compile(pocket_source(procs, cover, paper), HashMap::new())?;
     let pages = doc.pages().len();
     let slots = match format {
-        Format::A5 | Format::A4 | Format::Markdown | Format::Html => return Ok(pdf),
+        Format::A5 | Format::A4 | Format::Markdown | Format::Html | Format::Docx => return Ok(pdf),
         Format::Booklet => booklet_slots(pages),
         Format::TwoUp => two_up_slots(pages),
     };
     let files = HashMap::from([("a5.pdf".to_string(), Bytes::new(pdf))]);
     compile(imposed_source(slots), files).map(|(_, pdf)| pdf)
+}
+
+/// Generic A4 PDF from Markdown content, used by the Export Builder and Document Bundle.
+pub fn generic_pdf(title: &str, subtitle: &str, today: &str, version: &str, markdown: &str) -> Result<Vec<u8>, String> {
+    let mut out = String::new();
+    out.push_str(&format!("#set document(title: {})\n", lit(title)));
+    out.push_str("#set page(paper: \"a4\", margin: (x: 18mm, top: 18mm, bottom: 18mm), numbering: \"1\", number-align: center)\n");
+    out.push_str(STYLE);
+    out.push_str(&format!(
+        "#page(numbering: none)[#v(28%)\n#text(size: 22pt, weight: \"semibold\")[{}]\n\n#text(size: 11pt)[{}]\n\n#v(1fr)\n#text(size: 8.5pt, fill: luma(90))[{} \\ Generato da Stratum Studio {}]]\n",
+        text(title),
+        text(subtitle),
+        text(today),
+        text(version),
+    ));
+    out.push_str(&markdown_to_typst(markdown));
+    let (_, pdf) = compile(out, HashMap::new())?;
+    Ok(pdf)
 }
 
 #[cfg(test)]

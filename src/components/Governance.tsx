@@ -11,10 +11,11 @@ import { riskLevel, riskScore } from "../lib/inventory";
 import type { Doc, DocKind, Status, Summary } from "../types";
 import { Badge, CriticalityBadge, DocView } from "./DocView";
 import { Markdown } from "./Markdown";
+import { ReadinessPanel } from "./ReadinessPanel";
 
-type Tab = "backlog" | "roadmap" | "debt" | "raci" | "onboarding" | "report";
+type Tab = "backlog" | "roadmap" | "debt" | "raci" | "onboarding" | "readiness" | "report";
 const TABS: [Tab, string][] = [
-  ["backlog", "Backlog"], ["roadmap", "Roadmap"], ["debt", "Debito tecnico"], ["raci", "RACI"], ["onboarding", "Onboarding 90 giorni"], ["report", "Report"],
+  ["backlog", "Backlog"], ["roadmap", "Roadmap"], ["debt", "Debito tecnico"], ["raci", "RACI"], ["onboarding", "Onboarding 90 giorni"], ["readiness", "Readiness Review"], ["report", "Report"],
 ];
 
 interface Props {
@@ -40,7 +41,7 @@ const box = "rounded-lg border border-stone-200 bg-white p-4";
 const heading = "mb-2 text-xs font-semibold tracking-wide text-stone-500 uppercase";
 const link = "text-teal-700 hover:underline";
 
-const tabOf = (id: string): Tab | null => (id.startsWith("BL-") ? "backlog" : id.startsWith("RACI-") ? "raci" : id.startsWith("ONB-") ? "onboarding" : null);
+const tabOf = (id: string): Tab | null => (id.startsWith("BL-") ? "backlog" : id.startsWith("RACI-") ? "raci" : id.startsWith("ONB-") ? "onboarding" : id.startsWith("PRR-") ? "readiness" : null);
 
 function ScoreBadge({ r, model }: { r: Ranked; model: Model }) {
   if (r.escalated) return <span className="w-12 shrink-0 rounded bg-red-700 py-0.5 text-center text-xs font-semibold text-white" title="Escalation">ESC</span>;
@@ -93,6 +94,7 @@ export function Governance({ status, selected, onSelect, onOpen, onEdit, onStatu
         {tab === "debt" && <Debt backlog={backlog} onPick={openItem} />}
         {tab === "raci" && <Raci {...{ raci, selected, onSelect, onOpen, onEdit, refresh }} />}
         {tab === "onboarding" && <Onboarding {...{ plans, selected, onSelect, onOpen, onEdit, onStatus, refresh }} />}
+        {tab === "readiness" && <ReadinessPanel selected={selected} onSelect={onSelect} onOpen={onOpen} onStatus={onStatus} refresh={refresh} />}
         {tab === "report" && <Report {...{ status, backlog, risks, assets, adrs, plans }} />}
       </div>
     </div>

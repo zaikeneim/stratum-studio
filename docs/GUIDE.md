@@ -99,3 +99,13 @@ Le credenziali non compaiono mai: su Kubernetes servono Secret `<nome>-credentia
 In Architecture Studio, su una vista salvata, il tab **Validation Lab** (richiede Docker Desktop in esecuzione) avvia la topologia come progetto Docker Compose isolato (`internal: true`, nessun accesso verso l'esterno) e inietta uno dei 5 scenari di guasto del catalogo: crash di un'istanza, perdita di un'istanza, indisponibilità di una dipendenza, perdita di connettività, o latenza aggiunta (simulata). Le applicazioni sono sostituite da un servizio di prova che verifica le dipendenze modellate; database e broker usano le immagini ufficiali vuote.
 
 Su una vista TO-BE puoi spuntare il confronto con la baseline AS-IS: il laboratorio esegue lo stesso scenario sullo stesso elemento prima sulla baseline e poi sul TO-BE. Al termine container, reti e volumi sono rimossi e nasce un report `VLR-…` non modificabile in `validation-reports/` con metriche di disponibilità, recupero, p50/p95, throughput, CPU/memoria, log dei comandi e limiti del livello 4. Se modifichi una vista dopo il test, i suoi report vengono segnalati come *obsoleti*.
+
+## Migration Studio, Observability Studio e Readiness Review
+
+- **Migration Studio**: crea piani `MIG-NNN` con strategia (blue-green, canary, strangler-fig, parallel-run, expand-contract, big-bang), fasi di cutover con verifica e rollback, abort trigger e checklist Go/No-Go. La valutazione incrocia i report del Validation Lab, i backup verificati e i rischi critici aperti.
+- **Observability Studio**: definisce SLO (`SLO-NNN`), calcola error budget e politiche multi-window burn-rate (14.4×, 6×, 1×), mostra la copertura Golden Signals per asset e genera regole Prometheus e snippet OpenTelemetry Collector senza segreti.
+- **Readiness Review** (tab in *Product Governance*): checklist sui 6 pilastri affiancata alle evidenze reali del workspace; una deroga richiede sempre una motivazione scritta.
+
+## Export Builder, DOCX e Document Bundle sanitizzato
+
+Da **Export Builder** scegli un profilo (*Technical Handbook*, *Executive Summary*, *Audit & Compliance* o selezione manuale), riordini i capitoli e scegli il formato: **Document Bundle (.zip)**, **Word (.docx)**, **PDF A4**, **HTML offline** o **Markdown**. La sanitizzazione (`Standard` o `Rigorosa`) oscura automaticamente segreti, IP/CIDR, host interni, email, account AWS negli ARN e percorsi locali, mostrando il conteggio esatto delle redazioni e salvando gli hash di tutti i file in `manifest.json`. Il formato **Word (.docx)** è disponibile anche in *Runbook Studio → Esporta…*.

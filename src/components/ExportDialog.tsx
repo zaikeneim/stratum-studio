@@ -11,11 +11,12 @@ const FORMATS: { id: ExportFormat; label: string; hint: string }[] = [
   { id: "a4", label: "PDF A4", hint: "Manuale operativo tradizionale." },
   { id: "html", label: "HTML offline", hint: "Un solo file da aprire nel browser, senza rete: indice navigabile, stampabile. Nessuno script, nessuna risorsa esterna." },
   { id: "markdown", label: "Markdown", hint: "Un solo file, per wiki e repository Git. Gli alberi decisionali diventano passi numerati." },
+  { id: "docx", label: "Word (DOCX)", hint: "Documento .docx generato offline, apribile in Microsoft Word e LibreOffice." },
 ];
 
 const FILE: Record<ExportFormat, { ext: string; name: string }> = {
   a5: { ext: "pdf", name: "PDF" }, a4: { ext: "pdf", name: "PDF" }, "a4-2up": { ext: "pdf", name: "PDF" }, booklet: { ext: "pdf", name: "PDF" },
-  html: { ext: "html", name: "HTML" }, markdown: { ext: "md", name: "Markdown" },
+  html: { ext: "html", name: "HTML" }, markdown: { ext: "md", name: "Markdown" }, docx: { ext: "docx", name: "Word DOCX" },
 };
 
 interface Props {

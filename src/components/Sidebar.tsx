@@ -1,6 +1,6 @@
 import type { Status } from "../types";
 
-export type Area = "academy" | "glossary" | "runbook" | "inventory" | "risks" | "architecture" | "decisions" | "infrastructure" | "governance" | "lab" | "discovery" | "quality" | "commands" | "backup" | "issues";
+export type Area = "academy" | "glossary" | "runbook" | "inventory" | "risks" | "architecture" | "decisions" | "infrastructure" | "governance" | "lab" | "discovery" | "quality" | "commands" | "backup" | "migration" | "observability" | "export" | "issues";
 
 const AREAS: { id: Area; label: string }[] = [
   { id: "academy", label: "Academy" },
@@ -13,10 +13,13 @@ const AREAS: { id: Area; label: string }[] = [
   { id: "infrastructure", label: "Infrastructure Studio" },
   { id: "commands", label: "Command Studio" },
   { id: "backup", label: "Backup & DR" },
+  { id: "migration", label: "Migration Studio" },
+  { id: "observability", label: "Observability Studio" },
   { id: "governance", label: "Product Governance" },
   { id: "lab", label: "Engineering Lab" },
   { id: "discovery", label: "Live Discovery" },
   { id: "quality", label: "Quality & Reliability" },
+  { id: "export", label: "Export Builder" },
 ];
 
 interface Props {

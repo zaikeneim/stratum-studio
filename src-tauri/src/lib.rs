@@ -1,5 +1,6 @@
 mod architecture;
 mod backup;
+mod bundle;
 mod commands;
 mod doc;
 mod compose;
@@ -21,7 +22,10 @@ mod runbook;
 mod discovery;
 mod exec;
 mod lab;
+mod migration;
 mod modelimport;
+mod observability;
+mod readiness;
 mod secrets;
 mod terraform;
 mod workspace;
@@ -654,6 +658,121 @@ async fn vlab_run(app: AppHandle, state: State<'_, AppState>, request: vlab::Req
     Ok((id, status))
 }
 
+/// Migration Studio: readiness and risk assessment for every saved migration plan.
+#[tauri::command]
+fn migration_assess(state: State<AppState>, today: String) -> Result<std::collections::HashMap<String, migration::Assessment>, String> {
+    if !edit::is_date(&today) {
+        return Err(format!("data non valida: {today}"));
+    }
+    with_ws(&state, |ws| {
+        let load_all = |kind: &str| -> Result<Vec<doc::Doc>, String> {
+            ws.index.list(kind)?.into_iter().filter_map(|s| ws.index.get(&s.id).transpose()).collect()
+        };
+        let plans = load_all("migration_plan")?;
+        let vreports = load_all("validation_report")?;
+        let bstrats = load_all("backup_strategy")?;
+        let breports = load_all("backup_report")?;
+        let risks = load_all("risk")?;
+        let mut bassess = std::collections::HashMap::new();
+        for s in &bstrats {
+            let for_s: Vec<serde_json::Value> = breports.iter().filter(|r| r.meta["strategy"] == s.id.as_str()).map(|r| r.meta.clone()).collect();
+            bassess.insert(s.id.clone(), dr::assess(&s.meta, &for_s, &today));
+        }
+        Ok(plans.iter().map(|p| (p.id.clone(), migration::assess(p, &vreports, &bassess, &bstrats, &risks))).collect())
+    })
+}
+
+/// Observability Studio: error budgets, burn-rate policies, findings and config snippets for every SLO.
+#[tauri::command]
+fn observability_assess(state: State<AppState>) -> Result<std::collections::HashMap<String, observability::SloAssessment>, String> {
+    with_ws(&state, |ws| {
+        let mut out = std::collections::HashMap::new();
+        for s in ws.index.list("slo")? {
+            if let Some(d) = ws.index.get(&s.id)? {
+                out.insert(d.id.clone(), observability::assess(&d));
+            }
+        }
+        Ok(out)
+    })
+}
+
+/// Observability Studio: Golden Signals coverage across inventory assets.
+#[tauri::command]
+fn observability_coverage(state: State<AppState>) -> Result<Vec<observability::CoverageRow>, String> {
+    with_ws(&state, |ws| {
+        let load_all = |kind: &str| -> Result<Vec<doc::Doc>, String> {
+            ws.index.list(kind)?.into_iter().filter_map(|s| ws.index.get(&s.id).transpose()).collect()
+        };
+        Ok(observability::coverage(&load_all("asset")?, &load_all("slo")?))
+    })
+}
+
+/// Production Readiness Review: evaluates every saved review against checklist items and real workspace evidence.
+#[tauri::command]
+fn readiness_evaluate(state: State<AppState>, today: String) -> Result<std::collections::HashMap<String, readiness::ReadinessEvaluation>, String> {
+    if !edit::is_date(&today) {
+        return Err(format!("data non valida: {today}"));
+    }
+    with_ws(&state, |ws| {
+        let load_all = |kind: &str| -> Result<Vec<doc::Doc>, String> {
+            ws.index.list(kind)?.into_iter().filter_map(|s| ws.index.get(&s.id).transpose()).collect()
+        };
+        let reviews = load_all("readiness_review")?;
+        let architectures = load_all("architecture")?;
+        let validation_reports = load_all("validation_report")?;
+        let backup_strategies = load_all("backup_strategy")?;
+        let backup_reports = load_all("backup_report")?;
+        let slos = load_all("slo")?;
+        let procedures = load_all("procedure")?;
+        let risks = load_all("risk")?;
+        let migrations = load_all("migration_plan")?;
+        let mut backup_assessments = std::collections::HashMap::new();
+        for s in &backup_strategies {
+            let for_s: Vec<serde_json::Value> = backup_reports.iter().filter(|r| r.meta["strategy"] == s.id.as_str()).map(|r| r.meta.clone()).collect();
+            backup_assessments.insert(s.id.clone(), dr::assess(&s.meta, &for_s, &today));
+        }
+        let ev = readiness::WorkspaceEvidence {
+            architectures: &architectures,
+            validation_reports: &validation_reports,
+            backup_strategies: &backup_strategies,
+            backup_assessments: &backup_assessments,
+            slos: &slos,
+            procedures: &procedures,
+            risks: &risks,
+            migrations: &migrations,
+        };
+        Ok(reviews.iter().map(|r| (r.id.clone(), readiness::evaluate(r, &ev))).collect())
+    })
+}
+
+/// Export Builder & Sanitized Document Bundle (DOCX, PDF, Markdown, HTML, or ZIP bundle).
+#[tauri::command]
+fn bundle_export(state: State<AppState>, request: bundle::BundleRequest) -> Result<bundle::BundleResult, String> {
+    if !edit::is_date(&request.today) {
+        return Err(format!("data non valida: {}", request.today));
+    }
+    let docs = with_ws(&state, |ws| {
+        let mut out = Vec::with_capacity(request.ids.len());
+        for id in &request.ids {
+            if let Some(d) = ws.index.get(id)? {
+                out.push(d);
+            } else if let Ok(d) = runbook::library_get(id) {
+                out.push(d.clone());
+            } else {
+                return Err(format!("documento non trovato: {id}"));
+            }
+        }
+        Ok(out)
+    })?;
+    let (bytes, result) = bundle::export_bundle(&docs, &request, env!("CARGO_PKG_VERSION"))?;
+    let path = PathBuf::from(&request.path);
+    if path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() != Some(request.format.extension()) {
+        return Err(format!("il file di destinazione deve avere estensione .{}", request.format.extension()));
+    }
+    std::fs::write(&path, bytes).map_err(|e| format!("scrittura {}: {e}", path.display()))?;
+    Ok(result)
+}
+
 /// Command line to reach the lab namespace from the user's own terminal.
 #[tauri::command]
 fn lab_shell_hint(app: AppHandle, state: State<AppState>, id: String) -> Result<String, String> {
@@ -782,6 +901,11 @@ pub fn run() {
             vlab_doctor,
             vlab_reports,
             vlab_run,
+            migration_assess,
+            observability_assess,
+            observability_coverage,
+            readiness_evaluate,
+            bundle_export,
             library_list,
             library_adopt,
             search,

@@ -49,6 +49,9 @@ pub fn folder(kind: &str) -> Option<&'static str> {
         "backup_strategy" => Some("backup"),
         "backup_report" => Some("backup-reports"),
         "validation_report" => Some("validation-reports"),
+        "migration_plan" => Some("migrations"),
+        "slo" => Some("observability"),
+        "readiness_review" => Some("readiness"),
         _ => None,
     }
 }

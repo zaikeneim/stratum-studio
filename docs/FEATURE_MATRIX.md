@@ -38,13 +38,16 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | Export | PDF A5, A4, booklet A4→A5 | sì | |
 | | PDF A4 2-up | **sì (v1.1)** | |
 | | Markdown, HTML offline | **sì (v1.3)** | file unico; HTML senza script né risorse esterne, markup dei documenti neutralizzato |
-| | Ordine dei capitoli scelto dall'utente | parziale | il backend rispetta l'ordine ricevuto; l'interfaccia esporta nell'ordine della lista |
-| | DOCX, JSON, bundle, Export Builder, profili Handbook/Quick Reference | no | |
+| | Ordine dei capitoli scelto dall'utente | **sì (v1.7)** | nell'Export Builder con riordino su/giù |
+| | DOCX, bundle sanitizzato, Export Builder, profili Handbook/Executive/Audit | **sì (v1.7)** | OOXML `.docx` in-process, `.zip` con manifest/hash/SVG, sanitizzazione standard/strict |
 | Lab | kind: HTTP 503, OOMKilled | sì | |
 | | Architecture Validation Lab (v1.6) | **sì (v1.6)** | 5 scenari su Docker Compose isolato (`instance-crash`, `instance-loss`, `dependency-down`, `network-partition`, `latency` simulata), confronto AS-IS/TO-BE con metriche, report `VLR-…` |
 | | K3d, scenari aggiuntivi | no | |
 | Governance | Backlog, RACI, rischi, ADR, onboarding, report | sì | |
-| | Post-mortem, readiness review | no | |
+| | Production Readiness Review | **sì (v1.7)** | 6 pilastri + evidenze automatiche dal workspace, verdetto deterministico |
+| | Post-mortem | no | |
+| Migration Studio | Piani di migrazione, fasi, rollback, Go/No-Go, valutazione evidenze | **sì (v1.7)** | `MIG-NNN` in `migrations/` |
+| Observability Studio | SLO, error budget, burn-rate, Golden Signals, snippet Prometheus/OTel | **sì (v1.7)** | `SLO-NNN` in `observability/` |
 | Academy | 12 percorsi | parziale | 1 lezione |
 | Glossario | Termini con collegamenti | parziale | 1 termine |
 | Sicurezza | Portachiavi, audit, sanitizzazione, CSP, read-only | sì | |
