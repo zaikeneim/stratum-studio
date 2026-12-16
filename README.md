@@ -145,3 +145,7 @@ Connessioni e ultime letture stanno in `discovery/` nel workspace; ogni comando 
 ## Test desktop
 
 `npm run test:desktop` richiede Windows e WebView2; avvia una build debug con porta CDP locale 9228, esegue Playwright tramite IPC Tauri reale e chiude il processo. Non richiede Chromium scaricato. Workspace e screenshot dimostrativi restano in `.test-artifacts/`, esclusa da Git. Nessun mock del filesystem o del backend. Per non contendere il profilo WebView, eseguire un solo test desktop alla volta. I test dei laboratori eseguono kind reale se il demone Docker risponde, altrimenti sono saltati e il report lo dice; la prima esecuzione scarica le immagini. I test di Live Discovery leggono il cluster `stratum-lab` con un kubeconfig di prova in `.test-artifacts/` (il tuo non viene usato), usano un finto SonarQube su loopback e scrivono un token di prova nel portachiavi, rimosso alla fine. I test dei connettori avviano PostgreSQL 17, MongoDB 8.0 e RabbitMQ 3.13 in container Docker temporanei (`stratum-e2e-*`, rimossi alla fine) e un finto Rancher su loopback. Test Rust contro server veri: `cargo test --lib -- --ignored live_` con `STRATUM_IT_PG`, `STRATUM_IT_MONGO`, `STRATUM_IT_RABBIT`.
+
+## Licenza
+
+Tutti i diritti riservati (All Rights Reserved). Vedi [LICENSE](LICENSE): senza previa autorizzazione scritta dell'autore è vietato copiare, fare fork, modificare, distribuire o riutilizzare il codice, in tutto o in parte.

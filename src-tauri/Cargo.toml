@@ -3,6 +3,8 @@ name = "stratum-studio"
 version = "1.6.0"
 description = "Stratum Studio — Engineering & Product Operations"
 edition = "2021"
+publish = false
+license-file = "../LICENSE"
 
 [lib]
 name = "stratum_lib"
