@@ -1,10 +1,19 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { api, errorText } from "../api";
+import { nextTheme, THEME_LABEL, type ThemeMode } from "../lib/theme";
 import type { Recent, Status, WorkspaceKind } from "../types";
 
-export function Welcome({ onOpened }: { onOpened: (s: Status) => void }) {
+interface DemoInfo {
+  id: string;
+  title: string;
+  subtitle: string;
+  highlights: string[];
+}
+
+export function Welcome({ onOpened, theme, onTheme }: { onOpened: (s: Status) => void; theme: ThemeMode; onTheme: (m: ThemeMode) => void }) {
   const [recent, setRecent] = useState<Recent[]>([]);
+  const [demos, setDemos] = useState<DemoInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [path, setPath] = useState("");
   const [name, setName] = useState("Personale");
@@ -13,6 +22,7 @@ export function Welcome({ onOpened }: { onOpened: (s: Status) => void }) {
 
   useEffect(() => {
     api.workspaceRecent().then(setRecent, () => setRecent([]));
+    api.demoList().then(setDemos, () => setDemos([]));
   }, []);
 
   const run = (p: Promise<Status>) => {
@@ -39,11 +49,21 @@ export function Welcome({ onOpened }: { onOpened: (s: Status) => void }) {
     if (typeof dir === "string") run(api.workspaceOpen(dir));
   };
 
+  const launchDemo = async (demo: DemoInfo) => {
+    const dir = await open({ directory: true, title: `Cartella vuota per demo: ${demo.title}` });
+    if (typeof dir === "string") run(api.workspaceCreateDemo(dir, demo.id));
+  };
+
   return (
-    <div className="mx-auto flex h-full max-w-4xl flex-col justify-center gap-10 px-8">
-      <header>
-        <h1 className="text-3xl font-semibold">Stratum Studio</h1>
-        <p className="mt-1 text-stone-600">Engineering & Product Operations</p>
+    <div className="mx-auto flex min-h-full max-w-5xl flex-col justify-center gap-8 overflow-y-auto px-8 py-8">
+      <header className="flex items-start justify-between">
+        <div>
+          <h1 className="text-3xl font-semibold">Stratum Studio</h1>
+          <p className="mt-1 text-stone-600">Engineering &amp; Product Operations</p>
+        </div>
+        <button onClick={() => onTheme(nextTheme(theme))} className="rounded border border-stone-300 bg-white px-3 py-1.5 text-sm hover:border-teal-600">
+          Tema: {THEME_LABEL[theme]}
+        </button>
       </header>
 
       {error && <p className="rounded border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800">{error}</p>}
@@ -112,6 +132,33 @@ export function Welcome({ onOpened }: { onOpened: (s: Status) => void }) {
           )}
         </section>
       </div>
+
+      {demos.length > 0 && (
+        <section aria-label="Progetti dimostrativi preinstallati" className="rounded-lg border border-stone-200 bg-white p-6">
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-semibold">Progetti dimostrativi preinstallati ({demos.length})</h2>
+            <span className="text-xs text-stone-500">Dati sintetici pronti per esplorare tutte le aree di Stratum Studio</span>
+          </div>
+          <div className="mt-4 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            {demos.map((d) => (
+              <div key={d.id} className="flex flex-col justify-between rounded border border-stone-200 p-3.5 text-sm">
+                <div>
+                  <div className="font-medium">{d.title}</div>
+                  <p className="mt-1 text-xs text-stone-600">{d.subtitle}</p>
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {d.highlights.map((h) => (
+                      <span key={h} className="rounded bg-stone-100 px-1.5 py-0.5 text-[11px] text-stone-700">{h}</span>
+                    ))}
+                  </div>
+                </div>
+                <button onClick={() => launchDemo(d)} className="mt-3 w-full rounded border border-stone-300 px-2.5 py-1 text-xs font-medium hover:border-teal-600">
+                  Crea demo in una cartella…
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

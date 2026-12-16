@@ -1,6 +1,7 @@
+import { nextTheme, THEME_LABEL, type ThemeMode } from "../lib/theme";
 import type { Status } from "../types";
 
-export type Area = "academy" | "glossary" | "runbook" | "inventory" | "risks" | "architecture" | "decisions" | "infrastructure" | "governance" | "lab" | "discovery" | "quality" | "commands" | "backup" | "migration" | "observability" | "export" | "issues";
+export type Area = "academy" | "glossary" | "runbook" | "inventory" | "risks" | "architecture" | "decisions" | "infrastructure" | "governance" | "lab" | "discovery" | "quality" | "commands" | "backup" | "migration" | "observability" | "export" | "doctor" | "issues";
 
 const AREAS: { id: Area; label: string }[] = [
   { id: "academy", label: "Academy" },
@@ -20,11 +21,14 @@ const AREAS: { id: Area; label: string }[] = [
   { id: "discovery", label: "Live Discovery" },
   { id: "quality", label: "Quality & Reliability" },
   { id: "export", label: "Export Builder" },
+  { id: "doctor", label: "Environment Doctor" },
 ];
 
 interface Props {
   status: Status;
   area: Area;
+  theme: ThemeMode;
+  onTheme: (m: ThemeMode) => void;
   onArea: (a: Area) => void;
   onSearch: () => void;
   onImport: () => void;
@@ -32,7 +36,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function Sidebar({ status, area, onArea, onSearch, onImport, onBackup, onClose }: Props) {
+export function Sidebar({ status, area, theme, onTheme, onArea, onSearch, onImport, onBackup, onClose }: Props) {
   const item = (active: boolean) =>
     `w-full rounded px-3 py-1.5 text-left text-sm ${active ? "bg-stone-800 text-white" : "text-stone-300 hover:bg-stone-800/60"}`;
   return (
@@ -44,7 +48,7 @@ export function Sidebar({ status, area, onArea, onSearch, onImport, onBackup, on
         </div>
       </div>
 
-      <div className="px-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         <button onClick={onSearch} className="mb-3 flex w-full items-center justify-between rounded border border-stone-700 px-3 py-1.5 text-sm text-stone-400 hover:border-stone-500">
           Cerca <kbd className="text-xs">Ctrl K</kbd>
         </button>
@@ -61,6 +65,7 @@ export function Sidebar({ status, area, onArea, onSearch, onImport, onBackup, on
             {status.issues.length} file non validi
           </button>
         )}
+        <button onClick={() => onTheme(nextTheme(theme))} className={item(false)}>Tema: {THEME_LABEL[theme]}</button>
         <button onClick={onImport} className={item(false)}>Importa procedure…</button>
         <button onClick={onBackup} className={item(false)}>Backup del workspace…</button>
         <button onClick={onClose} className={item(false)}>Chiudi workspace</button>

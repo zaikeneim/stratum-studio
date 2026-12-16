@@ -52,6 +52,7 @@ export default function CodeEditor({ path, value, language, readOnly, markers = 
   useEffect(() => {
     const e = monaco.editor.create(host.current!, {
       automaticLayout: true,
+      theme: document.documentElement.classList.contains("dark") ? "vs-dark" : "vs",
       minimap: { enabled: false },
       fontSize: 13,
       tabSize: 2,
@@ -62,8 +63,13 @@ export default function CodeEditor({ path, value, language, readOnly, markers = 
       wordWrap: "off",
     });
     editor.current = e;
+    const obs = new MutationObserver(() => {
+      monaco.editor.setTheme(document.documentElement.classList.contains("dark") ? "vs-dark" : "vs");
+    });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     const sub = e.onDidChangeModelContent(() => changeRef.current?.(e.getValue()));
     return () => {
+      obs.disconnect();
       sub.dispose();
       e.getModel()?.dispose();
       e.dispose();

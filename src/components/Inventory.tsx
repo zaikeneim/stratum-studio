@@ -113,7 +113,7 @@ export function Inventory({ selected, onSelect, onOpen, onEdit, onImport, refres
         <div className="flex items-center justify-between">
           <h1 className="text-lg font-semibold">Asset Inventory</h1>
           <div className="flex gap-2 text-sm">
-            <button onClick={() => onImport("asset")} className="rounded border border-stone-300 bg-white px-3 py-1 hover:border-teal-600">Importa CSV/YAML…</button>
+            <button onClick={() => onImport("asset")} className="rounded border border-stone-300 bg-white px-3 py-1 hover:border-teal-600">Importa / Template…</button>
             <button onClick={exportCsv} disabled={assets.length === 0} className="rounded border border-stone-300 bg-white px-3 py-1 hover:border-teal-600 disabled:opacity-40">Esporta CSV…</button>
             <button onClick={() => onEdit("asset", undefined, assets.map((a) => a.id))} className="rounded bg-teal-700 px-3 py-1 font-medium text-white hover:bg-teal-800">+ Nuovo asset</button>
           </div>

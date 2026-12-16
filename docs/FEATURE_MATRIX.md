@@ -15,8 +15,8 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | | Undo/redo, minimap | **sì (v1.2)** | |
 | | Export diagrammi SVG/PNG | **sì (v1.2)** | dal modello salvato, font inclusi |
 | | Selezione multipla, raggruppamento, container gerarchici, annotazioni, template, modalità presentazione | no | |
-| Discovery | Connettori read-only K8s, Rancher, AWS, PG, Mongo, RabbitMQ, SonarQube | sì | |
-| | Import CSV/JSON/YAML inventario | sì | |
+| Discovery | Connettori read-only K8s, Rancher, AWS, PG, Mongo, RabbitMQ, SonarQube, Prometheus, Grafana | **sì (v2.0)** | v2.0: aggiunti Prometheus (target/regole/alert) e Grafana (datasource/dashboard/alert) |
+| | Import CSV/JSON/YAML/MD/DOCX/PDF + template scaricabili (procedure, asset, rischi, glossario) | **sì (v2.0)** | template pronti in `.md`, `.docx`, `.pdf`, `.yaml`, `.csv` con istruzioni di compilazione |
 | | Import Compose, YAML Kubernetes, chart Helm, Terraform plan JSON in una vista AS-IS | **sì (v1.5)** | relazioni solo da riferimenti espliciti; Prometheus, Grafana, Terraform HCL no |
 | Command Studio | Catalogo comandi con metadati | **sì (v1.1)** | |
 | | Parametri dall'inventario | **sì (v1.1)** | |
@@ -48,9 +48,11 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | | Post-mortem | no | |
 | Migration Studio | Piani di migrazione, fasi, rollback, Go/No-Go, valutazione evidenze | **sì (v1.7)** | `MIG-NNN` in `migrations/` |
 | Observability Studio | SLO, error budget, burn-rate, Golden Signals, snippet Prometheus/OTel | **sì (v1.7)** | `SLO-NNN` in `observability/` |
-| Academy | 12 percorsi | parziale | 1 lezione |
-| Glossario | Termini con collegamenti | parziale | 1 termine |
+| Academy | 12 percorsi | **sì (v2.0)** | 13 lezioni pratiche su tutti i 12 percorsi |
+| Glossario | Termini con collegamenti | **sì (v2.0)** | 8 termini chiave (EndpointSlice, Error Budget, Burn Rate, RPO/RTO, PITR, Blast Radius, Strangler Fig, PRR) |
+| Demo | 5 progetti dimostrativi preinstallati | **sì (v2.0)** | E-Commerce EKS, FinTech DR, Legacy Modernization, SRE Observability, Event-Driven |
+| Environment Doctor | Verifica completa CLI, Docker e immagini lab | **sì (v2.0)** | 8 strumenti CLI + stato demone + 5 immagini |
 | Sicurezza | Portachiavi, audit, sanitizzazione, CSP, read-only | sì | |
 | Portabilità | Installer Windows, CI 3 OS | sì | macOS/Linux non provati su macchina reale |
 | UX | Ricerca globale Ctrl K | sì | |
-| | Dark mode, inspector contestuale | no | |
+| | Dark mode (Chiaro / Scuro / Sistema) | **sì (v2.0)** | persistito in localStorage, sincronizzato con Monaco e React Flow |

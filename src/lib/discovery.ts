@@ -5,7 +5,7 @@ import type { Meta, Summary } from "../types";
 
 export interface Connection {
   id: string;
-  type: "kubernetes" | "sonarqube" | "postgresql" | "mongodb" | "rabbitmq" | "rancher" | "aws";
+  type: "kubernetes" | "sonarqube" | "postgresql" | "mongodb" | "rabbitmq" | "rancher" | "aws" | "prometheus" | "grafana";
   label?: string;
   context?: string;
   cluster?: string;
@@ -151,7 +151,34 @@ export interface AwsSnapshot {
   complete: string[];
   findings: Lint[];
 }
-export type Snapshot = KubeSnapshot | SonarSnapshot | PgSnapshot | MongoSnapshot | RabbitSnapshot | RancherSnapshot | AwsSnapshot;
+export interface PrometheusSnapshot {
+  type: "prometheus";
+  connection: string;
+  environment: string;
+  url: string;
+  host: string;
+  taken_at: string;
+  version: string;
+  targets: { job: string; instance: string; health: string; last_error: string }[];
+  rules_count: number;
+  firing_alerts: { name: string; severity: string; state: string; service: string }[];
+  findings: Lint[];
+}
+export interface GrafanaSnapshot {
+  type: "grafana";
+  connection: string;
+  environment: string;
+  url: string;
+  host: string;
+  taken_at: string;
+  version: string;
+  database: string;
+  datasources: { name: string; ds_type: string; access: string; is_default: boolean; url_host: string; plain_http_remote: boolean }[];
+  dashboards: { uid: string; title: string; folder: string; tags: string[] }[];
+  alert_rules_count: number | null;
+  findings: Lint[];
+}
+export type Snapshot = KubeSnapshot | SonarSnapshot | PgSnapshot | MongoSnapshot | RabbitSnapshot | RancherSnapshot | AwsSnapshot | PrometheusSnapshot | GrafanaSnapshot;
 /** Snapshots that describe infrastructure items (SonarQube describes code quality instead). */
 export type InventorySnapshot = Exclude<Snapshot, SonarSnapshot>;
 
@@ -163,6 +190,8 @@ export const CONNECTION_LABEL: Record<Connection["type"], string> = {
   rabbitmq: "RabbitMQ",
   rancher: "Rancher",
   aws: "AWS",
+  prometheus: "Prometheus",
+  grafana: "Grafana",
 };
 
 // ---- Snapshot → inventory items ---------------------------------------------------
@@ -387,6 +416,43 @@ function awsItems(s: AwsSnapshot): Item[] {
   return [...eks, ...rds, ...vpcs];
 }
 
+function prometheusItems(s: PrometheusSnapshot): Item[] {
+  const jobs = [...new Set(s.targets.map((t) => t.job).filter(Boolean))];
+  return [
+    {
+      ref: `prometheus:${s.host}`,
+      proposedId: idFrom("prometheus", s.host.split(":")[0]),
+      title: `Prometheus (${s.host})`,
+      label: `Prometheus ${s.version || "?"}`,
+      asset_type: "service",
+      version: s.version,
+      exposure: null,
+      fields: {},
+      details: [`${s.targets.length} target`, `${s.rules_count} regole`, `${s.firing_alerts.length} alert attivi`],
+      description: [`Rilevato da Live Discovery su Prometheus ${s.version} (${s.host}).`, "", `- Target attivi: ${s.targets.length} (job: ${jobs.join(", ") || "nessuno"})`, `- Regole: ${s.rules_count}, alert firing: ${s.firing_alerts.length}`, "", ESTIMATE].join("\n"),
+      findings: s.findings,
+    },
+  ];
+}
+
+function grafanaItems(s: GrafanaSnapshot): Item[] {
+  return [
+    {
+      ref: `grafana:${s.host}`,
+      proposedId: idFrom("grafana", s.host.split(":")[0]),
+      title: `Grafana (${s.host})`,
+      label: `Grafana ${s.version || "?"}`,
+      asset_type: "service",
+      version: s.version,
+      exposure: null,
+      fields: {},
+      details: [`${s.datasources.length} datasource`, `${s.dashboards.length} dashboard`, ...(s.alert_rules_count !== null ? [`${s.alert_rules_count} alert`] : [])],
+      description: [`Rilevato da Live Discovery su Grafana ${s.version} (${s.host}).`, "", `- Datasource: ${s.datasources.map((d) => `${d.name} (${d.ds_type})`).join(", ") || "nessuna"}`, `- Dashboard: ${s.dashboards.length}`, "", ESTIMATE].join("\n"),
+      findings: s.findings,
+    },
+  ];
+}
+
 /** Items of a snapshot and the ref prefixes it covers (to spot assets no longer detected). */
 export function itemsOf(s: InventorySnapshot): { items: Item[]; scopes: string[] } {
   switch (s.type) {
@@ -397,6 +463,8 @@ export function itemsOf(s: InventorySnapshot): { items: Item[]; scopes: string[]
     case "rancher": return { items: rancherItems(s), scopes: [`rancher:${s.host}/`] };
     // Only what was read in full can tell that something is gone.
     case "aws": return { items: awsItems(s), scopes: s.complete.map((c) => `aws:${s.account}/${c}/`) };
+    case "prometheus": return { items: prometheusItems(s), scopes: [] };
+    case "grafana": return { items: grafanaItems(s), scopes: [] };
   }
 }
 

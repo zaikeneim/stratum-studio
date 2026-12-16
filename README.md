@@ -3,7 +3,7 @@
 Engineering & Product Operations: workstation local-first per Technical Product Owner e Production Engineer.
 Specifica: [docs/SPEC.md](docs/SPEC.md).
 
-Stato: **v1.7 Migration, Observability, Readiness Review & Export Builder**. Piano verso la nuova specifica: [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md), stato: [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md).
+Stato: **v2.0 Release Completa**. Piano verso la nuova specifica: [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md), stato: [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md).
 
 - v0.1: workspace su cartella Git, indice SQLite/FTS5, Academy, glossario, Runbook, ricerca globale, import di procedure da YAML/JSON.
 - v0.2: editor di procedure e termini con validazione dal vivo, versioni con storico, export PDF A5, booklet A4 e A4 (Typst incorporato, offline).
@@ -14,6 +14,7 @@ Stato: **v1.7 Migration, Observability, Readiness Review & Export Builder**. Pia
 - v0.7: laboratori su kind locale (HTTP 503, OOMKilled) con fasi, diagnosi guidata dal runbook, verifica della correzione e test automatico; cluster e kubeconfig dedicati, audit dei comandi nel workspace.
 - v0.8: Live Discovery in sola lettura da Kubernetes (contesti del tuo kubeconfig) e SonarQube (token nel portachiavi), import sanitizzato nell'inventario con evidenza rilevata, vista Quality & Reliability per asset.
 - v0.9: connettori in sola lettura per PostgreSQL, MongoDB, RabbitMQ, Rancher e AWS (EKS, RDS, VPC tramite la tua AWS CLI), con rilievi di affidabilità e import generico nell'inventario.
+- v2.0: 5 progetti dimostrativi preinstallati, Academy estesa su tutti i 12 percorsi (13 lezioni) e glossario esteso (8 termini), Dark Mode (`Chiaro` / `Scuro` / `Sistema`, sincronizzato con Monaco e React Flow), Environment Doctor completo (8 CLI, Docker, cache immagini), connettori read-only Prometheus e Grafana, **import di procedure, inventario, rischi e glossario anche da Markdown (`.md`), Word (`.docx`) e PDF (`.pdf`) con template scaricabili per ogni tipologia**.
 - v1.7: Migration Studio (`MIG-NNN`, fasi/rollback/Go-No-Go e incrocio evidenze), Observability Studio (`SLO-NNN`, error budget, burn-rate multi-finestra, copertura Golden Signals, snippet Prometheus/OTel), Production Readiness Review (`PRR-NNN` in Product Governance), Export Builder multi-area con **DOCX** offline e **Document Bundle (.zip) sanitizzato** con manifest e hash.
 - v1.6: Architecture Validation Lab: avvio della vista salvata su Docker Compose isolato, 5 scenari di fault injection (crash, perdita istanza, dipendenza giù, partizione di rete, latenza simulata), confronto AS-IS/TO-BE con metriche misurate, report `VLR-…` immutabili con rilevazione di obsolescenza.
 - v1.5: Configuration Studio: manifest Kubernetes, chart Helm e Docker Compose generati dal modello senza segreti, con validazione statica e conflitti con le modifiche manuali; import di Compose, YAML Kubernetes, chart Helm e Terraform plan JSON in viste AS-IS.
@@ -75,13 +76,13 @@ cd src-tauri
 $env:STRATUM_EXPORT_DIR = "C:\percorso\cartella"; cargo test --lib write_samples -- --ignored
 ```
 
-## Import del Pocket Runbook
+## Import del Pocket Runbook e documenti
 
-Il PDF non si importa direttamente. Va convertito una volta in YAML secondo SPEC §5 (formato in `examples/procedures.sample.yaml`), poi importato da *Importa procedure…*.
+Procedure, asset, rischi e termini di glossario si importano da **Markdown (`.md`)**, **Word (`.docx`)**, **PDF (`.pdf`)**, **YAML**, **JSON** e **CSV** tramite la finestra *Importa documenti & Template* (accessibile da *Importa procedure…*, *Runbook Studio*, *Asset Inventory*, *Registro rischi* e *Glossario*). Per ogni tipologia sono scaricabili template pronti in `.md`, `.docx`, `.pdf`, `.yaml` e `.csv` con istruzioni di compilazione, regole dei campi ed esempio valido (`=== STRATUM ENTRY ===`). Restano disponibili anche i file di esempio in `examples/procedures.sample.yaml`.
 
 ## Inventario
 
-*Asset Inventory → Importa CSV/YAML…* accetta il formato di `examples/inventory.sample.csv` (16 asset dimostrativi): prima riga con i nomi dei campi (SPEC §4.3.1), liste separate da `;`. *Esporta CSV…* produce lo stesso formato, reimportabile. I rischi si importano dal *Registro rischi* (`examples/risks.sample.yaml`).
+*Asset Inventory → Importa / Template…* e *Registro rischi → Importa…* accettano `.md`, `.docx`, `.pdf`, `.csv`, `.yaml`, `.yml` e `.json` secondo il template scaricabile per ciascuna tipologia (oltre a `examples/inventory.sample.csv` e `examples/risks.sample.yaml`). *Esporta CSV…* produce lo stesso formato tabellare, reimportabile. L'import non sovrascrive mai file esistenti e scarta chiavi segrete.
 
 ## Architecture Studio
 

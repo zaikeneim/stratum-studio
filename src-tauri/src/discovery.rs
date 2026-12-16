@@ -83,7 +83,7 @@ fn is_zero(n: &u16) -> bool {
 
 /// Connection types whose credential Stratum keeps (in the OS keychain).
 pub fn needs_secret(kind: &str) -> bool {
-    matches!(kind, "sonarqube" | "rancher" | "postgresql" | "mongodb" | "rabbitmq")
+    matches!(kind, "sonarqube" | "rancher" | "postgresql" | "mongodb" | "rabbitmq" | "prometheus" | "grafana")
 }
 
 /// Loopback hosts: the only ones reachable without TLS.
@@ -147,7 +147,7 @@ pub fn validate(c: &Connection) -> Vec<String> {
                 e.push(format!("chiave di progetto non valida: {p}"));
             }
         }
-        "rancher" | "rabbitmq" => {
+        "rancher" | "rabbitmq" | "prometheus" | "grafana" => {
             if let Err(err) = url_allowed(&c.url) {
                 e.push(err);
             }
@@ -715,7 +715,9 @@ impl<'a> Http<'a> {
     pub fn get(&self, path: &str) -> Result<String, String> {
         let url = format!("{}/{path}", self.conn.url.trim_end_matches('/'));
         let started = Instant::now();
-        let result = self.agent.get(&url).header("Authorization", &self.auth).header("Accept", "application/json").call();
+        let req = self.agent.get(&url).header("Accept", "application/json");
+        let req = if self.auth.is_empty() { req } else { req.header("Authorization", &self.auth) };
+        let result = req.call();
         let (status, body) = match result {
             Ok(mut resp) => (Some(resp.status().as_u16()), resp.body_mut().read_to_string().map_err(|e| e.to_string())),
             Err(e) => (None, Err(e.to_string())),

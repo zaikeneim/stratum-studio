@@ -22,3 +22,51 @@ body { @apply bg-stone-50 text-stone-900 antialiased; }
 .prose-doc th { @apply border-b border-stone-300 px-3 py-2 text-left font-semibold; }
 .prose-doc td { @apply border-b border-stone-200 px-3 py-2 align-top; }
 .prose-doc :not(pre) > code { @apply rounded bg-stone-200/70 px-1 py-0.5 font-mono text-[13px]; }
+
+/* Dark mode (v2.0): clean high-contrast overrides when html.dark is active */
+html.dark body { background-color: #0c0a09; color: #f5f5f4; }
+html.dark .bg-white { background-color: #1c1917; }
+html.dark .bg-stone-50 { background-color: #141210; }
+html.dark .bg-stone-100 { background-color: #181614; }
+html.dark .bg-stone-200 { background-color: #292524; }
+html.dark .hover\:bg-stone-50:hover,
+html.dark .hover\:bg-stone-100:hover { background-color: #292524; }
+html.dark .bg-teal-50 { background-color: #134e4a; }
+html.dark .text-teal-900 { color: #ccfbf1; }
+html.dark .text-teal-800,
+html.dark .text-teal-700 { color: #5eead4; }
+html.dark .border-stone-100 { border-color: #292524; }
+html.dark .border-stone-200 { border-color: #322d29; }
+html.dark .border-stone-300 { border-color: #44403c; }
+html.dark .divide-stone-100 > :not(:last-child),
+html.dark .divide-stone-200 > :not(:last-child) { border-color: #292524; }
+html.dark .text-stone-900 { color: #f5f5f4; }
+html.dark .text-stone-800 { color: #e7e5e4; }
+html.dark .text-stone-700 { color: #d6d3d1; }
+html.dark .text-stone-600 { color: #a8a29e; }
+html.dark .text-stone-500 { color: #a8a29e; }
+html.dark input,
+html.dark select,
+html.dark textarea { background-color: #141210; color: #f5f5f4; border-color: #44403c; }
+html.dark .bg-red-50 { background-color: #450a0a; }
+html.dark .text-red-800,
+html.dark .text-red-900 { color: #fecaca; }
+html.dark .bg-amber-50,
+html.dark .bg-amber-100 { background-color: #451a03; }
+html.dark .text-amber-800,
+html.dark .text-amber-900 { color: #fde68a; }
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-100 { background-color: #064e3b; }
+html.dark .text-emerald-800,
+html.dark .text-emerald-900 { color: #a7f3d0; }
+html.dark .bg-sky-100 { background-color: #0c4a6e; }
+html.dark .text-sky-800,
+html.dark .text-sky-900 { color: #bae6fd; }
+html.dark .prose-doc h1,
+html.dark .prose-doc h2 { color: #f5f5f4; }
+html.dark .prose-doc a { color: #5eead4; }
+html.dark .prose-doc th { border-color: #44403c; }
+html.dark .prose-doc td { border-color: #292524; }
+html.dark .prose-doc :not(pre) > code { background-color: #292524; color: #f5f5f4; }
+html.dark .react-flow { background-color: #141210; }
+html.dark .react-flow__controls button { background-color: #1c1917; color: #f5f5f4; border-color: #44403c; }

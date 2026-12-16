@@ -112,12 +112,27 @@ pub fn import_documents(root: &Path, source: &Path, kind: &str, existing: &HashM
 
 fn read_entries(source: &Path) -> Result<Vec<Value>, String> {
     let ext = source.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+    match ext.as_str() {
+        "docx" => {
+            let bytes = fs::read(source).map_err(io_err)?;
+            return crate::import_docs::parse_docx(&bytes);
+        }
+        "pdf" => {
+            let bytes = fs::read(source).map_err(io_err)?;
+            return crate::import_docs::parse_pdf(&bytes);
+        }
+        "md" | "markdown" => {
+            let text = fs::read_to_string(source).map_err(io_err)?;
+            return crate::import_docs::parse_structured_text(&text);
+        }
+        _ => {}
+    }
     let text = fs::read_to_string(source).map_err(io_err)?;
     let data: Value = match ext.as_str() {
         "yaml" | "yml" => serde_norway::from_str(&text).map_err(|e| format!("YAML non valido: {e}"))?,
         "json" => serde_json::from_str(&text).map_err(|e| format!("JSON non valido: {e}"))?,
         "csv" => return read_csv(&text),
-        _ => return Err("formato non supportato: usa .yaml, .yml, .json o .csv".into()),
+        _ => return Err("formato non supportato: usa .md, .docx, .pdf, .yaml, .yml, .json o .csv".into()),
     };
     match data {
         Value::Array(a) => Ok(a),

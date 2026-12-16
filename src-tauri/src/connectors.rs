@@ -14,15 +14,23 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub fn run(root: &Path, conn: &Connection) -> Result<Value, String> {
-    // MongoDB without a user connects without authentication (local or network-isolated servers).
+    // MongoDB without a user and local Prometheus without a token may connect anonymously.
     let anonymous = conn.kind == "mongodb" && conn.user.is_empty();
-    let secret = if discovery::needs_secret(&conn.kind) && !anonymous { discovery::token(root, &conn.kind, &conn.id)? } else { String::new() };
+    let secret = if conn.kind == "prometheus" {
+        discovery::token(root, &conn.kind, &conn.id).unwrap_or_default()
+    } else if discovery::needs_secret(&conn.kind) && !anonymous {
+        discovery::token(root, &conn.kind, &conn.id)?
+    } else {
+        String::new()
+    };
     let value = match conn.kind.as_str() {
         "postgresql" => serde_json::to_value(postgres(root, conn, &secret, READ_DEADLINE)?),
         "mongodb" => serde_json::to_value(mongodb(root, conn, &secret, READ_DEADLINE)?),
         "rabbitmq" => serde_json::to_value(rabbitmq(root, conn, &secret)?),
         "rancher" => serde_json::to_value(rancher(root, conn, &secret)?),
         "aws" => serde_json::to_value(aws(root, conn)?),
+        "prometheus" => serde_json::to_value(prometheus(root, conn, &secret)?),
+        "grafana" => serde_json::to_value(grafana(root, conn, &secret)?),
         other => return Err(format!("tipo di connessione sconosciuto: {other}")),
     }
     .map_err(|e| e.to_string())?;
@@ -560,6 +568,229 @@ fn rancher(root: &Path, conn: &Connection, token: &str) -> Result<RancherSnapsho
         .map(|c| finding(&c.name, "error", "rancher-cluster-state", format!("cluster {} in stato {}", c.name, if c.state.is_empty() { "sconosciuto" } else { &c.state })))
         .collect();
     Ok(RancherSnapshot { kind: "rancher", connection: conn.id.clone(), environment: conn.environment.clone(), url: conn.url.clone(), host, taken_at: exec::utc_now().1, version, clusters, findings })
+}
+
+// ---- Prometheus --------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PromTarget {
+    pub job: String,
+    pub instance: String,
+    pub health: String,
+    pub last_error: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PromAlert {
+    pub name: String,
+    pub severity: String,
+    pub state: String,
+    pub service: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PrometheusSnapshot {
+    #[serde(rename = "type")]
+    pub kind: &'static str,
+    pub connection: String,
+    pub environment: String,
+    pub url: String,
+    pub host: String,
+    pub taken_at: String,
+    pub version: String,
+    pub targets: Vec<PromTarget>,
+    pub rules_count: usize,
+    pub firing_alerts: Vec<PromAlert>,
+    pub findings: Vec<Lint>,
+}
+
+fn prometheus(root: &Path, conn: &Connection, token: &str) -> Result<PrometheusSnapshot, String> {
+    let auth = if token.is_empty() { String::new() } else { format!("Bearer {token}") };
+    let http = Http::new(root, conn, auth, "Prometheus")?;
+    let version = http
+        .json("api/v1/status/buildinfo")
+        .ok()
+        .and_then(|v| v["data"]["version"].as_str().map(String::from))
+        .unwrap_or_default();
+    let targets_v = http.json("api/v1/targets?state=active")?;
+    let targets: Vec<PromTarget> = targets_v["data"]["activeTargets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|t| {
+            let labels = &t["labels"];
+            let err: String = t["lastError"].as_str().unwrap_or_default().chars().take(160).collect();
+            PromTarget {
+                job: labels["job"].as_str().unwrap_or_default().into(),
+                instance: labels["instance"].as_str().unwrap_or_default().into(),
+                health: t["health"].as_str().unwrap_or("unknown").into(),
+                last_error: err,
+            }
+        })
+        .collect();
+    let rules_v = http.json("api/v1/rules").unwrap_or_else(|_| json!({}));
+    let mut rules_count = 0usize;
+    let mut firing_alerts = vec![];
+    for g in rules_v["data"]["groups"].as_array().into_iter().flatten() {
+        for r in g["rules"].as_array().into_iter().flatten() {
+            rules_count += 1;
+            if r["type"].as_str() == Some("alerting") {
+                for a in r["alerts"].as_array().into_iter().flatten() {
+                    let state = a["state"].as_str().unwrap_or_default();
+                    if state == "firing" {
+                        let lbl = &a["labels"];
+                        firing_alerts.push(PromAlert {
+                            name: r["name"].as_str().or_else(|| lbl["alertname"].as_str()).unwrap_or_default().into(),
+                            severity: lbl["severity"].as_str().unwrap_or("warning").into(),
+                            state: state.into(),
+                            service: lbl["service"].as_str().or_else(|| lbl["job"].as_str()).unwrap_or_default().into(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    let host = conn.url.split_once("://").map(|(_, r)| r.split('/').next().unwrap_or_default().to_string()).unwrap_or_default();
+    let mut findings = vec![];
+    for t in targets.iter().filter(|t| t.health != "up") {
+        findings.push(finding(&t.job, "error", "prom-target-down", format!("target {} ({}) in stato {}", t.instance, t.job, t.health)));
+    }
+    for a in &firing_alerts {
+        let sev = if a.severity == "critical" { "critical" } else { "warning" };
+        findings.push(finding(&a.name, sev, "prom-alert-firing", format!("alert attivo: {} ({})", a.name, a.service)));
+    }
+    if rules_count == 0 {
+        findings.push(finding(&conn.id, "warning", "prom-no-rules", "nessuna regola di alerting o recording configurata su Prometheus"));
+    }
+    Ok(PrometheusSnapshot {
+        kind: "prometheus",
+        connection: conn.id.clone(),
+        environment: conn.environment.clone(),
+        url: conn.url.clone(),
+        host,
+        taken_at: exec::utc_now().1,
+        version,
+        targets,
+        rules_count,
+        firing_alerts,
+        findings,
+    })
+}
+
+// ---- Grafana -----------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GrafanaDatasource {
+    pub name: String,
+    pub ds_type: String,
+    pub access: String,
+    pub is_default: bool,
+    pub url_host: String,
+    pub plain_http_remote: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GrafanaDashboard {
+    pub uid: String,
+    pub title: String,
+    pub folder: String,
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GrafanaSnapshot {
+    #[serde(rename = "type")]
+    pub kind: &'static str,
+    pub connection: String,
+    pub environment: String,
+    pub url: String,
+    pub host: String,
+    pub taken_at: String,
+    pub version: String,
+    pub database: String,
+    pub datasources: Vec<GrafanaDatasource>,
+    pub dashboards: Vec<GrafanaDashboard>,
+    pub alert_rules_count: Option<usize>,
+    pub findings: Vec<Lint>,
+}
+
+fn host_only(url: &str) -> (String, bool) {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return (String::new(), false);
+    };
+    let authority = rest.split('/').next().unwrap_or_default();
+    let authority = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let host_no_port = authority.rsplit_once(':').map_or(authority, |(h, _)| h);
+    let plain_remote = scheme.eq_ignore_ascii_case("http") && !loopback(host_no_port);
+    (authority.to_string(), plain_remote)
+}
+
+fn grafana(root: &Path, conn: &Connection, token: &str) -> Result<GrafanaSnapshot, String> {
+    let http = Http::new(root, conn, format!("Bearer {token}"), "Grafana")?;
+    let health = http.json("api/health")?;
+    let version = health["version"].as_str().unwrap_or_default().to_string();
+    let database = health["database"].as_str().unwrap_or_default().to_string();
+    let ds_v = http.json("api/datasources")?;
+    let datasources: Vec<GrafanaDatasource> = ds_v
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|d| {
+            let (url_host, plain_http_remote) = host_only(d["url"].as_str().unwrap_or_default());
+            GrafanaDatasource {
+                name: d["name"].as_str().unwrap_or_default().into(),
+                ds_type: d["type"].as_str().unwrap_or_default().into(),
+                access: d["access"].as_str().unwrap_or_default().into(),
+                is_default: d["isDefault"].as_bool().unwrap_or(false),
+                url_host,
+                plain_http_remote,
+            }
+        })
+        .collect();
+    let db_v = http.json("api/search?type=dash-db&limit=200")?;
+    let dashboards: Vec<GrafanaDashboard> = db_v
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|d| GrafanaDashboard {
+            uid: d["uid"].as_str().unwrap_or_default().into(),
+            title: d["title"].as_str().unwrap_or_default().into(),
+            folder: d["folderTitle"].as_str().unwrap_or("General").into(),
+            tags: d["tags"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect(),
+        })
+        .collect();
+    let alert_rules_count = http
+        .json("api/v1/provisioning/alert-rules")
+        .ok()
+        .and_then(|v| v.as_array().map(Vec::len));
+    let host = conn.url.split_once("://").map(|(_, r)| r.split('/').next().unwrap_or_default().to_string()).unwrap_or_default();
+    let mut findings = vec![];
+    if !database.is_empty() && database != "ok" {
+        findings.push(finding(&conn.id, "error", "grafana-db-unhealthy", format!("database Grafana in stato {database}")));
+    }
+    if datasources.is_empty() {
+        findings.push(finding(&conn.id, "warning", "grafana-no-datasources", "nessuna datasource configurata su Grafana"));
+    }
+    if dashboards.is_empty() {
+        findings.push(finding(&conn.id, "info", "grafana-no-dashboards", "nessuna dashboard trovata su Grafana"));
+    }
+    for ds in datasources.iter().filter(|d| d.plain_http_remote) {
+        findings.push(finding(&ds.name, "warning", "grafana-datasource-plain-http", format!("datasource {} verso {} senza TLS", ds.name, ds.url_host)));
+    }
+    Ok(GrafanaSnapshot {
+        kind: "grafana",
+        connection: conn.id.clone(),
+        environment: conn.environment.clone(),
+        url: conn.url.clone(),
+        host,
+        taken_at: exec::utc_now().1,
+        version,
+        database,
+        datasources,
+        dashboards,
+        alert_rules_count,
+        findings,
+    })
 }
 
 // ---- AWS ---------------------------------------------------------------------------
@@ -1152,5 +1383,49 @@ mod tests {
         assert!(!serde_json::to_string(&snap).unwrap().contains("SECRET-CA"));
         assert_eq!(snap.findings.len(), 1);
         assert_eq!(snap.findings[0].rule, "rancher-cluster-state");
+    }
+
+    #[test]
+    fn prometheus_reads_targets_rules_and_firing_alerts() {
+        let (url, handle) = discovery::tests::stub(vec![
+            ("/api/v1/status/buildinfo", 200, r#"{"status":"success","data":{"version":"2.55.0"}}"#),
+            ("/api/v1/targets?state=active", 200, r#"{"status":"success","data":{"activeTargets":[{"labels":{"job":"orders-api","instance":"10.0.1.5:8080","__meta_secret":"DROP"},"health":"up","lastError":""},{"labels":{"job":"worker","instance":"10.0.1.9:8080"},"health":"down","lastError":"connection refused"}]}}"#),
+            ("/api/v1/rules", 200, r#"{"status":"success","data":{"groups":[{"name":"slo","rules":[{"name":"HighErrorRate","type":"alerting","alerts":[{"state":"firing","labels":{"severity":"critical","service":"orders-api"}}]}]}]}}"#),
+        ]);
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = conn("prometheus");
+        c.url = url;
+        let snap = prometheus(dir.path(), &c, "").unwrap();
+        let _ = handle.join().unwrap();
+        assert_eq!(snap.version, "2.55.0");
+        assert_eq!(snap.targets.len(), 2);
+        assert_eq!(snap.rules_count, 1);
+        assert_eq!(snap.firing_alerts.len(), 1);
+        assert!(!serde_json::to_string(&snap).unwrap().contains("DROP"));
+        assert!(snap.findings.iter().any(|f| f.rule == "prom-target-down"));
+        assert!(snap.findings.iter().any(|f| f.rule == "prom-alert-firing"));
+    }
+
+    #[test]
+    fn grafana_reads_datasources_and_dashboards_without_secrets() {
+        let (url, handle) = discovery::tests::stub(vec![
+            ("/api/health", 200, r#"{"database":"ok","version":"11.4.0"}"#),
+            ("/api/datasources", 200, r#"[{"name":"Prometheus","type":"prometheus","access":"proxy","isDefault":true,"url":"http://prom.prod.internal:9090","basicAuthPassword":"LEAK","secureJsonData":{"httpHeaderValue1":"LEAK2"}}]"#),
+            ("/api/search?type=dash-db&limit=200", 200, r#"[{"uid":"orders-1","title":"Orders Golden Signals","folderTitle":"SRE","tags":["slo"]}]"#),
+            ("/api/v1/provisioning/alert-rules", 200, r#"[{"uid":"a1"},{"uid":"a2"}]"#),
+        ]);
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = conn("grafana");
+        c.url = url;
+        let snap = grafana(dir.path(), &c, "glsa_token_123").unwrap();
+        let heads = handle.join().unwrap();
+        assert!(heads.iter().all(|h| h.to_ascii_lowercase().contains("authorization: bearer glsa_token_123")));
+        assert_eq!(snap.version, "11.4.0");
+        assert_eq!(snap.datasources.len(), 1);
+        assert_eq!(snap.dashboards.len(), 1);
+        assert_eq!(snap.alert_rules_count, Some(2));
+        let dumped = serde_json::to_string(&snap).unwrap();
+        assert!(!dumped.contains("LEAK"));
+        assert!(snap.findings.iter().any(|f| f.rule == "grafana-datasource-plain-http"));
     }
 }

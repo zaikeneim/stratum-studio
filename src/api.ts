@@ -1,3 +1,5 @@
+import type { EnvironmentReport } from "./components/EnvironmentDoctor";
+import type { ImportTemplateSpec } from "./components/ImportDialog";
 import type { Assessment, DrDoctor } from "./lib/dr";
 import type { BundleRequest, BundleResult, CoverageRow, MigrationAssessment, ReadinessEvaluation, SloAssessment } from "./lib/v17";
 import type { ValidationSummary, VlabDoctor, VlabRequest, VlabScenario, VlabTargets } from "./lib/vlab";
@@ -13,6 +15,10 @@ import type { BackupReport, Bump, Doc, DocKind, ExportFormat, Hit, ImportReport,
 export const api = {
   workspaceCreate: (path: string, name: string, kind: WorkspaceKind, starter: boolean) =>
     invoke<Status>("workspace_create", { path, name, kind, starter }),
+  demoList: () => invoke<{ id: string; title: string; subtitle: string; highlights: string[] }[]>("demo_list"),
+  workspaceCreateDemo: (path: string, demoId: string) =>
+    invoke<Status>("workspace_create_demo", { path, demoId }),
+  environmentDoctor: () => invoke<EnvironmentReport>("environment_doctor"),
   workspaceOpen: (path: string) => invoke<Status>("workspace_open", { path }),
   workspaceRecent: () => invoke<Recent[]>("workspace_recent"),
   workspaceStatus: () => invoke<Status | null>("workspace_status"),
@@ -46,6 +52,8 @@ export const api = {
   bundleExport: (request: BundleRequest) => invoke<BundleResult>("bundle_export", { request }),
   libraryAdopt: (id: string, today: string) => invoke<[string, Status]>("library_adopt", { id, today }),
   search: (query: string, limit?: number) => invoke<Hit[]>("search", { query, limit }),
+  importTemplates: () => invoke<ImportTemplateSpec[]>("import_templates"),
+  importTemplateSave: (kind: string, format: string, path: string) => invoke<string>("import_template_save", { kind, format, path }),
   documentsImport: (path: string, kind: DocKind) => invoke<[ImportReport, Status]>("documents_import", { path, kind }),
   inventoryExportCsv: (path: string) => invoke<number>("inventory_export_csv", { path }),
   docValidate: (meta: Meta, body: string) => invoke<string[]>("doc_validate", { meta, body }),

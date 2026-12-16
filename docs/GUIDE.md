@@ -109,3 +109,10 @@ Su una vista TO-BE puoi spuntare il confronto con la baseline AS-IS: il laborato
 ## Export Builder, DOCX e Document Bundle sanitizzato
 
 Da **Export Builder** scegli un profilo (*Technical Handbook*, *Executive Summary*, *Audit & Compliance* o selezione manuale), riordini i capitoli e scegli il formato: **Document Bundle (.zip)**, **Word (.docx)**, **PDF A4**, **HTML offline** o **Markdown**. La sanitizzazione (`Standard` o `Rigorosa`) oscura automaticamente segreti, IP/CIDR, host interni, email, account AWS negli ARN e percorsi locali, mostrando il conteggio esatto delle redazioni e salvando gli hash di tutti i file in `manifest.json`. Il formato **Word (.docx)** è disponibile anche in *Runbook Studio → Esporta…*.
+
+## Demo preinstallate, Environment Doctor, Dark Mode e Prometheus/Grafana
+
+- **Progetti dimostrativi**: nella schermata iniziale scegli uno dei 5 scenari preinstallati (*E-Commerce su EKS*, *Pagamenti Core & DR*, *Modernizzazione Monolite*, *Piattaforma SRE*, *Pipeline Event-Driven*) e una cartella vuota per esplorare subito tutte le aree con dati coerenti.
+- **Environment Doctor** (barra laterale): controlla in un'unica schermata gli 8 strumenti CLI, il demone Docker (CPU/RAM) e quali immagini dei laboratori sono già in cache locale.
+- **Tema**: il pulsante **Tema: Chiaro / Scuro / Sistema** nella barra laterale e nella schermata iniziale cambia istantaneamente il tema dell'interfaccia, del canvas e di Monaco.
+- **Prometheus e Grafana** in *Live Discovery*: lettura in sola lettura di target, regole e alert firing su Prometheus (token facoltativo in locale) e datasource, dashboard e alert su Grafana (API token nel portachiavi).

@@ -24,7 +24,7 @@ const input = "w-full rounded border border-stone-300 px-2 py-1.5 text-sm";
 const ENVIRONMENTS = ["lab", "dev", "staging", "prod"];
 const STATUS_LABEL = { new: "Nuovo", changed: "Da aggiornare", unchanged: "Invariato", conflict: "Conflitto di id" } as const;
 /** Name of the secret kept in the keychain, for the types that need one. */
-const SECRET_LABEL: Partial<Record<Connection["type"], string>> = { sonarqube: "Token", rancher: "API token", postgresql: "Password", mongodb: "Password", rabbitmq: "Password" };
+const SECRET_LABEL: Partial<Record<Connection["type"], string>> = { sonarqube: "Token", rancher: "API token", postgresql: "Password", mongodb: "Password", rabbitmq: "Password", prometheus: "Bearer token (facoltativo)", grafana: "API token" };
 const counted = (f: Lint[]) => ({ error: f.filter((x) => x.severity === "error" || x.severity === "critical").length, warning: f.filter((x) => x.severity === "warning").length });
 const when = (t: string) => t.replace("T", " ").replace("Z", " UTC");
 
@@ -37,6 +37,8 @@ function summary(s: InventorySnapshot): string {
     case "rabbitmq": return `RabbitMQ ${s.version} · ${s.cluster_name} · ${s.nodes.length} nodi · ${s.queues.length} code`;
     case "rancher": return `Rancher ${s.version || "?"} · ${s.host} · ${s.clusters.length} cluster`;
     case "aws": return `Account ${s.account}${s.profile ? ` · profilo ${s.profile}` : ""} · ${s.regions.join(", ")} · ${s.eks.length} EKS, ${s.rds.length} RDS, ${s.vpcs.length} VPC`;
+    case "prometheus": return `Prometheus ${s.version || "?"} · ${s.host} · ${s.targets.length} target, ${s.rules_count} regole, ${s.firing_alerts.length} alert attivi`;
+    case "grafana": return `Grafana ${s.version || "?"} · ${s.host} · ${s.datasources.length} datasource, ${s.dashboards.length} dashboard`;
   }
 }
 
@@ -77,6 +79,8 @@ function ConnectionForm({ initial, onDone, onCancel }: { initial: ConnectionView
       rabbitmq: { ...base, ...env, url: c.url?.trim(), user: c.user?.trim() },
       rancher: { ...base, ...env, url: c.url?.trim() },
       aws: { ...base, ...env, profile: c.profile?.trim(), regions: list(regions) },
+      prometheus: { ...base, ...env, url: c.url?.trim() },
+      grafana: { ...base, ...env, url: c.url?.trim() },
     }[c.type];
     try {
       await api.discoveryConnectionSave(conn, token || null);
@@ -126,9 +130,9 @@ function ConnectionForm({ initial, onDone, onCancel }: { initial: ConnectionView
         </select>
       ))}
       {c.type === "kubernetes" && field("Namespace", <input className={input} value={namespaces} onChange={(e) => setNamespaces(e.target.value)} />, "separati da virgola; vuoto = tutti tranne kube-*. Con permessi limitati elenca quelli autorizzati.")}
-      {(c.type === "sonarqube" || c.type === "rabbitmq" || c.type === "rancher") && field(
+      {(c.type === "sonarqube" || c.type === "rabbitmq" || c.type === "rancher" || c.type === "prometheus" || c.type === "grafana") && field(
         c.type === "rabbitmq" ? "URL della Management API" : "URL del server",
-        <input className={input} value={c.url ?? ""} placeholder={{ sonarqube: "https://sonar.example.com", rabbitmq: "https://rabbit.example.com:15671", rancher: "https://rancher.example.com" }[c.type]} onChange={(e) => set("url", e.target.value)} />,
+        <input className={input} value={c.url ?? ""} placeholder={{ sonarqube: "https://sonar.example.com", rabbitmq: "https://rabbit.example.com:15671", rancher: "https://rancher.example.com", prometheus: "https://prometheus.example.com", grafana: "https://grafana.example.com" }[c.type]} onChange={(e) => set("url", e.target.value)} />,
         "HTTPS; HTTP solo verso questo computer",
       )}
       {c.type === "sonarqube" && field("Progetti", <input className={input} value={projects} onChange={(e) => setProjects(e.target.value)} />, "chiavi separate da virgola; vuoto = tutti quelli visibili al token")}

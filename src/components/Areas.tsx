@@ -38,6 +38,7 @@ interface AreaProps {
   onOpen: (id: string) => void;
   /** Opens the editor; `doc` absent means "create", with the ids already in use. */
   onEdit: (kind: EditableKind, doc: Doc | undefined, existingIds: string[]) => void;
+  onImport?: (kind: DocKind) => void;
   refresh: unknown;
 }
 
@@ -90,17 +91,18 @@ export function Academy({ selected, onSelect, onOpen, refresh }: AreaProps) {
   );
 }
 
-export function Glossary({ selected, onSelect, onOpen, onEdit, refresh }: AreaProps) {
+export function Glossary({ selected, onSelect, onOpen, onEdit, onImport, refresh }: AreaProps) {
   const terms = useDocs("term", refresh, byTitle);
   const current = selected ?? terms[0]?.id;
   const ids = terms.map((t) => t.id);
   return (
     <div className="flex h-full">
       <aside className="w-64 shrink-0 overflow-y-auto border-r border-stone-200 bg-white py-2">
-        <div className="px-3 pb-2">
-          <button onClick={() => onEdit("term", undefined, ids)} className="w-full rounded border border-stone-300 px-3 py-1 text-sm hover:border-teal-600">
+        <div className="flex gap-1.5 px-3 pb-2">
+          <button onClick={() => onEdit("term", undefined, ids)} className="flex-1 rounded border border-stone-300 px-3 py-1 text-sm hover:border-teal-600">
             + Nuovo termine
           </button>
+          {onImport && <button onClick={() => onImport("term")} className="rounded border border-stone-300 px-2.5 py-1 text-sm hover:border-teal-600">Importa…</button>}
         </div>
         {terms.length === 0 && <p className="px-4 text-sm text-stone-500">Nessun termine nel glossario.</p>}
         {terms.map((t) => (
@@ -117,7 +119,7 @@ interface RunbookProps extends AreaProps {
   onCommands: (techs: string[]) => void;
 }
 
-export function Runbook({ selected, onSelect, onOpen, onEdit, refresh, onStatus, onCommands }: RunbookProps) {
+export function Runbook({ selected, onSelect, onOpen, onEdit, onImport, refresh, onStatus, onCommands }: RunbookProps) {
   const procs = useDocs("procedure", refresh);
   const [library, setLibrary] = useState<Summary[]>([]);
   const [source, setSource] = useState<"workspace" | "library">("workspace");
@@ -201,6 +203,7 @@ export function Runbook({ selected, onSelect, onOpen, onEdit, refresh, onStatus,
         <div className="flex items-center justify-between px-4 py-2 text-xs text-stone-500">
           <span>{visible.length} di {list.length} procedure</span>
           <span className="flex gap-3">
+            {onImport && <button onClick={() => onImport("procedure")} className="text-teal-700 hover:underline">Importa…</button>}
             <button onClick={() => setExporting(true)} disabled={visible.length === 0} className="text-teal-700 hover:underline disabled:opacity-40">Esporta…</button>
             {source === "workspace" && <button onClick={() => onEdit("procedure", undefined, ids)} className="text-teal-700 hover:underline">+ Nuova</button>}
           </span>

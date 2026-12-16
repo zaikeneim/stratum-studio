@@ -1,6 +1,6 @@
 [package]
 name = "stratum-studio"
-version = "1.7.0"
+version = "2.0.0"
 description = "Stratum Studio — Engineering & Product Operations"
 edition = "2021"
 publish = false
@@ -40,6 +40,7 @@ tokio-postgres = "0.7"
 tokio = { version = "1", features = ["rt", "time", "net"] }
 resvg = { version = "0.47", default-features = false, features = ["text"] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+pdf-extract = "0.12"
 
 [profile.release]
 # Smaller, faster installer binary; panics still unwind so a failed command does not close the app.

@@ -1,4 +1,4 @@
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { Academy, Glossary, Issues, Runbook } from "./components/Areas";
@@ -6,6 +6,7 @@ import { Architecture, Decisions } from "./components/Architecture";
 import { ArchitectureEditor, type ArchitectureDraft } from "./components/ArchitectureEditor";
 import { DocEditor } from "./components/DocEditor";
 import { Governance } from "./components/Governance";
+import { ImportDialog, type ImportableKind } from "./components/ImportDialog";
 import { ImportReportDialog } from "./components/ImportReportDialog";
 import { Infrastructure } from "./components/Infrastructure";
 import { Lab } from "./components/Lab";
@@ -16,11 +17,13 @@ import { Inventory, Risks } from "./components/Inventory";
 import type { EditableKind } from "./lib/editor";
 import { SearchPalette } from "./components/SearchPalette";
 import { BackupStudio } from "./components/BackupStudio";
+import { EnvironmentDoctor } from "./components/EnvironmentDoctor";
 import { ExportBuilder } from "./components/ExportBuilder";
 import { MigrationStudio } from "./components/MigrationStudio";
 import { ObservabilityStudio } from "./components/ObservabilityStudio";
 import { Sidebar, type Area } from "./components/Sidebar";
 import { Welcome } from "./components/Welcome";
+import { applyTheme, loadTheme, type ThemeMode } from "./lib/theme";
 import type { Doc, DocKind, ImportReport, Status } from "./types";
 
 const AREA_OF: Record<DocKind, Area> = {
@@ -49,6 +52,7 @@ export default function App() {
   const [area, setArea] = useState<Area>("academy");
   const [selected, setSelected] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
+  const [importingKind, setImportingKind] = useState<ImportableKind | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -60,6 +64,16 @@ export default function App() {
   const [infraVisited, setInfraVisited] = useState(false);
   // Same for the lab: a run in progress keeps its console and results.
   const [labVisited, setLabVisited] = useState(false);
+  const [theme, setTheme] = useState<ThemeMode>(loadTheme);
+
+  useEffect(() => {
+    applyTheme(theme);
+    if (theme !== "system" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => applyTheme("system");
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [theme]);
 
   useEffect(() => {
     api.workspaceStatus().then(setStatus).finally(() => setLoaded(true));
@@ -89,15 +103,9 @@ export default function App() {
   const openDoc = (id: string) =>
     api.docGet(id).then((d) => go(AREA_OF[d.kind], id), (e) => setError(errorText(e)));
 
-  const importDocuments = async (kind: DocKind) => {
-    const file = await open({ title: "Importa", filters: [{ name: "YAML, JSON, CSV", extensions: ["yaml", "yml", "json", "csv"] }] });
-    if (typeof file !== "string") return;
-    try {
-      const [r, s] = await api.documentsImport(file, kind);
-      setStatus(s);
-      setReport(r);
-    } catch (e) {
-      setError(errorText(e));
+  const importDocuments = (kind: DocKind) => {
+    if (kind === "procedure" || kind === "asset" || kind === "risk" || kind === "term") {
+      setImportingKind(kind);
     }
   };
 
@@ -117,7 +125,7 @@ export default function App() {
   };
 
   if (!loaded) return null;
-  if (!status) return <Welcome onOpened={(s) => { setStatus(s); go("academy"); }} />;
+  if (!status) return <Welcome theme={theme} onTheme={setTheme} onOpened={(s) => { setStatus(s); go("academy"); }} />;
 
   const props = {
     selected,
@@ -132,6 +140,8 @@ export default function App() {
       <Sidebar
         status={status}
         area={area}
+        theme={theme}
+        onTheme={setTheme}
         onArea={(a) => go(a)}
         onSearch={() => setSearching(true)}
         onImport={() => importDocuments("procedure")}
@@ -161,6 +171,7 @@ export default function App() {
         {area === "migration" && <MigrationStudio selected={selected} onSelect={setSelected} onOpen={openDoc} onStatus={setStatus} refresh={status} />}
         {area === "observability" && <ObservabilityStudio selected={selected} onSelect={setSelected} onOpen={openDoc} onStatus={setStatus} refresh={status} />}
         {area === "export" && <ExportBuilder refresh={status} />}
+        {area === "doctor" && <EnvironmentDoctor />}
         {area === "architecture" && <Architecture {...props} onEdit={setArchitectureDraft} onStatus={setStatus}
           onCommands={(assetId, techs) => { go("commands", assetId); setCommandTechs(techs); }}
           onInfrastructure={(path) => { go("infrastructure"); setInfraTarget({ path, nonce: Date.now() }); }} />}
@@ -186,6 +197,17 @@ export default function App() {
           onPick={(h) => {
             setSearching(false);
             go(AREA_OF[h.kind], h.id);
+          }}
+        />
+      )}
+      {importingKind && (
+        <ImportDialog
+          initialKind={importingKind}
+          onClose={() => setImportingKind(null)}
+          onImported={(r, s) => {
+            setImportingKind(null);
+            setStatus(s);
+            setReport(r);
           }}
         />
       )}

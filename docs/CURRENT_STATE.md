@@ -30,6 +30,7 @@ Data: 2026-12-15, versione 1.0.0 (commit `0fd40c7`). Aggiornare a ogni fase.
 | `dr`, `drlab` | strategie di backup, valutazione e report (v1.4); Backup Validation Lab su container |
 | `vlab` | Architecture Validation Lab su Docker Compose locale: 5 scenari di fault injection, confronto AS-IS/TO-BE, report `VLR-…` (v1.6) |
 | `migration`, `observability`, `readiness`, `bundle` | Migration Studio, Observability Studio (SLO/burn-rate/snippet), Production Readiness Review, Export Builder, DOCX OOXML e Document Bundle sanitizzato (v1.7) |
+| `doctor`, `demos` | Environment Doctor completo (CLI, Docker, cache immagini) e 5 progetti dimostrativi preinstallati; connettori Prometheus e Grafana in `connectors.rs` (v2.0) |
 
 ## Funzionalità reali (non mockup)
 

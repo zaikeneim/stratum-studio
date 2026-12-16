@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [SemVer](https://semver.org/lang/it/).
 
+## [2.0.0] - 2026-12-16
+
+### Aggiunto
+- **5 progetti dimostrativi preinstallati** nella schermata iniziale (`E-Commerce su Kubernetes/EKS`, `Pagamenti Core & Disaster Recovery`, `Modernizzazione Monolite → Microservizi`, `Piattaforma SRE & Observability`, `Pipeline Event-Driven`), ciascuno con documenti coerenti e verificati su tutte le aree.
+- **Academy estesa e Glossario**: tutti i 12 percorsi includono ora lezioni pratiche (13 lezioni totali) con anti-pattern, fonti ufficiali e autovalutazione; glossario ampliato a 8 termini operativi chiave.
+- **Dark Mode**: selettore `Chiaro` / `Scuro` / `Sistema` nella barra laterale e nella schermata iniziale, persistito in `localStorage` e sincronizzato con Monaco Editor e React Flow.
+- **Environment Doctor completo**: vista dedicata per verificare in sola lettura 8 strumenti CLI (`docker`, `docker compose`, `kind`, `kubectl`, `helm`, `terraform`, `aws`, `git`), stato/risorse del demone Docker e cache locale delle 5 immagini dei laboratori.
+- **Connettori Live Discovery Prometheus e Grafana** (sola lettura, auditati, credenziali nel portachiavi): lettura di target, regole e alert firing su Prometheus; health, datasource (senza segreti), dashboard e alert su Grafana, con import nell'inventario.
+- **Import da Markdown (`.md`), Word (`.docx`) e PDF (`.pdf`) con template scaricabili**: procedure, asset, rischi e termini di glossario possono essere importati anche da file `.md`, `.docx` e `.pdf` (via estrazione testo in-process) oltre a YAML/JSON/CSV; finestra dedicata con download dei template ufficiali in `.md`, `.docx`, `.pdf`, `.yaml` e `.csv` completi di istruzioni e voce d'esempio per ciascuna tipologia.
+
 ## [1.7.0] - 2026-12-16
 
 ### Aggiunto

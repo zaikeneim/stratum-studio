@@ -471,6 +471,18 @@ Ogni voce ha id stabile, operazione (`discovery`, `diagnostics`, `status`, `logs
 
 **DOCX** (`.docx`, OOXML generato in-process via `zip`, senza binari esterni): disponibile sia in Runbook Studio (`runbook_export`, formato `docx`) sia nell'Export Builder. **Export Builder** seleziona documenti multi-area con profili (`handbook`, `executive`, `audit`, `custom`), ordine dei capitoli modificabile, formati `docx`, `pdf`, `html`, `markdown` e `bundle` (`.zip` contenente `manifest.json` con hash per file e report di sanitizzazione, `README.md`, output combinati nei 4 formati, file sorgenti sanitizzati `docs/` e diagrammi `diagrams/*.svg`). **Sanitizzazione** (`none`, `standard`, `strict`): oscura segreti (via `secrets::scan` e token), IPv4/CIDR (preservando loopback), host interni (`.internal`, `.local`, `.corp`, `.lan`, `.svc.cluster.local`), email, account AWS negli ARN e (in `strict`) percorsi locali, restituendo i conteggi esatti per categoria.
 
+### 4.22 Environment Doctor completo, Dark Mode e connettori Prometheus/Grafana (v2.0)
+
+**Environment Doctor** (`environment_doctor`): vista dedicata che controlla in sola lettura presenza e versione degli 8 strumenti CLI (`docker`, `docker compose`, `kind`, `kubectl`, `helm`, `terraform`, `aws`, `git`), stato e risorse del demone Docker (CPU, RAM), cache delle 5 immagini dei laboratori (`node:24-alpine`, `postgres:17`, `mongo:8.0`, `haproxy:3.2-alpine`, `busybox:1.37`) e indicazioni di installazione.
+
+**Connettori Prometheus e Grafana (sola lettura):** stesse regole dei connettori v0.9 (HTTPS obbligatorio, HTTP solo su loopback, nessun redirect, audit in `audit/discovery-*.jsonl`, campi ricostruiti da allowlist). Prometheus legge `/api/v1/status/buildinfo`, `/api/v1/targets?state=active` e `/api/v1/rules` (token Bearer nel portachiavi, facoltativo su istanze locali non autenticate), rilevando target `down`, alert `firing` e assenza di regole. Grafana legge `/api/health`, `/api/datasources` (escludendo `basicAuthPassword` e `secureJsonData`), `/api/search?type=dash-db&limit=200` e `/api/v1/provisioning/alert-rules`, rilevando DB non sano, datasource/dashboard assenti e datasource remote in chiaro HTTP.
+
+**Dark Mode:** tema `Chiaro` / `Scuro` / `Sistema` persistito in `localStorage`, applicato all'interfaccia, al canvas React Flow e all'editor Monaco (`vs-dark`).
+
+### 4.23 Demo preinstallate e Academy estesa (v2.0)
+
+**5 progetti dimostrativi preinstallati** (`demo_list`, `workspace_create_demo`), accessibili dalla schermata iniziale e creati in una cartella vuota con dati dichiaratamente sintetici: `ecommerce-eks`, `fintech-dr`, `legacy-modernization`, `observability-sre`, `event-driven-pipeline`. **Academy estesa:** tutti i 12 percorsi includono lezioni pratiche con anti-pattern, riferimenti ufficiali e domande di autovalutazione (13 lezioni) più glossario esteso (8 termini).
+
 
 ## 5. Import del Pocket Runbook
 
@@ -481,9 +493,9 @@ Il Production Engineering Pocket Runbook v1.1.0 (PDF) è la base del Runbook Stu
 
 Import da PDF dentro l'app: fuori scope. Il PDF non è un formato di scambio.
 
-### 5.1 Import generalizzato (v0.3)
+### 5.1 Import generalizzato (v0.3, esteso in v2.0)
 
-Lo stesso comando importa procedure, termini, asset e rischi, da YAML/JSON (`procedures:`, `terms:`, `assets:`, `risks:` o lista semplice) e da CSV. Nel CSV la prima riga sono i nomi dei campi, le liste usano `;` (`depends_on`, `environments`, `tags`…), `probability`/`impact` sono interi, la colonna `body` è il corpo. I riferimenti possono puntare al workspace o ad altre righe dello stesso file; una riga con riferimenti rotti è segnalata e non scritta, con propagazione a chi ne dipende.
+Lo stesso comando (`documents_import`) importa procedure, termini, asset e rischi da YAML/JSON (`procedures:`, `terms:`, `assets:`, `risks:` o lista semplice), CSV (liste separate da `;`, interi per `probability`/`impact`, colonna `body`) e, dalla v2.0, anche da **Markdown (`.md`)**, **Word (`.docx`)** e **PDF (`.pdf`)** compilati secondo i template ufficiali scaricabili per ogni tipologia (`import_templates`, `import_template_save` nei formati `.md`, `.docx`, `.pdf`, `.yaml`, `.csv`). Nei formati documento ogni voce è delimitata da `=== STRATUM ENTRY ===` (con `--- BODY ---` per il corpo; tutto ciò che precede il primo marcatore sono istruzioni ignorate all'import); per `.md` singolo è supportato anche il frontmatter YAML `---`. I riferimenti possono puntare al workspace o ad altre righe dello stesso file; chiavi segrete scartate; file esistenti mai sovrascritti.
 
 ### 5.2 Export PDF (v0.2)
 
@@ -757,6 +769,15 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 3. Production Readiness Review (`PRR-NNN`) in Product Governance sintetizza evidenze automatiche del workspace accanto alla checklist dei 6 pilastri e blocca il verdetto finché esistono controlli bloccanti.
 4. Export Builder e `runbook_export` producono `.docx` validi offline e Document Bundle `.zip` sanitizzati con `manifest.json` e conteggio esatto delle redazioni (IP, host interni, email, account AWS, segreti, percorsi).
 5. `cargo test`, `npm test`, build e test desktop verdi.
+
+## 9.17 Criteri di accettazione v2.0
+
+1. Dalla schermata iniziale sono disponibili tutti i 5 progetti dimostrativi; ciascuno si crea e si apre con zero documenti non validi.
+2. Tutti i 12 percorsi Academy contengono almeno una lezione valida e il glossario copre i concetti chiave SRE/DR/architetturali.
+3. Il selettore tema (`Chiaro` / `Scuro` / `Sistema`) applica e persiste il Dark Mode anche dopo il ricaricamento.
+4. Environment Doctor verifica gli 8 strumenti CLI, il demone Docker e le 5 immagini dei laboratori.
+5. I connettori Prometheus e Grafana leggono in sola lettura senza salvare segreti, producono rilievi e rispettano HTTPS/loopback e audit.
+6. `cargo test`, `npm test`, build e test desktop verdi.
 
 ## 10. Fuori scope dichiarato
 

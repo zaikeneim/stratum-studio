@@ -2,7 +2,9 @@ mod architecture;
 mod backup;
 mod bundle;
 mod commands;
+mod demos;
 mod doc;
+mod doctor;
 mod compose;
 mod config;
 mod dr;
@@ -12,6 +14,7 @@ mod edit;
 mod export;
 mod helm;
 mod import;
+mod import_docs;
 mod index;
 mod infra;
 mod k8s;
@@ -103,6 +106,23 @@ fn load(app: &AppHandle, state: &State<AppState>, root: &Path) -> Result<Status,
 fn workspace_create(app: AppHandle, state: State<AppState>, path: String, name: String, kind: WorkspaceKind, starter: bool) -> Result<Status, String> {
     workspace::create(Path::new(&path), &name, kind, starter)?;
     load(&app, &state, Path::new(&path))
+}
+
+#[tauri::command]
+fn demo_list() -> &'static [demos::DemoInfo] {
+    demos::DEMOS
+}
+
+#[tauri::command]
+fn workspace_create_demo(app: AppHandle, state: State<AppState>, path: String, demo_id: String) -> Result<Status, String> {
+    let root = PathBuf::from(&path);
+    demos::create_demo(&root, &demo_id)?;
+    load(&app, &state, &root)
+}
+
+#[tauri::command]
+async fn environment_doctor() -> Result<doctor::EnvironmentReport, String> {
+    tauri::async_runtime::spawn_blocking(doctor::check).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -228,6 +248,26 @@ fn search(state: State<AppState>, query: String, limit: Option<u32>) -> Result<V
 }
 
 /// Imports YAML/JSON/CSV documents of one kind (procedure, term, asset, risk).
+#[tauri::command]
+fn import_templates() -> &'static [import_docs::TemplateSpec] {
+    import_docs::TEMPLATE_SPECS
+}
+
+#[tauri::command]
+fn import_template_save(kind: String, format: String, path: String) -> Result<String, String> {
+    let ext = match format.as_str() {
+        "md" | "docx" | "pdf" | "yaml" | "csv" => format.as_str(),
+        other => return Err(format!("formato template non supportato: {other}")),
+    };
+    let dest = PathBuf::from(&path);
+    if dest.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() != Some(ext) {
+        return Err(format!("il file template deve avere estensione .{ext}"));
+    }
+    let bytes = import_docs::render_template(&kind, ext)?;
+    std::fs::write(&dest, bytes).map_err(|e| format!("scrittura {}: {e}", dest.display()))?;
+    Ok(path)
+}
+
 #[tauri::command]
 fn documents_import(app: AppHandle, state: State<AppState>, path: String, kind: String) -> Result<(import::Report, Status), String> {
     let root = with_ws(&state, |ws| Ok(ws.root.clone()))?;
@@ -877,6 +917,9 @@ pub fn run() {
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             workspace_create,
+            demo_list,
+            workspace_create_demo,
+            environment_doctor,
             workspace_open,
             workspace_recent,
             workspace_status,
@@ -909,6 +952,8 @@ pub fn run() {
             library_list,
             library_adopt,
             search,
+            import_templates,
+            import_template_save,
             documents_import,
             inventory_export_csv,
             report_save,
