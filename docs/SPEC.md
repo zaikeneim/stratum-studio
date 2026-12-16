@@ -435,6 +435,16 @@ Ogni voce ha id stabile, operazione (`discovery`, `diagnostics`, `status`, `logs
 
 **Esito** `passed` se tutte le verifiche passano e RPO/RTO osservati e RPO di progetto rispettano i requisiti; `partial` se le verifiche passano ma un obiettivo no; `failed` se una verifica fallisce o un passo si interrompe dopo il backup; `blocked` se il laboratorio non parte; `inconclusive` senza misure. **Report** `backup_report`, id `BVR-NNN`, cartella `backup-reports/`: generato solo dal laboratorio, mai modificabile dall'editor; contiene strategia e impronta, versioni, risorse, dataset, tempi, RPO/RTO richiesti e osservati, verifiche, problemi, limiti, raccomandazioni, data della prossima verifica, log dei comandi.
 
+### 4.16 Configuration Studio e import nel modello (v1.5)
+
+**Generazione.** Da una vista salvata, destinazione `kubernetes`, `helm` o `compose`, con namespace (DNS-1123), registro e tag delle immagini (tag diverso da `latest`). Elementi generati: applicazioni della palette (Node.js, Java, Spring Boot, PHP, microservice, batch, legacy) e, solo in Compose, PostgreSQL, MongoDB, RabbitMQ e Redis; senza componente vale la tecnologia, dichiarata come deduzione. Kubernetes: Namespace e NetworkPolicy default-deny; per applicazione Deployment (o CronJob/Job per i batch), Service se c'è una porta, probe HTTP dall'endpoint di health o TCP, PodDisruptionBudget con almeno 2 repliche, Ingress con TLS se l'esposizione è public o partner, NetworkPolicy che ammette solo le applicazioni collegate da una relazione e il controller ingress. Dipendenze: variabili `<DEST>_HOST/_PORT` e credenziali da `secretKeyRef` a `<dest>-credentials`; verso applicazioni `<DEST>_URL`. Relazioni monitoring, backup e deployment ignorate. Helm: stesso contenuto con immagine, repliche, risorse e host in `values.yaml`. Compose: immagini ufficiali con versione dal modello, volumi, healthcheck, `depends_on` con `service_healthy`, password come `${VAR:?…}`, porte pubblicate solo su 127.0.0.1, `read_only` e `no-new-privileges`.
+
+**Garanzie.** Output deterministico (nessuna data, chiavi in ordine fisso); nessun segreto (blocco se la scansione trova un valore in chiaro); valori ipotizzati (risorse iniziali, repliche, host, controller ingress, versioni assenti) e prerequisiti (Secret, variabili .env) elencati nell'anteprima e nel README generato. File in `infrastructure/generated/<vista>/<destinazione>/`, ognuno con l'hash del contenuto: rigenerando, un file modificato a mano è un *conflitto*, non viene sovrascritto senza una scelta esplicita file per file; i file non più prodotti sono segnalati e non cancellati.
+
+**Validazione statica.** Lint Kubernetes esistente, render Helm in-process con lint dei manifest, lint Compose (immagini senza tag, `depends_on` verso servizi inesistenti, privilegi, socket Docker, rete host, porte su tutte le interfacce, servizi con volumi senza healthcheck). `docker compose config --quiet` a richiesta, con le variabili riempite da un segnaposto: interpreta il file, non avvia container; registrato nell'audit `config`.
+
+**Import.** Fonti: Compose, YAML Kubernetes, cartella di un chart Helm (render con i values predefiniti, subchart esclusi), Terraform plan JSON (`planned_values`; uno state è rifiutato). La fonte è letta dove si trova, mai copiata. Relazioni solo da riferimenti espliciti: `depends_on`/`links`, selettori dei Service, backend degli Ingress, variabili d'ambiente il cui valore nomina un Service, riferimenti delle espressioni Terraform. Valori di variabili, Secret e attributi sensibili del plan non letti né salvati. Il risultato è una bozza AS-IS aperta nell'editor, con la provenienza nel corpo (fonte, metodo, istante, impronta) e lo stato *dichiarato dalla fonte*.
+
 ## 5. Import del Pocket Runbook
 
 Il Production Engineering Pocket Runbook v1.1.0 (PDF) è la base del Runbook Studio. Migrazione in due passi:
@@ -695,6 +705,15 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 4. Il report è generato, non modificabile, e diventa obsoleto se la strategia cambia.
 5. Il confronto affianca le strategie dello stesso sistema o tecnologia.
 6. `cargo test`, `npm test`, build e test desktop verdi, laboratori compresi.
+
+## 9.14 Criteri di accettazione v1.5
+
+1. Da una vista con applicazioni e database si generano manifest Kubernetes, un chart Helm e un Compose; due generazioni identiche producono gli stessi byte.
+2. Nessun valore segreto nei file; credenziali come riferimenti o variabili obbligatorie; i valori ipotizzati e i prerequisiti sono elencati.
+3. La validazione statica gira sull'anteprima; il chart si renderizza; `docker compose config` passa sul Compose generato.
+4. Un file modificato a mano dopo la generazione è un conflitto e si sovrascrive solo scegliendolo.
+5. Compose, YAML Kubernetes, chart Helm e plan JSON si importano in bozze AS-IS valide con provenienza, senza segreti e senza copiare la fonte.
+6. `cargo test`, `npm test`, build e test desktop verdi.
 
 ## 10. Fuori scope dichiarato
 

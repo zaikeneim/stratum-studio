@@ -1,11 +1,12 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useState } from "react";
 import { api, errorText } from "../api";
-import { blastRadius, BRANCH_LABEL, demoArchitecture, ELEMENT_LABEL, isFrozen, LEVEL_LABEL, newArchitecture, propose, RELATION_LABEL, type ArchitectureMeta, type Comparison, type Finding, type PaletteComponent } from "../lib/architecture";
+import { blastRadius, BRANCH_LABEL, demoArchitecture, freeId, ELEMENT_LABEL, isFrozen, LEVEL_LABEL, newArchitecture, propose, RELATION_LABEL, type ArchitectureMeta, type Comparison, type Finding, type PaletteComponent } from "../lib/architecture";
 import { localToday, type EditableKind } from "../lib/editor";
 import type { Doc, Status, Summary } from "../types";
 import { ArchitectureCanvas, type Mark } from "./ArchitectureCanvas";
 import type { ArchitectureDraft } from "./ArchitectureEditor";
+import { ConfigStudio, ImportModel } from "./ConfigStudio";
 import { Badge, DocView } from "./DocView";
 import { Markdown } from "./Markdown";
 
@@ -39,11 +40,12 @@ function FindingCard({ f, meta, onNode }: { f: Finding; meta: ArchitectureMeta; 
   return <article className="rounded border border-stone-200 bg-white p-4"><div className="flex flex-wrap gap-2"><Badge className={f.severity === "critical" || f.severity === "high" ? "bg-red-100 text-red-800" : "bg-amber-50 text-amber-900"}>{SEVERITY[f.severity]}</Badge><strong className="text-sm">{f.title}</strong><button className="text-sm text-teal-700 underline" onClick={() => onNode(f.node_id)}>{meta.nodes.find((n) => n.id === f.node_id)?.name ?? f.node_id}{rel ? ` → ${meta.nodes.find((n) => n.id === rel.target)?.name ?? rel.target}` : ""}</button></div><p className="mt-2 text-sm">{f.detail}</p><p className="mt-2 text-xs text-stone-500">Evidenza: {EVIDENCE[f.evidence] ?? f.evidence} · regola {f.rule}</p></article>;
 }
 
-export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onCommands, refresh }: {
+export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onCommands, onInfrastructure, refresh }: {
   selected: string | null; onSelect: (id: string) => void; onOpen: (id: string) => void;
   onEdit: (draft: ArchitectureDraft) => void; onStatus: (s: Status) => void;
-  onCommands: (assetId: string | null, techs: string[]) => void; refresh: unknown;
+  onCommands: (assetId: string | null, techs: string[]) => void; onInfrastructure: (path: string) => void; refresh: unknown;
 }) {
+  const [dialog, setDialog] = useState<"config" | "import" | null>(null);
   const [list, setList] = useState<Summary[]>([]);
   const [doc, setDoc] = useState<Doc | null>(null);
   const [baseline, setBaseline] = useState<Doc | null>(null);
@@ -132,7 +134,7 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 bg-white px-5 py-3">
         <div><h1 className="font-semibold">Architecture Studio</h1><p className="text-xs text-stone-500">C4 con palette tecnologica · AS-IS, snapshot e alternative TO-BE</p></div>
-        <div className="flex gap-2"><button className={button} onClick={() => onEdit({ meta: demoArchitecture(ids), body: "## Scenario dimostrativo\n\nDati inventati per esercitare la review. Non rappresentano infrastrutture reali.\n" })}>Crea demo</button><button className={button} onClick={() => onEdit({ meta: newArchitecture(ids), body: "## Contesto\n\n" })}>Nuova architettura</button></div>
+        <div className="flex gap-2"><button className={button} onClick={() => onEdit({ meta: demoArchitecture(ids), body: "## Scenario dimostrativo\n\nDati inventati per esercitare la review. Non rappresentano infrastrutture reali.\n" })}>Crea demo</button><button className={button} onClick={() => onEdit({ meta: newArchitecture(ids), body: "## Contesto\n\n" })}>Nuova architettura</button><button className={button} onClick={() => setDialog("import")}>Importa…</button></div>
       </header>
       <div className="flex min-h-0 flex-1">
         <aside className="w-60 shrink-0 overflow-y-auto border-r border-stone-200 bg-white py-2" aria-label="Architetture">
@@ -159,6 +161,7 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
                   {meta.scenario === "as-is" && <button className={button} onClick={() => onEdit({ meta: propose(meta, ids), body: doc.body })}>Crea alternativa TO-BE</button>}
                   {meta.scenario === "as-is" && !meta.snapshot_of && <button className={button} disabled={busy} onClick={snapshot}>Congela snapshot</button>}
                   {meta.scenario === "to-be" && (meta.branch_status ?? "active") === "active" && <button className={button} disabled={busy} onClick={() => setConfirmPromote(true)}>Promuovi a AS-IS…</button>}
+                  <button className={button} onClick={() => setDialog("config")}>Genera configurazioni</button>
                   <button className={button} disabled={busy} onClick={() => exportAs("svg")}>SVG…</button>
                   <button className={button} disabled={busy} onClick={() => exportAs("png")}>PNG…</button>
                 </div>
@@ -224,6 +227,8 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
           </>}
         </main>
       </div>
+      {dialog === "config" && doc && <ConfigStudio id={doc.id} title={doc.title} onClose={() => setDialog(null)} onReveal={(p) => { setDialog(null); onInfrastructure(p); }} />}
+      {dialog === "import" && <ImportModel onClose={() => setDialog(null)} onDraft={(d) => { setDialog(null); onEdit({ meta: { ...d.meta, id: freeId("arch", ids) }, body: d.body }); }} />}
     </div>
   );
 }

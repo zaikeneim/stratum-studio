@@ -17,17 +17,17 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | | Selezione multipla, raggruppamento, container gerarchici, annotazioni, template, modalità presentazione | no | |
 | Discovery | Connettori read-only K8s, Rancher, AWS, PG, Mongo, RabbitMQ, SonarQube | sì | |
 | | Import CSV/JSON/YAML inventario | sì | |
-| | Import Compose, Helm, Terraform plan, Prometheus, Grafana | no | |
+| | Import Compose, YAML Kubernetes, chart Helm, Terraform plan JSON in una vista AS-IS | **sì (v1.5)** | relazioni solo da riferimenti espliciti; Prometheus, Grafana, Terraform HCL no |
 | Command Studio | Catalogo comandi con metadati | **sì (v1.1)** | |
 | | Parametri dall'inventario | **sì (v1.1)** | |
 | | Export Bash/PowerShell/Markdown | **sì (v1.1)** | |
 | | Esecuzione | no | per scelta (AD-003) |
 | Configuration Studio | Editor Monaco, lint K8s, render Helm, grafo Terraform | sì | |
-| | Generazione dal modello | no | |
+| | Generazione dal modello: Kubernetes, Helm, Compose | **sì (v1.5)**: deterministica, senza segreti, valori ipotizzati elencati, conflitti con modifiche manuali | Terraform HCL, Dockerfile, Prometheus/OpenTelemetry/RabbitMQ; database su Kubernetes (operator) |
+| | Validazione statica | **sì (v1.5)**: lint K8s, render Helm in-process, lint Compose, `docker compose config` | kubeconform, helm lint, policy engine non integrati |
 | Backup & DR | Backup workspace | sì | |
 | Backup & DR | Strategy Designer e confronto (v1.4) | sì: PostgreSQL e MongoDB, 6 metodi, valutazione 3-2-1, RPO/RTO, storage, stato di verifica | Kubernetes, RabbitMQ, Redis, Terraform, S3/Glacier; costi calcolati |
 | Backup & DR | Backup Validation Lab (v1.4) | sì, eseguito su container: pg_dump, pg_basebackup + WAL (PITR), mongodump --oplog; report BVR | snapshot gestiti (RDS, Atlas), snapshot di filesystem, sharded cluster, restore in ambiente differente |
-| | Strategie, confronto, validation lab | no | |
 | Runbook | Editor, versioni, validazione | sì | |
 | | Libreria universale | **parziale (v1.3)** | 18 runbook in 8 domini (Kubernetes, Helm, PostgreSQL, MongoDB, RabbitMQ, AWS, Linux, incident); stato «bozza», non ancora verificati in laboratorio. Mancano gli altri domini della specifica §12.1 |
 | | Alberi decisionali interattivi | **sì (v1.3)** | percorso con note, copia in Markdown, link a Command Studio |

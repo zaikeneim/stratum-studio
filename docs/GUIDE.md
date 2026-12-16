@@ -25,6 +25,7 @@ Il workspace contiene `stratum.yaml` e una cartella per area. `.stratum/` è l'i
 | Asset Inventory, Registro rischi | Censimento con ownership, dipendenze ed evidenze; rischi in matrice 5×5; import/export CSV |
 | Architecture Studio, Decisioni | Diagrammi C4 con palette tecnologica, relazioni tipizzate, blast radius, snapshot, alternative TO-BE e promozione, confronto dei rischi, export SVG/PNG; ADR |
 | Command Studio | Comandi operativi per 9 tecnologie con parametri dall'inventario, rischio e rollback; copia o export Bash, PowerShell, Markdown. Non esegue nulla |
+| Configuration Studio (da Architecture Studio) | Manifest Kubernetes, chart Helm e Docker Compose generati da una vista, senza segreti, con valori ipotizzati, validazione statica e conflitti con le modifiche manuali; import di Compose, Kubernetes, Helm e plan Terraform in viste AS-IS |
 | Infrastructure Studio | Manifest Kubernetes, chart Helm, moduli Terraform; lint, render e grafo, senza eseguire nulla |
 | Backup & DR | Strategie di backup PostgreSQL e MongoDB con valutazione e confronto; Backup Validation Lab che esegue backup e restore reali su container locali e produce un report con RPO e RTO misurati |
 | Product Governance | Backlog con RICE, WSJF o modello pesato, debito tecnico, RACI, piano 90 giorni, report |
@@ -84,3 +85,11 @@ Git resta il modo consigliato per la storia delle modifiche; il backup serve per
 Una strategia descrive cosa si protegge, con quale metodo, ogni quanto e per quanto tempo, e gli obiettivi di RPO e RTO. La valutazione calcola l'RPO di progetto, lo storage e la regola 3-2-1 e segnala le lacune. Finché non esiste un restore riuscito e recente la strategia resta *non verificata*.
 
 **Esegui validazione** (richiede Docker Desktop in esecuzione) crea container locali senza rete, genera dati sintetici, esegue backup, simula la perdita, ripristina, verifica conteggi, checksum, integrità referenziale, indici e permessi, e misura RPO e RTO. Alla fine i container vengono rimossi e nasce un report `BVR-…` che non si può modificare. Se cambi frequenza, metodo, retention o obiettivi, la verifica diventa *obsoleta* e va ripetuta. La prima esecuzione scarica le immagini `postgres:17` e `mongo:8.0` se mancano.
+
+## Configurazioni dal modello
+
+In Architecture Studio, su una vista salvata, **Genera configurazioni** apre il Configuration Studio. Scegli Kubernetes, Helm chart o Docker Compose, indica namespace, registro e tag delle immagini, e controlla l'anteprima: file con stato (nuovo, invariato, da aggiornare, modificato a mano), rilievi della validazione statica, valori ipotizzati, prerequisiti ed elementi non generati. **Scrivi** salva i file in `infrastructure/generated/`, dove si aprono e modificano in Infrastructure Studio. I file non vengono applicati a nessun cluster.
+
+Le credenziali non compaiono mai: su Kubernetes servono Secret `<nome>-credentials` creati da te, in Compose le variabili del file `.env` accanto a `compose.yaml` (non metterlo nel workspace). Se cambi a mano un file generato, alla rigenerazione appare come *Modificato a mano* con le righe diverse: lo sovrascrivi solo spuntandolo.
+
+**Importa…** crea una vista AS-IS da un Compose, un YAML Kubernetes, la cartella di un chart Helm o un plan Terraform in JSON. Il file resta dov'è. La bozza si apre nell'editor: rivedila e salvala. Le dipendenze configurate fuori dai file (variabili da Secret, service mesh, DNS esterni) non vengono dedotte.

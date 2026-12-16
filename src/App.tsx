@@ -69,6 +69,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [status, editing, architectureDraft]);
 
+  const [infraTarget, setInfraTarget] = useState<{ path: string; nonce: number } | null>(null);
   const go = (a: Area, id: string | null = null) => {
     setArea(a);
     setCommandTechs([]);
@@ -151,7 +152,8 @@ export default function App() {
         {area === "risks" && <Risks {...props} />}
         {area === "backup" && <BackupStudio {...props} onStatus={setStatus} />}
         {area === "architecture" && <Architecture {...props} onEdit={setArchitectureDraft} onStatus={setStatus}
-          onCommands={(assetId, techs) => { go("commands", assetId); setCommandTechs(techs); }} />}
+          onCommands={(assetId, techs) => { go("commands", assetId); setCommandTechs(techs); }}
+          onInfrastructure={(path) => { go("infrastructure"); setInfraTarget({ path, nonce: Date.now() }); }} />}
         {area === "decisions" && <Decisions {...props} />}
         {area === "governance" && <Governance status={status} selected={selected} onSelect={setSelected} onOpen={openDoc} onEdit={props.onEdit} onStatus={setStatus} />}
         {area === "issues" && <Issues issues={status.issues} />}
@@ -164,7 +166,7 @@ export default function App() {
         )}
         {infraVisited && (
           <div className="h-full" hidden={area !== "infrastructure"}>
-            <Infrastructure />
+            <Infrastructure target={infraTarget} />
           </div>
         )}
       </div>

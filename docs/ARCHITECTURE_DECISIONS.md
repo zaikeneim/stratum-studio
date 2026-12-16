@@ -57,3 +57,15 @@ Decisione: l'RPO osservato è la distanza fra l'istante dell'evento (orologio de
 ## AD-014 — Report generati, immutabili e invalidati dall'impronta
 
 Decisione: il `backup_report` si crea solo dal comando del laboratorio (`edit::store`), e `doc_save` rifiuta ogni modifica o creazione manuale. Il report registra l'impronta della strategia (hash di tecnologia, metodo, frequenza, retention, obiettivi, intervallo del log); se la strategia cambia, la verifica diventa *obsoleta*, e oltre `restore_test_days` *scaduta*. Conseguenze: nessuna evidenza scrivibile a mano; modificare il responsabile o la destinazione non invalida la verifica, cambiare frequenza o metodo sì.
+
+## AD-015 — Configurazioni generate deterministiche, con hash e conflitti
+
+Decisione: il generatore costruisce i documenti con mappe ordinate (serde_norway) e li serializza senza date né valori casuali; ogni file porta in testa l'hash del proprio contenuto. Rigenerando, un file il cui contenuto non corrisponde più al suo hash è stato modificato a mano: viene mostrato come conflitto con le righe diverse e si sovrascrive solo se l'utente lo sceglie. Alternativa scartata: un manifesto separato delle generazioni, che si disallinea quando i file vengono spostati o copiati. Conseguenze: rigenerare è sicuro e ripetibile; le personalizzazioni vanno fatte nel modello, oppure accettando il conflitto.
+
+## AD-016 — Database non generati su Kubernetes
+
+Decisione: su Kubernetes e Helm Stratum genera solo le applicazioni; PostgreSQL, MongoDB, RabbitMQ e Redis restano dipendenze esterne raggiunte tramite host e Secret, e l'anteprima consiglia un servizio gestito o un operator. In Compose (laboratorio e sviluppo) i database sono generati come istanze singole. Motivazione: uno StatefulSet di database scritto a mano non copre backup, failover e upgrade, e presentarlo come configurazione pronta sarebbe fuorviante.
+
+## AD-017 — Import nel modello solo da riferimenti espliciti
+
+Decisione: l'import crea relazioni solo da riferimenti dichiarati nella fonte (depends_on, selettori, backend Ingress, variabili d'ambiente che nominano esattamente un Service, riferimenti Terraform), mai da somiglianze di nomi; il risultato è una bozza AS-IS da rivedere e salvare, con fonte, metodo, istante e impronta nel corpo. La fonte non viene copiata nel workspace; di un plan si leggono solo tipo, nome e attributi non sensibili in elenco. Conseguenze: un import può mancare dipendenze reali (configurate fuori dai file), e la vista lo dichiara come stato *dichiarato dalla fonte*.

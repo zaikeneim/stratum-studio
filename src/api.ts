@@ -1,4 +1,5 @@
 import type { Assessment, DrDoctor } from "./lib/dr";
+import type { ComposeCheck, ConfigOptions, Generation, ImportDraft, ImportKind } from "./lib/config";
 import { invoke } from "@tauri-apps/api/core";
 import type { ArchitectureMeta, Comparison, Finding, PaletteCategory, Promotion } from "./lib/architecture";
 import type { Analysis, Listing, TemplateInfo } from "./lib/infra";
@@ -24,6 +25,10 @@ export const api = {
   docList: (kind: DocKind) => invoke<Summary[]>("doc_list", { kind }),
   docGet: (id: string) => invoke<Doc>("doc_get", { id }),
   libraryList: () => invoke<Summary[]>("library_list"),
+  configPreview: (id: string, options: ConfigOptions) => invoke<Generation>("config_preview", { id, options }),
+  configWrite: (id: string, options: ConfigOptions, overwrite: string[]) => invoke<string[]>("config_write", { id, options, overwrite }),
+  composeCheck: (path: string) => invoke<ComposeCheck>("compose_check", { path }),
+  modelImport: (kind: ImportKind, path: string, environment: string) => invoke<ImportDraft>("model_import", { kind, path, environment }),
   drAssess: (today: string) => invoke<Record<string, Assessment>>("dr_assess", { today }),
   drlabDoctor: () => invoke<DrDoctor>("drlab_doctor"),
   drlabRun: (strategy: string, rows: number, today: string) => invoke<[string, Status]>("drlab_run", { strategy, rows, today }),

@@ -2,6 +2,8 @@ mod architecture;
 mod backup;
 mod commands;
 mod doc;
+mod compose;
+mod config;
 mod dr;
 mod drlab;
 mod edit;
@@ -18,6 +20,7 @@ mod runbook;
 mod discovery;
 mod exec;
 mod lab;
+mod modelimport;
 mod secrets;
 mod terraform;
 mod workspace;
@@ -387,6 +390,40 @@ fn root_of(state: &State<AppState>) -> Result<PathBuf, String> {
     with_ws(state, |ws| Ok(ws.root.clone()))
 }
 
+fn architecture_meta(state: &State<AppState>, id: &str) -> Result<serde_json::Value, String> {
+    with_ws(state, |ws| Ok(ws.index.get(id)?.filter(|d| d.kind == "architecture").ok_or_else(|| format!("architettura non trovata: {id}"))?.meta))
+}
+
+/// Configuration Studio: files that would be generated from a saved view, with status and lint.
+#[tauri::command]
+async fn config_preview(state: State<'_, AppState>, id: String, options: config::Options) -> Result<config::Generation, String> {
+    let meta = architecture_meta(&state, &id)?;
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || config::preview(&root, &id, &meta, &options)).await.map_err(|e| e.to_string())?
+}
+
+/// Writes the generated files; conflicting files only when named in `overwrite`.
+#[tauri::command]
+async fn config_write(state: State<'_, AppState>, id: String, options: config::Options, overwrite: Vec<String>) -> Result<Vec<String>, String> {
+    let meta = architecture_meta(&state, &id)?;
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || config::write(&root, &id, &meta, &options, &overwrite)).await.map_err(|e| e.to_string())?
+}
+
+/// `docker compose config --quiet` on a Compose file of the workspace.
+#[tauri::command]
+async fn compose_check(state: State<'_, AppState>, path: String) -> Result<compose::Check, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || compose::check(&root, &path)).await.map_err(|e| e.to_string())?
+}
+
+/// Draft AS-IS view from a Compose file, Kubernetes YAML, a Helm chart folder or a Terraform plan JSON.
+/// The source is read in place and never copied; nothing is saved.
+#[tauri::command]
+async fn model_import(kind: String, path: String, environment: String) -> Result<modelimport::Draft, String> {
+    tauri::async_runtime::spawn_blocking(move || modelimport::import(&kind, Path::new(&path), &environment)).await.map_err(|e| e.to_string())?
+}
+
 /// Infrastructure files of the workspace, and the ones that must not be there.
 #[tauri::command]
 fn infra_list(state: State<AppState>) -> Result<infra::Listing, String> {
@@ -644,6 +681,10 @@ pub fn run() {
             commands_export,
             doc_list,
             doc_get,
+            config_preview,
+            config_write,
+            compose_check,
+            model_import,
             dr_assess,
             drlab_doctor,
             drlab_run,

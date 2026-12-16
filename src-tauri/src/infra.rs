@@ -37,7 +37,7 @@ impl Lint {
 #[derive(Debug, Serialize)]
 pub struct InfraFile {
     pub path: String,
-    /// `kubernetes`, `helm`, `terraform`, `fleet` or `other`.
+    /// `kubernetes`, `helm`, `terraform`, `fleet`, `compose` or `other`.
     pub kind: &'static str,
     /// The unit analysed together: the chart or module folder, or the file itself.
     pub unit: String,
@@ -149,6 +149,8 @@ pub fn classify(root: &Path, rel: &str, overrides: &HashMap<String, String>) -> 
         ("fleet", rel.to_string())
     } else if let Some(chart) = chart_dir(root, rel, overrides) {
         ("helm", chart)
+    } else if crate::compose::is_compose(name) {
+        ("compose", rel.to_string())
     } else if name.ends_with(".tf") || name.ends_with(".hcl") || name.ends_with(".tfvars.example") {
         ("terraform", dir)
     } else if name.ends_with(".yaml") || name.ends_with(".yml") {
@@ -303,6 +305,7 @@ pub fn analyze(root: &Path, rel: &str, overrides: &HashMap<String, String>) -> R
             match kind {
                 "kubernetes" => analysis.findings.extend(k8s::lint(&rel, &text)),
                 "fleet" => analysis.findings.extend(k8s::lint_fleet(&rel, &text)),
+                "compose" => analysis.findings.extend(crate::compose::lint(&rel, &text)),
                 _ => {}
             }
         }

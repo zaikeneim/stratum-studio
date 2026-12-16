@@ -1,6 +1,6 @@
 // Mirrors src-tauri/src/infra.rs and terraform.rs, plus pure helpers for the UI.
 
-export type InfraKind = "kubernetes" | "helm" | "terraform" | "fleet" | "other";
+export type InfraKind = "kubernetes" | "helm" | "terraform" | "fleet" | "compose" | "other";
 export type Severity = "critical" | "error" | "warning" | "info";
 
 export interface InfraFile {
@@ -56,6 +56,7 @@ export const KIND_LABEL: Record<InfraKind, string> = {
   helm: "Helm",
   terraform: "Terraform",
   fleet: "Rancher Fleet",
+  compose: "Docker Compose",
   other: "Altri file",
 };
 
@@ -79,7 +80,7 @@ export interface UnitGroup {
 
 /** Files grouped by kind, then by chart or module; single manifests stand alone. */
 export function groupFiles(files: InfraFile[]): { kind: InfraKind; units: UnitGroup[] }[] {
-  const kinds: InfraKind[] = ["kubernetes", "helm", "terraform", "fleet", "other"];
+  const kinds: InfraKind[] = ["kubernetes", "helm", "terraform", "fleet", "compose", "other"];
   return kinds
     .map((kind) => {
       const units = new Map<string, InfraFile[]>();

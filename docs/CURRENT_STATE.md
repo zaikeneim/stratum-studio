@@ -26,6 +26,7 @@ Data: 2026-12-15, versione 1.0.0 (commit `0fd40c7`). Aggiornare a ogni fase.
 | `lab`, `exec` | laboratori kind, runner di processi con timeout e audit |
 | `discovery`, `connectors`, `secrets` | connettori read-only, portachiavi |
 | `backup` | backup/ripristino del workspace |
+| `config`, `compose`, `modelimport` | generazione delle configurazioni dal modello, lint Compose, import nel modello AS-IS (v1.5) |
 | `dr`, `drlab` | strategie di backup, valutazione e report (v1.4); Backup Validation Lab su container |
 
 ## Funzionalità reali (non mockup)
@@ -42,7 +43,7 @@ Documenti tipizzati (`kind`): `track`, `lesson`, `term`, `procedure`, `asset`, `
 |---|---|---|
 | Architecture Studio | C4 a 3 livelli, 4 tipi di elemento + `facts` (v1.2: palette, relazioni tipizzate, blast radius, snapshot, branch e promozione, undo/redo, minimap, export SVG/PNG) | livelli L0–L5 e drill-down, selezione multipla e raggruppamento, template, modalità presentazione |
 | Command Studio | assente (v1.1: catalogo, parametri dall'inventario, export script) | esecuzione controllata, comandi da componenti del modello architetturale |
-| Configuration Studio | template statici (4) | generazione dal modello |
+| Configuration Studio | template statici (4) (v1.5: generazione Kubernetes/Helm/Compose dal modello, lint Compose, `docker compose config`, import Compose/K8s/Helm/plan JSON) | Terraform HCL e altre configurazioni dalla §8, kubeconform/helm lint esterni |
 | Backup & DR Studio | solo campi `rpo`, `rto`, `last_restore_test` sull'asset (v1.4: strategie PostgreSQL/MongoDB, valutazione, confronto, Backup Validation Lab su container con 3 scenari, report BVR) | Kubernetes, RabbitMQ, Redis, Terraform, S3/Glacier; snapshot gestiti e sharded cluster nel laboratorio |
 | Runbook Library | 2 procedure starter (v1.3: libreria universale di 18 runbook inclusa nell'app, alberi decisionali, 4 tipologie, stati di approvazione, export Markdown/HTML) | domini restanti della §12.1, verifica in laboratorio dei runbook, merge con nuove versioni della libreria, runbook impattati da modifiche all'architettura |
 | Export | PDF A5, A4, booklet (v1.1: A4 2-up) | Markdown/HTML/DOCX, Export Builder, bundle, sanitizzazione |

@@ -28,7 +28,7 @@ const SEVERITY_STYLE: Record<Lint["severity"], string> = {
 
 const isDirty = (b: Buffer) => b.revision === null || b.text !== b.saved;
 
-export function Infrastructure() {
+export function Infrastructure({ target }: { target?: { path: string; nonce: number } | null } = {}) {
   const [listing, setListing] = useState<Listing | null>(null);
   const [buffers, setBuffers] = useState<Record<string, Buffer>>({});
   const [open, setOpen] = useState<string | null>(null);
@@ -106,6 +106,23 @@ export function Infrastructure() {
     setTab("source");
     if (line) setReveal({ line, nonce: Date.now() });
   };
+
+  // Opened from elsewhere (Configuration Studio): reload the listing and the file from disk,
+  // unless the editor holds unsaved changes to it.
+  useEffect(() => {
+    if (!target) return;
+    refreshList();
+    api.infraRead(target.path).then(
+      (f) => {
+        setBuffers((b) => (b[target.path] && isDirty(b[target.path]) ? b : { ...b, [target.path]: { text: f.text, saved: f.text, revision: f.revision } }));
+        setAnalysis(null);
+        setOpen(target.path);
+        setTab("source");
+      },
+      (e) => setErrors([errorText(e)]),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target?.nonce]);
 
   const goto = (f: Lint) => {
     if (f.rendered) {

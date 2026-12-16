@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [SemVer](https://semver.org/lang/it/).
 
+## [1.5.0] - 2026-12-16
+
+### Aggiunto
+- Configuration Studio: manifest Kubernetes (Namespace, NetworkPolicy default-deny e per applicazione, Deployment o CronJob, Service, probe, PodDisruptionBudget, Ingress), chart Helm con values e Docker Compose generati in modo deterministico da una vista. Credenziali solo come secretKeyRef o variabili obbligatorie; valori ipotizzati e prerequisiti elencati nell'anteprima e nel README generato.
+- Validazione statica dell'anteprima: lint Kubernetes, render Helm in-process, nuovo lint Compose; `docker compose config` a richiesta. I file Compose sono riconosciuti anche in Infrastructure Studio.
+- Conflitti con le modifiche manuali: ogni file generato porta l'hash del contenuto; un file cambiato a mano non viene sovrascritto senza una scelta esplicita.
+- Import in viste AS-IS da Docker Compose, YAML Kubernetes, chart Helm e Terraform plan JSON, con provenienza e relazioni solo da riferimenti espliciti. Le fonti non vengono copiate nel workspace; valori di variabili, Secret e attributi sensibili non vengono letti.
+
 ## [1.4.0] - 2026-12-15
 
 ### Aggiunto
