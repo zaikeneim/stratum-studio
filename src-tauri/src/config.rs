@@ -58,16 +58,16 @@ pub struct Generation {
 
 // ------------------------------------------------------------------ model
 
-struct Data {
-    tech: &'static str,
-    image: &'static str,
-    tag: &'static str,
-    port: u16,
+pub(crate) struct Data {
+    pub(crate) tech: &'static str,
+    pub(crate) image: &'static str,
+    pub(crate) tag: &'static str,
+    pub(crate) port: u16,
     /// Environment variable of the image that sets the user, with its non-secret value.
-    user: Option<(&'static str, &'static str)>,
-    password: &'static str,
-    path: &'static str,
-    health: &'static [&'static str],
+    pub(crate) user: Option<(&'static str, &'static str)>,
+    pub(crate) password: &'static str,
+    pub(crate) path: &'static str,
+    pub(crate) health: &'static [&'static str],
 }
 
 const DATA: &[Data] = &[
@@ -88,24 +88,24 @@ fn data_of(component: &str) -> Option<&'static Data> {
     DATA.iter().find(|d| d.tech == tech)
 }
 
-enum Role {
+pub(crate) enum Role {
     App,
     Data(&'static Data),
 }
 
-struct Node {
-    id: String,
-    name: String,
-    slug: String,
-    role: Role,
-    component: String,
-    props: serde_json::Map<String, J>,
-    replicas: Option<u64>,
-    exposure: Option<String>,
+pub(crate) struct Node {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) slug: String,
+    pub(crate) role: Role,
+    pub(crate) component: String,
+    pub(crate) props: serde_json::Map<String, J>,
+    pub(crate) replicas: Option<u64>,
+    pub(crate) exposure: Option<String>,
 }
 
 impl Node {
-    fn text(&self, key: &str) -> Option<String> {
+    pub(crate) fn text(&self, key: &str) -> Option<String> {
         self.props.get(key).and_then(J::as_str).map(str::trim).filter(|s| !s.is_empty()).map(String::from)
     }
     fn port(&self) -> Option<u16> {
@@ -175,19 +175,19 @@ fn component_of(node: &J) -> Option<(String, bool)> {
     Some((c.to_string(), true))
 }
 
-struct Model {
-    id: String,
-    title: String,
-    revision: String,
-    part_of: String,
-    nodes: Vec<Node>,
+pub(crate) struct Model {
+    pub(crate) id: String,
+    pub(crate) title: String,
+    pub(crate) revision: String,
+    pub(crate) part_of: String,
+    pub(crate) nodes: Vec<Node>,
     /// (source index, target index, kind)
-    links: Vec<(usize, usize, String)>,
-    unknowns: Vec<String>,
-    skipped: Vec<(String, String)>,
+    pub(crate) links: Vec<(usize, usize, String)>,
+    pub(crate) unknowns: Vec<String>,
+    pub(crate) skipped: Vec<(String, String)>,
 }
 
-fn model(id: &str, meta: &J) -> Result<Model, String> {
+pub(crate) fn model(id: &str, meta: &J) -> Result<Model, String> {
     let mut m = Model {
         id: id.into(),
         title: meta["title"].as_str().unwrap_or(id).into(),

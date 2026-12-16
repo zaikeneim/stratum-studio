@@ -18,7 +18,7 @@ pub struct Doc {
     pub revision: String,
 }
 
-pub const KINDS: &[&str] = &["track", "lesson", "term", "procedure", "asset", "risk", "architecture", "adr", "backlog_item", "raci", "onboarding", "backup_strategy", "backup_report"];
+pub const KINDS: &[&str] = &["track", "lesson", "term", "procedure", "asset", "risk", "architecture", "adr", "backlog_item", "raci", "onboarding", "backup_strategy", "backup_report", "validation_report"];
 pub const RISKS: &[&str] = &["read-only", "write", "destructive"];
 pub const ENVIRONMENTS: &[&str] = &["lab", "dev", "staging", "prod"];
 pub const VALIDATIONS: &[&str] = &["draft", "doc-verified", "lab-tested", "prod-verified"];
@@ -75,6 +75,7 @@ pub fn references(meta: &Value) -> Vec<(&'static str, &'static str, String)> {
         "adr" => vec![("superseded_by", "adr")],
         "backup_strategy" => vec![("asset", "asset")],
         "backup_report" => vec![("strategy", "backup_strategy")],
+        "validation_report" => vec![("architecture", "architecture"), ("baseline", "architecture")],
         _ => vec![],
     } {
         if let Some(id) = meta[field].as_str() {
@@ -260,6 +261,7 @@ fn validate(map: &Map<String, Value>) -> Vec<String> {
         "raci" => validate_raci(map, &mut e),
         "backup_strategy" => crate::dr::validate_strategy(map, &mut e),
         "backup_report" => crate::dr::validate_report(map, &mut e),
+        "validation_report" => crate::vlab::validate_report(map, &mut e),
         "onboarding" => validate_onboarding(map, &mut e),
         other => e.push(format!("kind sconosciuto: {other} (ammessi: {})", KINDS.join(", "))),
     }

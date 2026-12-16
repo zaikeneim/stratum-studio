@@ -1,4 +1,5 @@
 import type { Assessment, DrDoctor } from "./lib/dr";
+import type { ValidationSummary, VlabDoctor, VlabRequest, VlabScenario, VlabTargets } from "./lib/vlab";
 import type { ComposeCheck, ConfigOptions, Generation, ImportDraft, ImportKind } from "./lib/config";
 import { invoke } from "@tauri-apps/api/core";
 import type { ArchitectureMeta, Comparison, Finding, PaletteCategory, Promotion } from "./lib/architecture";
@@ -32,6 +33,11 @@ export const api = {
   drAssess: (today: string) => invoke<Record<string, Assessment>>("dr_assess", { today }),
   drlabDoctor: () => invoke<DrDoctor>("drlab_doctor"),
   drlabRun: (strategy: string, rows: number, today: string) => invoke<[string, Status]>("drlab_run", { strategy, rows, today }),
+  vlabScenarios: () => invoke<VlabScenario[]>("vlab_scenarios"),
+  vlabTargets: (architecture: string) => invoke<VlabTargets>("vlab_targets", { architecture }),
+  vlabDoctor: () => invoke<VlabDoctor>("vlab_doctor"),
+  vlabReports: (architecture: string) => invoke<ValidationSummary[]>("vlab_reports", { architecture }),
+  vlabRun: (request: VlabRequest, today: string) => invoke<[string, Status]>("vlab_run", { request, today }),
   libraryAdopt: (id: string, today: string) => invoke<[string, Status]>("library_adopt", { id, today }),
   search: (query: string, limit?: number) => invoke<Hit[]>("search", { query, limit }),
   documentsImport: (path: string, kind: DocKind) => invoke<[ImportReport, Status]>("documents_import", { path, kind }),

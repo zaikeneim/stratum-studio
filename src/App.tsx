@@ -34,6 +34,7 @@ const AREA_OF: Record<DocKind, Area> = {
   onboarding: "governance",
   backup_strategy: "backup",
   backup_report: "backup",
+  validation_report: "architecture",
 };
 
 export default function App() {

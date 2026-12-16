@@ -6,6 +6,7 @@ mod compose;
 mod config;
 mod dr;
 mod drlab;
+mod vlab;
 mod edit;
 mod export;
 mod helm;
@@ -565,6 +566,94 @@ async fn drlab_run(app: AppHandle, state: State<'_, AppState>, strategy: String,
     Ok((id, status))
 }
 
+#[tauri::command]
+fn vlab_scenarios() -> &'static [vlab::Scenario] {
+    vlab::SCENARIOS
+}
+
+#[tauri::command]
+fn vlab_targets(state: State<AppState>, architecture: String) -> Result<vlab::Targets, String> {
+    let meta = architecture_meta(&state, &architecture)?;
+    vlab::targets(&architecture, &meta)
+}
+
+#[tauri::command]
+async fn vlab_doctor(app: AppHandle, state: State<'_, AppState>) -> Result<vlab::Doctor, String> {
+    lab_task(app, state, false, |env| Ok(vlab::doctor(env))).await
+}
+
+#[derive(Serialize)]
+struct ValidationSummary {
+    id: String,
+    title: String,
+    date: String,
+    scenario: String,
+    outcome: String,
+    /// One of the views changed after the run, or no longer exists: the result is outdated.
+    stale: bool,
+}
+
+/// Validation reports of a view (as the tested view or as its baseline), newest first.
+#[tauri::command]
+fn vlab_reports(state: State<AppState>, architecture: String) -> Result<Vec<ValidationSummary>, String> {
+    with_ws(&state, |ws| {
+        let mut out = vec![];
+        for r in ws.index.list("validation_report")? {
+            if r.meta["architecture"] != architecture.as_str() && r.meta["baseline"] != architecture.as_str() {
+                continue;
+            }
+            let stale = r.meta["runs"].as_array().into_iter().flatten().any(|run| {
+                let id = run["architecture"].as_str().unwrap_or_default();
+                ws.index.get(id).ok().flatten().is_none_or(|d| run["revision"].as_str() != Some(vlab::fingerprint(&d.meta).as_str()))
+            });
+            let text = |k: &str| r.meta[k].as_str().unwrap_or_default().to_string();
+            out.push(ValidationSummary { id: r.id.clone(), title: r.title.clone(), date: text("date"), scenario: text("scenario"), outcome: text("outcome"), stale });
+        }
+        out.sort_by(|a, b| b.id.cmp(&a.id));
+        Ok(out)
+    })
+}
+
+/// Runs a fault scenario on a view, and on its AS-IS baseline when asked; saves the report whatever the outcome.
+#[tauri::command]
+async fn vlab_run(app: AppHandle, state: State<'_, AppState>, request: vlab::Request, today: String) -> Result<(String, Status), String> {
+    request.check()?;
+    if !edit::is_date(&today) {
+        return Err(format!("data non valida: {today}"));
+    }
+    let meta = architecture_meta(&state, &request.architecture)?;
+    let mut views = vec![];
+    if request.compare {
+        let base = meta["baseline"].as_str().filter(|_| meta["scenario"] == "to-be").ok_or("il confronto richiede un TO-BE con baseline")?.to_string();
+        views.push((base.clone(), architecture_meta(&state, &base)?));
+    }
+    views.push((request.architecture.clone(), meta));
+    let req = request.clone();
+    let (runs, host, executed_at) = lab_task(app.clone(), state.clone(), true, move |env| {
+        let host = vlab::host(env);
+        let executed_at = exec::utc_now().1;
+        let stamp = executed_at.replace([':', '-'], "").to_lowercase();
+        let runs: Vec<vlab::Run> = views.iter().enumerate().map(|(i, (id, meta))| {
+            match &host {
+                Ok(_) => vlab::run_view(env, id, meta, &req, &format!("{stamp}-{i}")),
+                Err(e) => vlab::Run::blocked(id, meta, e),
+            }
+        }).collect();
+        Ok((runs, host.unwrap_or_default(), executed_at))
+    })
+    .await?;
+    let root = root_of(&state)?;
+    let id = with_ws(&state, |ws| {
+        let n = ws.index.list("validation_report")?.iter().filter_map(|r| r.id.strip_prefix("VLR-")?.parse::<u32>().ok()).max().unwrap_or(0) + 1;
+        Ok(format!("VLR-{n:03}"))
+    })?;
+    let (meta, body) = vlab::report(&id, &request, &runs, &host, &executed_at, &today);
+    let save = edit::SaveRequest { original_id: None, base_revision: None, meta, body, bump: None, note: None, today };
+    with_ws(&state, |ws| edit::store(&root, &ws.index, save).map_err(|e| e.join("; ")))?;
+    let status = load(&app, &state, &root)?;
+    Ok((id, status))
+}
+
 /// Command line to reach the lab namespace from the user's own terminal.
 #[tauri::command]
 fn lab_shell_hint(app: AppHandle, state: State<AppState>, id: String) -> Result<String, String> {
@@ -688,6 +777,11 @@ pub fn run() {
             dr_assess,
             drlab_doctor,
             drlab_run,
+            vlab_scenarios,
+            vlab_targets,
+            vlab_doctor,
+            vlab_reports,
+            vlab_run,
             library_list,
             library_adopt,
             search,

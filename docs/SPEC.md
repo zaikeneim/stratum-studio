@@ -445,6 +445,17 @@ Ogni voce ha id stabile, operazione (`discovery`, `diagnostics`, `status`, `logs
 
 **Import.** Fonti: Compose, YAML Kubernetes, cartella di un chart Helm (render con i values predefiniti, subchart esclusi), Terraform plan JSON (`planned_values`; uno state è rifiutato). La fonte è letta dove si trova, mai copiata. Relazioni solo da riferimenti espliciti: `depends_on`/`links`, selettori dei Service, backend degli Ingress, variabili d'ambiente il cui valore nomina un Service, riferimenti delle espressioni Terraform. Valori di variabili, Secret e attributi sensibili del plan non letti né salvati. Il risultato è una bozza AS-IS aperta nell'editor, con la provenienza nel corpo (fonte, metodo, istante, impronta) e lo stato *dichiarato dalla fonte*.
 
+### 4.17 Architecture Validation Lab (v1.6)
+
+**Topologia e sicurezza.** Da una vista salvata (`architecture`), o da una vista TO-BE affiancata alla sua baseline AS-IS, il laboratorio costruisce un progetto Docker Compose (`stratum-vlab-<run>`) sulla macchina locale: le applicazioni del modello sono sostituite da un servizio di prova (`node:24-alpine`, `read_only`, `no-new-privileges`, `restart: on-failure`, fino a 5 repliche dichiarate dal modello) che risponde `200` solo se tutte le dipendenze modellate rispondono (HTTP verso altre applicazioni, TCP verso database e broker); database e broker (`postgres`, `mongo`, `rabbitmq`, `redis`) usano le immagini ufficiali come istanza singola vuota con password generata per l'esecuzione. Tutti i servizi stanno sulla rete `lab` con `internal: true`; solo un servizio `edge` pubblica una porta casuale su `127.0.0.1`. Progetto, container, reti e volumi vengono rimossi a fine esecuzione anche in caso di errore; ogni comando `docker` / `docker compose` è registrato in `audit/vlab-AAAA-MM.jsonl`.
+
+**Scenari di guasto** (catalogo fisso, nessun comando libero): `instance-crash` (terminazione di una replica applicativa con riavvio automatico), `instance-loss` (stop di una replica per la finestra del guasto e riavvio), `dependency-down` (stop di tutte le istanze di un'applicazione, database o broker e riavvio), `network-partition` (disconnessione dalla rete `lab` e riconnessione con alias del servizio), `latency` (ritardo di 400 ms iniettato nel servizio di prova, dichiarato come *simulato*). Durata del guasto 5–120 s; soglie configurabili per disponibilità minima (0–100 %), tempo di recupero massimo (1–600 s) e p95 massimo (1–60 000 ms).
+
+**Misure ed esito.** Un client sequenziale interroga `edge` ogni 250 ms in tre fasi: riferimento (10 s dopo il warm-up), finestra del guasto, recupero (fino a 3 risposte `200` consecutive o 60 s). Si misurano disponibilità per fase, error rate, interruzione più lunga, tempo di recupero, latenza p50/p95, throughput durante il guasto, CPU e memoria del progetto (`docker stats`). Esiti: `passed`, `partial`, `failed`, `not-applicable` (elemento assente o non compatibile con lo scenario), `inconclusive` (riferimento non stabile), `blocked` (Docker assente o errore di esecuzione).
+
+**Report** `validation_report`, id `VLR-NNN`, cartella `validation-reports/`: generato solo dal laboratorio, mai modificabile dall'editor (`doc_save` lo rifiuta); contiene esito, scenario, tabella comparativa delle misure (con sezione *Confronto* se eseguito su TO-BE e baseline), criteri richiesti e osservati, servizi avviati, log dei comandi, ambiente host, limiti espliciti (livello 4, integrazione locale). Ogni esecuzione registra l'impronta della vista: se una vista cambia dopo il test o viene eliminata, il report risulta *obsoleto*.
+
+
 ## 5. Import del Pocket Runbook
 
 Il Production Engineering Pocket Runbook v1.1.0 (PDF) è la base del Runbook Studio. Migrazione in due passi:
@@ -714,6 +725,14 @@ L'app non richiede Docker, Kubernetes, Node, Java o Terraform installati. Servon
 4. Un file modificato a mano dopo la generazione è un conflitto e si sovrascrive solo scegliendolo.
 5. Compose, YAML Kubernetes, chart Helm e plan JSON si importano in bozze AS-IS valide con provenienza, senza segreti e senza copiare la fonte.
 6. `cargo test`, `npm test`, build e test desktop verdi.
+
+## 9.15 Criteri di accettazione v1.6
+
+1. Dal tab *Validation Lab* di Architecture Studio si scelgono scenario del catalogo, elemento avviabile della vista, durata del guasto e soglie; input fuori intervallo e scenari sconosciuti sono rifiutati sia dal form sia dal backend.
+2. Il laboratorio avvia la vista in un progetto Docker Compose isolato (`internal: true`, solo `edge` su `127.0.0.1`), inietta il guasto, misura disponibilità, recupero e latenza dall'esterno e rimuove container, reti e volumi alla fine.
+3. Il confronto TO-BE vs baseline AS-IS esegue lo stesso scenario sullo stesso elemento in sequenza e mostra le differenze misurate (es. 1 vs 2 repliche su `instance-loss`).
+4. Il report `VLR-NNN` è generato, immutabile, include limiti di livello 4 e comandi nell'audit `vlab`, e risulta obsoleto dopo una modifica alla vista.
+5. `cargo test`, `npm test`, build e test desktop verdi, laboratorio reale compreso.
 
 ## 10. Fuori scope dichiarato
 

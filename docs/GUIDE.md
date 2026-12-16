@@ -93,3 +93,9 @@ In Architecture Studio, su una vista salvata, **Genera configurazioni** apre il 
 Le credenziali non compaiono mai: su Kubernetes servono Secret `<nome>-credentials` creati da te, in Compose le variabili del file `.env` accanto a `compose.yaml` (non metterlo nel workspace). Se cambi a mano un file generato, alla rigenerazione appare come *Modificato a mano* con le righe diverse: lo sovrascrivi solo spuntandolo.
 
 **Importa…** crea una vista AS-IS da un Compose, un YAML Kubernetes, la cartella di un chart Helm o un plan Terraform in JSON. Il file resta dov'è. La bozza si apre nell'editor: rivedila e salvala. Le dipendenze configurate fuori dai file (variabili da Secret, service mesh, DNS esterni) non vengono dedotte.
+
+## Architecture Validation Lab
+
+In Architecture Studio, su una vista salvata, il tab **Validation Lab** (richiede Docker Desktop in esecuzione) avvia la topologia come progetto Docker Compose isolato (`internal: true`, nessun accesso verso l'esterno) e inietta uno dei 5 scenari di guasto del catalogo: crash di un'istanza, perdita di un'istanza, indisponibilità di una dipendenza, perdita di connettività, o latenza aggiunta (simulata). Le applicazioni sono sostituite da un servizio di prova che verifica le dipendenze modellate; database e broker usano le immagini ufficiali vuote.
+
+Su una vista TO-BE puoi spuntare il confronto con la baseline AS-IS: il laboratorio esegue lo stesso scenario sullo stesso elemento prima sulla baseline e poi sul TO-BE. Al termine container, reti e volumi sono rimossi e nasce un report `VLR-…` non modificabile in `validation-reports/` con metriche di disponibilità, recupero, p50/p95, throughput, CPU/memoria, log dei comandi e limiti del livello 4. Se modifichi una vista dopo il test, i suoi report vengono segnalati come *obsoleti*.

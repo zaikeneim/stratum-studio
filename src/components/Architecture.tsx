@@ -9,6 +9,7 @@ import type { ArchitectureDraft } from "./ArchitectureEditor";
 import { ConfigStudio, ImportModel } from "./ConfigStudio";
 import { Badge, DocView } from "./DocView";
 import { Markdown } from "./Markdown";
+import { ValidationLab } from "./ValidationLab";
 
 const button = "rounded border border-stone-300 bg-white px-3 py-1.5 text-sm hover:border-teal-700 disabled:opacity-40";
 const SEVERITY: Record<string, string> = { critical: "Critica", high: "Alta", medium: "Media", low: "Bassa", info: "Da verificare" };
@@ -52,7 +53,7 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
   const [components, setComponents] = useState<Map<string, PaletteComponent>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tab, setTab] = useState<"diagram" | "review" | "compare">("diagram");
+  const [tab, setTab] = useState<"diagram" | "review" | "compare" | "validation">("diagram");
   const [nodeId, setNodeId] = useState<string | null>(null);
   const [impactOf, setImpactOf] = useState<string | null>(null);
   const [findings, setFindings] = useState<Finding[] | null>(null);
@@ -69,25 +70,31 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
     return () => { active = false; };
   }, [refresh]);
   useEffect(() => {
-    let active = true;
     setDoc(null); setBaseline(null); setNodeId(null); setImpactOf(null); setError(null); setFindings(null); setComparison(null); setTab("diagram"); setConfirmPromote(false);
+  }, [id]);
+  // A refresh (after a save or a lab run) reloads the document without resetting the tab, so a
+  // validation in progress keeps its console and result.
+  useEffect(() => {
+    let active = true;
     if (id) api.docGet(id).then((d) => { if (active) setDoc(d); }, (e) => { if (active) setError(errorText(e)); });
     return () => { active = false; };
   }, [id, refresh]);
   useEffect(() => {
     let active = true;
     setError(null);
-    if (doc && tab === "review") {
+    if (doc && doc.kind === "architecture" && tab === "review") {
       setFindings(null);
       api.architectureReview(doc.meta as ArchitectureMeta).then((f) => { if (active) setFindings(f); }, (e) => { if (active) setError(errorText(e)); });
     }
-    if (doc && tab === "compare" && typeof doc.meta.baseline === "string") {
+    if (doc && doc.kind === "architecture" && tab === "compare" && typeof doc.meta.baseline === "string") {
       setComparison(null);
       Promise.all([api.architectureCompare(doc.id), api.docGet(doc.meta.baseline)]).then(([c, b]) => { if (active) { setComparison(c); setBaseline(b); } }, (e) => { if (active) setError(errorText(e)); });
     }
     return () => { active = false; };
   }, [doc, tab]);
-  const meta = doc?.meta as ArchitectureMeta | undefined;
+  const report = doc?.kind === "validation_report" ? doc : null;
+  const meta = doc?.kind === "architecture" ? doc.meta as ArchitectureMeta : undefined;
+  const highlighted = report ? String(report.meta.architecture) : id;
   const node = meta?.nodes.find((n) => n.id === nodeId);
   const ids = list.map((a) => a.id);
   const impact = useMemo(() => meta && impactOf ? { source: impactOf, depth: blastRadius(meta, impactOf) } : undefined, [meta, impactOf]);
@@ -140,13 +147,17 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
         <aside className="w-60 shrink-0 overflow-y-auto border-r border-stone-200 bg-white py-2" aria-label="Architetture">
           {tree(list).map(({ doc: a, depth }) => {
             const kind = a.meta.snapshot_of ? `Snapshot ${String(a.meta.snapshot_date)}` : a.meta.scenario === "as-is" ? "AS-IS" : `TO-BE · ${BRANCH_LABEL[(a.meta.branch_status as keyof typeof BRANCH_LABEL) ?? "active"] ?? "Attiva"}`;
-            return <button key={a.id} onClick={() => { onSelect(a.id); setTab("diagram"); }} className={`block w-full py-2.5 pr-3 text-left text-sm ${depth ? "pl-8" : "pl-4"} ${a.id === id ? "bg-teal-50 text-teal-900" : "hover:bg-stone-100"}`}><div className="font-medium">{depth ? "↳ " : ""}{a.title}</div><div className="mt-1 text-xs text-stone-500">{kind} · {LEVEL_LABEL[a.meta.level as ArchitectureMeta["level"]]}</div></button>;
+            return <button key={a.id} onClick={() => { onSelect(a.id); setTab("diagram"); }} className={`block w-full py-2.5 pr-3 text-left text-sm ${depth ? "pl-8" : "pl-4"} ${a.id === highlighted ? "bg-teal-50 text-teal-900" : "hover:bg-stone-100"}`}><div className="font-medium">{depth ? "↳ " : ""}{a.title}</div><div className="mt-1 text-xs text-stone-500">{kind} · {LEVEL_LABEL[a.meta.level as ArchitectureMeta["level"]]}</div></button>;
           })}
           {!list.length && <p className="px-4 py-3 text-sm text-stone-500">Nessuna vista. Crea un diagramma o prova la demo.</p>}
         </aside>
         <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           {error && <p role="alert" className="bg-red-50 px-5 py-3 text-sm text-red-800">{error}</p>}
           {notice && <p role="status" className="flex justify-between gap-3 bg-emerald-50 px-5 py-3 text-sm text-emerald-900"><span className="break-all">{notice}</span><button onClick={() => setNotice(null)} aria-label="Chiudi avviso">✕</button></p>}
+          {report && <div>
+            <button onClick={() => onSelect(String(report.meta.architecture))} className="px-10 pt-6 text-left text-sm text-teal-700 hover:underline">← {list.find((a) => a.id === report.meta.architecture)?.title ?? String(report.meta.architecture)}</button>
+            <DocView id={report.id} onOpen={onOpen} refresh={refresh} />
+          </div>}
           {doc && meta && <>
             <div className="border-b border-stone-200 px-5 pt-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -177,7 +188,7 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
               </div>}
               {meta.baseline && <p className="mb-2 text-sm text-stone-600">Baseline: <button onClick={() => onOpen(meta.baseline!)} className="text-teal-700 underline">{meta.baseline}</button></p>}
               <div className="flex gap-1" role="tablist" aria-label="Vista architettura">
-                {(["diagram", "review", "compare"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`rounded-t px-3 py-2 text-sm ${tab === t ? "bg-stone-200 font-semibold" : "text-stone-600"}`}>{t === "diagram" ? "Diagramma" : t === "review" ? "Review contestuale" : "Confronto con la baseline"}</button>)}
+                {(["diagram", "review", "compare", "validation"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`rounded-t px-3 py-2 text-sm ${tab === t ? "bg-stone-200 font-semibold" : "text-stone-600"}`}>{t === "diagram" ? "Diagramma" : t === "review" ? "Review contestuale" : t === "compare" ? "Confronto con la baseline" : "Validation Lab"}</button>)}
               </div>
             </div>
             {tab === "diagram" && <>
@@ -224,6 +235,8 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
                 </div>)}
               </>}
             </section>}
+            {/* Kept mounted while the view stays selected: a run survives tab changes. */}
+            <div hidden={tab !== "validation"}><ValidationLab key={doc.id} doc={doc} onStatus={onStatus} onOpenReport={onSelect} refresh={refresh} /></div>
           </>}
         </main>
       </div>

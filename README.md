@@ -3,7 +3,7 @@
 Engineering & Product Operations: workstation local-first per Technical Product Owner e Production Engineer.
 Specifica: [docs/SPEC.md](docs/SPEC.md).
 
-Stato: **v1.5 Configuration Studio**. Piano verso la nuova specifica: [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md), stato: [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md).
+Stato: **v1.6 Architecture Validation Lab**. Piano verso la nuova specifica: [docs/IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md), stato: [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md).
 
 - v0.1: workspace su cartella Git, indice SQLite/FTS5, Academy, glossario, Runbook, ricerca globale, import di procedure da YAML/JSON.
 - v0.2: editor di procedure e termini con validazione dal vivo, versioni con storico, export PDF A5, booklet A4 e A4 (Typst incorporato, offline).
@@ -14,6 +14,7 @@ Stato: **v1.5 Configuration Studio**. Piano verso la nuova specifica: [docs/IMPL
 - v0.7: laboratori su kind locale (HTTP 503, OOMKilled) con fasi, diagnosi guidata dal runbook, verifica della correzione e test automatico; cluster e kubeconfig dedicati, audit dei comandi nel workspace.
 - v0.8: Live Discovery in sola lettura da Kubernetes (contesti del tuo kubeconfig) e SonarQube (token nel portachiavi), import sanitizzato nell'inventario con evidenza rilevata, vista Quality & Reliability per asset.
 - v0.9: connettori in sola lettura per PostgreSQL, MongoDB, RabbitMQ, Rancher e AWS (EKS, RDS, VPC tramite la tua AWS CLI), con rilievi di affidabilità e import generico nell'inventario.
+- v1.6: Architecture Validation Lab: avvio della vista salvata su Docker Compose isolato, 5 scenari di fault injection (crash, perdita istanza, dipendenza giù, partizione di rete, latenza simulata), confronto AS-IS/TO-BE con metriche misurate, report `VLR-…` immutabili con rilevazione di obsolescenza.
 - v1.5: Configuration Studio: manifest Kubernetes, chart Helm e Docker Compose generati dal modello senza segreti, con validazione statica e conflitti con le modifiche manuali; import di Compose, YAML Kubernetes, chart Helm e Terraform plan JSON in viste AS-IS.
 - v1.4: Backup & DR Studio con strategie PostgreSQL e MongoDB, confronto e Backup Validation Lab: backup e restore reali su container Docker isolati, RPO/RTO misurati e report.
 - v1.3: libreria universale di 18 runbook inclusa nell'app (Kubernetes, Helm, PostgreSQL, MongoDB, RabbitMQ, AWS, Linux, incident; in bozza), alberi decisionali interattivi, tipologie e stati di approvazione, copia nel workspace, export Markdown e HTML offline.

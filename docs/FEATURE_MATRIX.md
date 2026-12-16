@@ -41,7 +41,8 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | | Ordine dei capitoli scelto dall'utente | parziale | il backend rispetta l'ordine ricevuto; l'interfaccia esporta nell'ordine della lista |
 | | DOCX, JSON, bundle, Export Builder, profili Handbook/Quick Reference | no | |
 | Lab | kind: HTTP 503, OOMKilled | sì | |
-| | Compose, K3d, scenari aggiuntivi | no | |
+| | Architecture Validation Lab (v1.6) | **sì (v1.6)** | 5 scenari su Docker Compose isolato (`instance-crash`, `instance-loss`, `dependency-down`, `network-partition`, `latency` simulata), confronto AS-IS/TO-BE con metriche, report `VLR-…` |
+| | K3d, scenari aggiuntivi | no | |
 | Governance | Backlog, RACI, rischi, ADR, onboarding, report | sì | |
 | | Post-mortem, readiness review | no | |
 | Academy | 12 percorsi | parziale | 1 lezione |

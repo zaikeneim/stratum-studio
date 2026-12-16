@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [SemVer](https://semver.org/lang/it/).
 
+## [1.6.0] - 2026-12-16
+
+### Aggiunto
+- Architecture Validation Lab (tab *Validation Lab* in Architecture Studio): avvia una vista salvata, o una proposta TO-BE e la sua baseline AS-IS, come progetto Docker Compose isolato su rete `internal: true` (unico punto esposto: `edge` su `127.0.0.1`). Le applicazioni sono sostituite da un servizio di prova (`node:24-alpine`, `read_only`, `no-new-privileges`) che verifica le dipendenze modellate; database e broker usano le immagini ufficiali vuote.
+- Cinque scenari di fault injection del catalogo: crash di un'istanza, perdita di un'istanza, indisponibilità di una dipendenza, perdita di connettività (su container e rete reali) e latenza aggiunta (simulata nel sostituto), con durata e soglie configurabili.
+- Misurazione esterna in tre fasi (riferimento, guasto, recupero): disponibilità, error rate, interruzione più lunga, tempo di recupero, latenza p50/p95, throughput durante il guasto, CPU e memoria del progetto (`docker stats`). Confronto AS-IS/TO-BE sequenziale sullo stesso scenario ed elemento.
+- Report di validazione `VLR-…` (`validation_report`, cartella `validation-reports/`) generati dal laboratorio, non modificabili, con criteri richiesti/osservati, log dei comandi (audit `vlab`), limiti di livello 4 e stato *obsoleto* se una vista cambia dopo l'esecuzione.
+
 ## [1.5.0] - 2026-12-16
 
 ### Aggiunto

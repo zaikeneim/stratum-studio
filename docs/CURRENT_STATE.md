@@ -28,6 +28,7 @@ Data: 2026-12-15, versione 1.0.0 (commit `0fd40c7`). Aggiornare a ogni fase.
 | `backup` | backup/ripristino del workspace |
 | `config`, `compose`, `modelimport` | generazione delle configurazioni dal modello, lint Compose, import nel modello AS-IS (v1.5) |
 | `dr`, `drlab` | strategie di backup, valutazione e report (v1.4); Backup Validation Lab su container |
+| `vlab` | Architecture Validation Lab su Docker Compose locale: 5 scenari di fault injection, confronto AS-IS/TO-BE, report `VLR-…` (v1.6) |
 
 ## Funzionalità reali (non mockup)
 
@@ -35,7 +36,7 @@ Tutte le aree della barra laterale sono funzionanti e coperte da test: Academy (
 
 ## Modello dati
 
-Documenti tipizzati (`kind`): `track`, `lesson`, `term`, `procedure`, `asset`, `risk`, `architecture`, `adr`, `backlog_item`, `raci`, `onboarding` (v1.4: `backup_strategy`, `backup_report`). Riferimenti tipizzati per id con validazione e propagazione delle esclusioni (SPEC §4.4). L'evidenza esiste solo sull'asset (`declared`, `detected`, `to-verify`) e sulle procedure (`draft` → `prod-verified`).
+Documenti tipizzati (`kind`): `track`, `lesson`, `term`, `procedure`, `asset`, `risk`, `architecture`, `adr`, `backlog_item`, `raci`, `onboarding` (v1.4: `backup_strategy`, `backup_report`; v1.6: `validation_report`). Riferimenti tipizzati per id con validazione e propagazione delle esclusioni (SPEC §4.4). L'evidenza esiste solo sull'asset (`declared`, `detected`, `to-verify`) e sulle procedure (`draft` → `prod-verified`).
 
 ## Lacune rispetto alla nuova specifica
 

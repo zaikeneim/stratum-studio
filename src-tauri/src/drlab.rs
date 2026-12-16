@@ -32,14 +32,17 @@ pub struct Doctor {
     pub problems: Vec<String>,
 }
 
-struct Docker<'a> {
-    env: &'a Env<'a>,
-    label: String,
-    log: Vec<String>,
+/// Docker CLI runner shared by the labs: progress to the UI, one audit line per command,
+/// resources labelled `stratum.<mode>=<label>`.
+pub(crate) struct Docker<'a> {
+    pub(crate) env: &'a Env<'a>,
+    pub(crate) mode: &'static str,
+    pub(crate) label: String,
+    pub(crate) log: Vec<String>,
 }
 
 impl Docker<'_> {
-    fn run(&mut self, args: &[&str], timeout: Duration) -> Result<exec::Output, String> {
+    pub(crate) fn run(&mut self, args: &[&str], timeout: Duration) -> Result<exec::Output, String> {
         let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
         let shown = exec::display("docker", &args);
         let short: String = if shown.chars().count() > 180 { format!("{}…", shown.chars().take(180).collect::<String>()) } else { shown.clone() };
@@ -51,25 +54,25 @@ impl Docker<'_> {
             (self.env.log)(&exec::last_lines(&out.text(), 6));
         }
         let fields = json!({ "run": self.label, "command": short, "exit": out.code, "ms": out.elapsed.as_millis() as u64 });
-        if let Err(e) = exec::audit(self.env.workspace, "drlab", fields) {
+        if let Err(e) = exec::audit(self.env.workspace, self.mode, fields) {
             (self.env.log)(&e);
         }
         Ok(out)
     }
 
     /// stdout of a command that must succeed.
-    fn ok(&mut self, args: &[&str], timeout: Duration, what: &str) -> Result<String, String> {
+    pub(crate) fn ok(&mut self, args: &[&str], timeout: Duration, what: &str) -> Result<String, String> {
         let out = self.run(args, timeout)?;
         out.ok(what)?;
         Ok(out.stdout.trim().to_string())
     }
 
     fn name(&self, role: &str) -> String {
-        format!("stratum-drlab-{}-{role}", self.label)
+        format!("stratum-{}-{}-{role}", self.mode, self.label)
     }
 
     fn label_arg(&self) -> String {
-        format!("stratum.drlab={}", self.label)
+        format!("stratum.{}={}", self.mode, self.label)
     }
 
     /// Removes every container and volume of this run.
@@ -100,7 +103,7 @@ impl Docker<'_> {
 }
 
 pub fn doctor(env: &Env) -> Doctor {
-    let mut d = Docker { env, label: "doctor".into(), log: vec![] };
+    let mut d = Docker { env, mode: "drlab", label: "doctor".into(), log: vec![] };
     let docker = d.ok(&["version", "--format", "{{.Client.Version}}"], SHORT, "docker").ok();
     let daemon = d.ok(&["info", "--format", "{{.ServerVersion}}"], SHORT, "docker info").is_ok_and(|v| !v.is_empty());
     let images = [PG_IMAGE, MONGO_IMAGE]
@@ -142,7 +145,7 @@ fn integrity(before: &[String], after: &[String]) -> Vec<Check> {
 /// Runs a scenario end to end. Never panics; failures end up in `Run::error`.
 pub fn run(env: &Env, scenario: &str, rows: u64) -> Run {
     let label = exec::utc_now().1.replace([':', '-'], "").to_lowercase();
-    let mut d = Docker { env, label, log: vec![] };
+    let mut d = Docker { env, mode: "drlab", label, log: vec![] };
     let mut r = Run { scenario: match scenario { "pg-pitr" => "pg-pitr", "mongo-dump-oplog" => "mongo-dump-oplog", _ => "pg-dump" }, executed_at: exec::utc_now().1, rows, ..Default::default() };
     if !ROWS.contains(&rows) {
         r.error = Some(format!("dimensione del dataset non prevista: {rows}"));
