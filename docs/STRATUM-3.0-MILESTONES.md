@@ -255,7 +255,9 @@ Test di milestone: E2E-002; security test su manifest e contenuti malevoli (§32
 
 Contenuti derivati dal Pocket Runbook: secondo D-01 (cartella `content/cc-by-sa/`, attribuzione, frontmatter `license` e `source`). Il PDF non entra nel repository.
 
-**WP-4.1 · Struttura Diátaxis e progressione Academy** — P1 — §7.1, §8.4, §8.6 — Not started
+**WP-4.1 · Struttura Diátaxis e progressione Academy** — P1 — §7.1, §8.4, §8.6 — **Partial**
+- Fatto (indipendente da M3): stato per lezione nel workspace (`progress.rs`, `learning/progress.json`), conteggio per percorso, «validata in pratica» vincolata a un report `validation_report`/`backup_report` esistente, ritorno a «da rivedere» se il report sparisce. Test: `progress.rs` (2), Vitest `progress.test.ts` (2), `tests/desktop/m4-academy-progress.spec.ts` (1).
+- Manca (dopo M3, tocca contenuti e `knowledge.rs`): metadati di lezione estesi (prerequisiti, livello L1–L4, quiz, soluzioni, versioni compatibili) e struttura Diátaxis.
 - Metadati di lezione estesi (prerequisiti, livello L1–L4, quiz, soluzioni, versioni compatibili). Stato *Not started / In progress / Completed / Practically validated / Needs review* salvato nel workspace (non nei contenuti integrati); *Practically validated* solo con report di laboratorio collegato.
 
 **WP-4.2 · Contenuti Academy e glossario** — P1 — §8.3, §8.5, §9, §31.2 — Not started
@@ -440,3 +442,4 @@ Aggiungere una riga a ogni chiusura di WP o milestone. Evidenze verificabili (co
 | 2026-12-17 | WP-1.1, WP-1.2 (parz.), WP-1.3 (parz.), WP-1.5 (parz.) | In branch `feature/architecture-canvas-ux` | Vitest 78; suite desktop 66/66 (prima delle icone); `m1-canvas-nodes.spec.ts` 3/3 con le icone |
 | 2026-12-17 | **M1 chiuso (v2.2.0)** — WP-1.1..WP-1.6 Done; WP-1.7..WP-1.9 → M1.1 | Committato su `feature/architecture-canvas-ux` | `090575f`; `tsc` 0, Vitest 84/84, `clippy -D warnings` 0, `cargo test --lib` 134/134, suite desktop 69/69 (`docs/VERIFICATION-v2.2.0.md`) |
 | 2026-12-17 | **M2 chiuso (v2.3.0)** — WP-2.1..WP-2.6 Done | Committato su `feature/configuration-workbench` | `tsc` 0, Vitest 85/85, `clippy -D warnings` 0, `cargo test --lib` 139/139, suite desktop 72/72 (`docs/VERIFICATION-v2.3.0.md`) |
+| 2026-12-17 | WP-4.1 parziale — stato di avanzamento Academy (indipendente da M3) | Committato su `feature/knowledge-center` | `tsc` 0, Vitest 87/87, `clippy -D warnings` 0, `progress.rs` 2/2, suite desktop 73/73 (incluso `m4-academy-progress.spec.ts`) |

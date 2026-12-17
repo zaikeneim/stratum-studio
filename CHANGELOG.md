@@ -4,6 +4,9 @@ Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [Se
 
 ## [Unreleased]
 
+### Aggiunto
+- **Avanzamento dell'Academy salvato nel workspace** (Stratum 3.0 M4, WP-4.1 parziale): ogni lezione ha uno stato *Non iniziata / In corso / Completata / Validata in pratica / Da rivedere* in `learning/progress.json` (incluso nei backup, mai nei contenuti integrati); percorsi con conteggio e barra di avanzamento. *Validata in pratica* richiede un report di Validation Lab o di test di restore presente nel workspace, verificato dal backend; se il report viene eliminato la lezione torna *Da rivedere*.
+
 ## [2.3.0] - 2026-12-17
 
 ### Aggiunto
