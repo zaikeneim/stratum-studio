@@ -316,7 +316,7 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
           </>}
         </main>
       </div>
-      {dialog === "config" && doc && <ConfigStudio id={doc.id} title={doc.title} onClose={() => setDialog(null)} onReveal={(p) => { setDialog(null); onInfrastructure(p); }} />}
+      {dialog === "config" && doc && <ConfigStudio id={doc.id} title={doc.title} onClose={() => setDialog(null)} onReveal={(p) => { setDialog(null); onInfrastructure(p); }} onImportDraft={(d) => { setDialog(null); onEdit({ meta: { ...d.meta, id: freeId("arch", ids) }, body: d.body }); }} />}
       {dialog === "import" && <ImportModel onClose={() => setDialog(null)} onDraft={(d) => { setDialog(null); onEdit({ meta: { ...d.meta, id: freeId("arch", ids) }, body: d.body }); }} />}
     </div>
   );

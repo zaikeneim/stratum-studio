@@ -6,7 +6,7 @@ Data: 2026-12-17 · Branch: `feature/architecture-hierarchy` (base `090575f`, v2
 
 | WP | Stato | Note |
 |---|---|---|
-| WP-1.7 Gerarchie e contenitori | Implementata | 10 tipi di gruppo con regole di annidamento, wrap della selezione, drag dentro/fuori, collapse con relazioni riassunte, layout ELK gerarchico, blast radius del gruppo, export SVG/PNG, diff semantico (AD-024) |
+| WP-1.7 Gerarchie e contenitori | Implementata | 10 tipi di gruppo con regole di annidamento, wrap della selezione, drag dentro/fuori, collapse con relazioni riassunte, layout ELK gerarchico, blast radius del gruppo, export SVG/PNG, diff semantico (AD-026) |
 | WP-1.8 Relazioni semantiche e legenda | Implementata | 12 nuovi tipi (28 totali) con regole di propagazione, campi ambiente/provenienza/nota, legenda con livelli nascondibili, modello *Workload Kubernetes*, componenti ReplicaSet ed EndpointSlice |
 | WP-1.9 Command Palette | Implementata | azioni, recenti, filtri per tipo, fuzzy sulle azioni, acronimi e sinonimi FTS5 |
 | Livelli L0–L5 e drill-down | Non implementata | fuori da M1.1 |

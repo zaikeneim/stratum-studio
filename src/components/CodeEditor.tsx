@@ -14,8 +14,14 @@ import "monaco-editor/features/clipboard/register";
 import "monaco-editor/features/multicursor/register";
 import "monaco-editor/features/linesOperations/register";
 import "monaco-editor/features/wordHighlighter/register";
+import "monaco-editor/languages/definitions/dockerfile/register";
 import "monaco-editor/languages/definitions/hcl/register";
+import "monaco-editor/languages/definitions/ini/register";
 import "monaco-editor/languages/definitions/markdown/register";
+import "monaco-editor/languages/definitions/powershell/register";
+import "monaco-editor/languages/definitions/shell/register";
+import "monaco-editor/languages/definitions/sql/register";
+import "monaco-editor/languages/definitions/xml/register";
 import "monaco-editor/languages/definitions/yaml/register";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import { useEffect, useRef } from "react";
@@ -47,6 +53,7 @@ export default function CodeEditor({ path, value, language, readOnly, markers = 
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const changeRef = useRef(onChange);
+  const syncing = useRef(false);
   changeRef.current = onChange;
 
   useEffect(() => {
@@ -67,7 +74,9 @@ export default function CodeEditor({ path, value, language, readOnly, markers = 
       monaco.editor.setTheme(document.documentElement.classList.contains("dark") ? "vs-dark" : "vs");
     });
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    const sub = e.onDidChangeModelContent(() => changeRef.current?.(e.getValue()));
+    const sub = e.onDidChangeModelContent(() => {
+      if (!syncing.current) changeRef.current?.(e.getValue());
+    });
     return () => {
       obs.disconnect();
       sub.dispose();
@@ -90,8 +99,12 @@ export default function CodeEditor({ path, value, language, readOnly, markers = 
 
   useEffect(() => {
     const model = editor.current?.getModel();
-    // External replacement (reload from disk, render output): keep in sync without touching typing.
-    if (model && model.getValue() !== value) model.setValue(value);
+    // External replacement (reload from disk, render output): keep in sync without firing user onChange.
+    if (model && model.getValue() !== value) {
+      syncing.current = true;
+      model.setValue(value);
+      syncing.current = false;
+    }
   }, [value]);
 
   useEffect(() => {

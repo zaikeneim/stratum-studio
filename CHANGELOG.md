@@ -12,6 +12,17 @@ Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [Se
 ### Corretto
 - `Ctrl+Z`/`Ctrl+Y` nell'editor architettura funzionano anche dopo un clic sullo sfondo del canvas.
 
+## [2.3.0] - 2026-12-17
+
+### Aggiunto
+- **Configuration Workbench modificabile con Monaco** (Stratum 3.0 M2, WP-2.1): anteprima modificabile prima del salvataggio con tab per file, indicatore modifiche non salvate (`●`), aggiunta file (`+ File`), rinomina, esclusione, ripristino del generato e confronto affiancato (`DiffEditor.tsx`); supporto Monaco esteso a YAML, JSON, Dockerfile, HCL, Markdown, Shell, PowerShell, SQL, XML e INI/TOML.
+- **Salvataggio vincolato da hash validato**: la validazione gira sul contenuto effettivamente modificato e restituisce `validated_hash` (SHA-256), riverificato lato Rust in `workbench_write` prima di scrivere su disco.
+- **Gestione conflitti a tre versioni (BASE / LOCAL / GENERATED)** (WP-2.2): snapshot BASE persistiti in `.stratum/generated-base/`, merge testuale a 3 vie sicuro anche per template Go di Helm non renderizzati (intestazione `# stratum-hash:` gestita separatamente senza falsi conflitti), azioni *Accetta locale*, *Accetta generato* e *Applica merge 3-vie* con diff affiancato Monaco.
+- **Validazione multilivello L1–L5** (WP-2.3): sintassi (YAML/JSON/Helm/Dockerfile), schema, semantica estesa (verifica `targetPort` contro `containerPort`, riferimenti ConfigMap/Secret/PVC, sintassi quantità risorse Kubernetes), tool CLI ufficiali su richiesta in directory temporanea isolata (`helm lint`, `helm template`, `kubectl --dry-run=client`, `docker compose config`, più `kubectl --dry-run=server` solo con contesto esplicito) e policy/segreti; ogni controllo riporta *Passato / Avviso / Errore / Non eseguito*.
+- **Layout di progetto e Layout Designer** (WP-2.4): profili `legacy` (predefinito per i workspace esistenti), `simple`, `helm`, `kustomize`, `gitops`, `terraform`, `monorepo` e `custom` con variabili (`${project}`, `${application}`, `${technology}`, `${environment}`, `${namespace}`, `${architecture}`, `${release}`), template personalizzati salvati in `stratum-layouts.json` e validazione rigorosa dei percorsi in Rust.
+- **Source of Truth, divergenze, cartelle esterne e Git in sola lettura** (WP-2.5, WP-2.6): analisi provenienza e divergenze modello ↔ disco (*Mantieni architettura*, *Mantieni configurazione*, *Riconcilia*, *Importa modifiche supportate*), esportazione verso cartelle/repository esterni autorizzati e ispezione Git in sola lettura (branch, file modificati, diff, ultimi 10 commit, messaggio commit suggerito; nessun commit/push automatico).
+- Report di verifica `docs/VERIFICATION-v2.3.0.md` e ADR `AD-024`.
+
 ## [2.2.0] - 2026-12-17
 
 ### Aggiunto

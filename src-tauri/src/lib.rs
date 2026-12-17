@@ -32,6 +32,7 @@ mod observability;
 mod readiness;
 mod secrets;
 mod terraform;
+mod workbench;
 mod workspace;
 
 use serde::{Deserialize, Serialize};
@@ -461,6 +462,130 @@ async fn config_write(state: State<'_, AppState>, id: String, options: config::O
 async fn compose_check(state: State<'_, AppState>, path: String) -> Result<compose::Check, String> {
     let root = root_of(&state)?;
     tauri::async_runtime::spawn_blocking(move || compose::check(&root, &path)).await.map_err(|e| e.to_string())?
+}
+
+/// Configuration Workbench (M2): preview with 3-way merge, layout profile and multilevel validation.
+#[tauri::command]
+async fn workbench_preview(
+    state: State<'_, AppState>,
+    id: String,
+    options: config::Options,
+    layout_id: Option<String>,
+    custom_pattern: Option<String>,
+    external_dir: Option<String>,
+) -> Result<workbench::WorkbenchPreview, String> {
+    let meta = architecture_meta(&state, &id)?;
+    let (root, project) = with_ws(&state, |ws| Ok((ws.root.clone(), ws.manifest.name.clone())))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        workbench::preview_workbench(
+            &root,
+            &project,
+            &id,
+            &meta,
+            &options,
+            workbench::WorkbenchTarget {
+                layout_id: layout_id.as_deref(),
+                custom_pattern: custom_pattern.as_deref(),
+                external_dir: external_dir.as_deref(),
+            },
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Validates edited draft files across 5 levels and returns `validated_hash` required by `workbench_write`.
+#[tauri::command]
+async fn workbench_validate(
+    state: State<'_, AppState>,
+    target: String,
+    files: Vec<workbench::DraftFile>,
+    run_tools: bool,
+    kube_context: Option<String>,
+) -> Result<workbench::ValidationResult, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || workbench::validate_draft(&root, &target, &files, run_tools, kube_context.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Writes edited draft files after verifying `validated_hash` and conflict guards.
+#[tauri::command]
+async fn workbench_write(
+    state: State<'_, AppState>,
+    target: String,
+    dir: String,
+    files: Vec<workbench::DraftFile>,
+    validated_hash: String,
+    overwrite: Vec<String>,
+    external_dir: Option<String>,
+) -> Result<workbench::WriteDraftResult, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        workbench::write_draft(&root, &target, &dir, &files, &validated_hash, &overwrite, external_dir.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn workbench_layouts(state: State<AppState>) -> Result<Vec<workbench::LayoutSpec>, String> {
+    Ok(workbench::list_layouts(&root_of(&state)?))
+}
+
+#[tauri::command]
+fn workbench_layout_save(state: State<AppState>, layout: workbench::LayoutSpec) -> Result<Vec<workbench::LayoutSpec>, String> {
+    workbench::save_custom_layout(&root_of(&state)?, layout)
+}
+
+#[tauri::command]
+fn workbench_layout_delete(state: State<AppState>, id: String) -> Result<Vec<workbench::LayoutSpec>, String> {
+    workbench::delete_custom_layout(&root_of(&state)?, &id)
+}
+
+#[tauri::command]
+async fn workbench_divergences(
+    state: State<'_, AppState>,
+    id: String,
+    options: config::Options,
+    layout_id: Option<String>,
+    custom_pattern: Option<String>,
+    external_dir: Option<String>,
+) -> Result<workbench::DivergenceReport, String> {
+    let meta = architecture_meta(&state, &id)?;
+    let (root, project) = with_ws(&state, |ws| Ok((ws.root.clone(), ws.manifest.name.clone())))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        workbench::divergences(
+            &root,
+            &project,
+            &id,
+            &meta,
+            &options,
+            workbench::WorkbenchTarget {
+                layout_id: layout_id.as_deref(),
+                custom_pattern: custom_pattern.as_deref(),
+                external_dir: external_dir.as_deref(),
+            },
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn workbench_git_status(state: State<'_, AppState>, external_dir: Option<String>) -> Result<workbench::GitInfo, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || workbench::git_status(&root, external_dir.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn workbench_git_diff(state: State<'_, AppState>, external_dir: Option<String>, file: String) -> Result<String, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || workbench::git_diff(&root, external_dir.as_deref(), &file))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Draft AS-IS view from a Compose file, Kubernetes YAML, a Helm chart folder or a Terraform plan JSON.
@@ -936,6 +1061,15 @@ pub fn run() {
             config_preview,
             config_write,
             compose_check,
+            workbench_preview,
+            workbench_validate,
+            workbench_write,
+            workbench_layouts,
+            workbench_layout_save,
+            workbench_layout_delete,
+            workbench_divergences,
+            workbench_git_status,
+            workbench_git_diff,
             model_import,
             dr_assess,
             drlab_doctor,

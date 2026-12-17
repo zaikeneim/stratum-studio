@@ -98,11 +98,16 @@ Una strategia descrive cosa si protegge, con quale metodo, ogni quanto e per qua
 
 **Esegui validazione** (richiede Docker Desktop in esecuzione) crea container locali senza rete, genera dati sintetici, esegue backup, simula la perdita, ripristina, verifica conteggi, checksum, integrità referenziale, indici e permessi, e misura RPO e RTO. Alla fine i container vengono rimossi e nasce un report `BVR-…` che non si può modificare. Se cambi frequenza, metodo, retention o obiettivi, la verifica diventa *obsoleta* e va ripetuta. La prima esecuzione scarica le immagini `postgres:17` e `mongo:8.0` se mancano.
 
-## Configurazioni dal modello
+## Configurazioni dal modello (Configuration Workbench)
 
-In Architecture Studio, su una vista salvata, **Genera configurazioni** apre il Configuration Studio. Scegli Kubernetes, Helm chart o Docker Compose, indica namespace, registro e tag delle immagini, e controlla l'anteprima: file con stato (nuovo, invariato, da aggiornare, modificato a mano), rilievi della validazione statica, valori ipotizzati, prerequisiti ed elementi non generati. **Scrivi** salva i file in `infrastructure/generated/`, dove si aprono e modificano in Infrastructure Studio. I file non vengono applicati a nessun cluster.
+In Architecture Studio, su una vista salvata, **Genera configurazioni** apre il **Configuration Workbench** (v2.3). Scegli destinazione (`Kubernetes`, `Helm chart`, `Docker Compose`), namespace, registro, tag e **profilo di layout** (`Legacy`, `Simple`, `Helm`, `Kustomize`, `GitOps`, `Terraform`, `Monorepo` o `Personalizzato…`):
+- **Editor Monaco**: modifica i file generati direttamente in anteprima, aggiungi nuovi file (`+ File`), rinomina, escludi o ripristina il contenuto generato. La validazione multilivello (L1–L5) gira in tempo reale sul contenuto **modificato**; il salvataggio verifica lato Rust l'hash della bozza validata (`validated_hash`).
+- **Diff & Merge 3-vie**: quando un file su disco è stato modificato a mano e il modello cambia, il merge a tre versioni (BASE / LOCAL / GENERATED) mostra le differenze affiancate in Monaco e permette di accettare il locale, il generato o applicare il merge 3-vie (anche sui template Go di Helm).
+- **Validazione (L1–L5)**: sintassi, schema, semantica (`targetPort`, riferimenti, quantità risorse), tool CLI ufficiali su richiesta (`helm lint`, `helm template`, `kubectl --dry-run=client`, `docker compose config`, più `--dry-run=server` solo con contesto esplicito) e policy/segreti.
+- **Layout Designer e cartelle esterne**: personalizza i percorsi con variabili (`${project}`, `${application}`, `${technology}`, `${environment}`, `${namespace}`, `${architecture}`, `${release}`), salva template nel workspace o scrivi verso un repository esterno autorizzato.
+- **Divergenze & Git (sola lettura)**: confronta modello e disco, scegli *Mantieni architettura*, *Mantieni configurazione*, *Riconcilia* o *Importa modifiche supportate*, e ispeziona branch, file modificati, diff e cronologia Git senza eseguire commit o push automatici.
 
-Le credenziali non compaiono mai: su Kubernetes servono Secret `<nome>-credentials` creati da te, in Compose le variabili del file `.env` accanto a `compose.yaml` (non metterlo nel workspace). Se cambi a mano un file generato, alla rigenerazione appare come *Modificato a mano* con le righe diverse: lo sovrascrivi solo spuntandolo.
+Le credenziali non compaiono mai: su Kubernetes servono Secret `<nome>-credentials` creati da te, in Compose le variabili del file `.env` accanto a `compose.yaml` (non metterlo nel workspace). Stratum non applica mai le configurazioni ai cluster.
 
 **Importa…** crea una vista AS-IS da un Compose, un YAML Kubernetes, la cartella di un chart Helm o un plan Terraform in JSON. Il file resta dov'è. La bozza si apre nell'editor: rivedila e salvala. Le dipendenze configurate fuori dai file (variabili da Secret, service mesh, DNS esterni) non vengono dedotte.
 

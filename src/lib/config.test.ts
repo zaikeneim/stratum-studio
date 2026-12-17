@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultOptions, lineDiff, slug, toWrite, type Generation } from "./config";
+import { activeDraftFiles, defaultOptions, languageForConfigPath, lineDiff, slug, toWrite, workbenchToWrite, type Generation, type WorkbenchFile } from "./config";
 
 describe("configuration helpers", () => {
   it("slugs like the backend", () => {
@@ -16,5 +16,25 @@ describe("configuration helpers", () => {
   });
   it("diffs lines with multiplicity", () => {
     expect(lineDiff("a\nb\nb\nc", "a\nb\nd")).toEqual({ removed: ["b", "c"], added: ["d"] });
+  });
+  it("detects Monaco languages and builds active edited/renamed/excluded draft sets", () => {
+    expect(languageForConfigPath("app/Dockerfile")).toBe("dockerfile");
+    expect(languageForConfigPath("charts/app/templates/api.yaml")).toBe("yaml");
+    expect(languageForConfigPath("infra/main.tf")).toBe("hcl");
+    expect(languageForConfigPath("scripts/deploy.ps1")).toBe("powershell");
+
+    const base: WorkbenchFile[] = [
+      { path: "dir/a.yaml", text: "old", status: "unchanged", merge_status: "no-change", conflicts: 0 },
+      { path: "dir/b.yaml", text: "gen", status: "conflict", merge_status: "conflict", conflicts: 1, current: "loc" },
+      { path: "dir/c.yaml", text: "new", status: "new", merge_status: "generated-only", conflicts: 0 },
+    ];
+    const drafts = activeDraftFiles(base, { "dir/a.yaml": "edited" }, new Set(["dir/c.yaml"]), [{ path: "dir/extra.yaml", text: "x" }], { "dir/a.yaml": "dir/a-custom.yaml" });
+    expect(drafts).toEqual([
+      { path: "dir/a-custom.yaml", text: "edited" },
+      { path: "dir/b.yaml", text: "gen" },
+      { path: "dir/extra.yaml", text: "x" },
+    ]);
+    const pending = workbenchToWrite(base, { "dir/a.yaml": "edited" }, new Set(["dir/c.yaml"]), [{ path: "dir/extra.yaml", text: "x" }], []);
+    expect(pending.map((p) => p.path)).toEqual(["dir/a.yaml", "dir/extra.yaml"]);
   });
 });

@@ -3,7 +3,7 @@ import type { ImportTemplateSpec } from "./components/ImportDialog";
 import type { Assessment, DrDoctor } from "./lib/dr";
 import type { BundleRequest, BundleResult, CoverageRow, MigrationAssessment, ReadinessEvaluation, SloAssessment } from "./lib/v17";
 import type { ValidationSummary, VlabDoctor, VlabRequest, VlabScenario, VlabTargets } from "./lib/vlab";
-import type { ComposeCheck, ConfigOptions, Generation, ImportDraft, ImportKind } from "./lib/config";
+import type { ComposeCheck, ConfigOptions, DivergenceReport, DraftFile, Generation, GitInfo, ImportDraft, ImportKind, LayoutSpec, ValidationResult, WorkbenchPreview, WriteDraftResult } from "./lib/config";
 import { invoke } from "@tauri-apps/api/core";
 import type { ArchitectureMeta, Comparison, Finding, PaletteCategory, Promotion } from "./lib/architecture";
 import type { Analysis, Listing, TemplateInfo } from "./lib/infra";
@@ -36,6 +36,19 @@ export const api = {
   configPreview: (id: string, options: ConfigOptions) => invoke<Generation>("config_preview", { id, options }),
   configWrite: (id: string, options: ConfigOptions, overwrite: string[]) => invoke<string[]>("config_write", { id, options, overwrite }),
   composeCheck: (path: string) => invoke<ComposeCheck>("compose_check", { path }),
+  workbenchPreview: (id: string, options: ConfigOptions, layoutId?: string | null, customPattern?: string | null, externalDir?: string | null) =>
+    invoke<WorkbenchPreview>("workbench_preview", { id, options, layoutId: layoutId ?? null, customPattern: customPattern ?? null, externalDir: externalDir ?? null }),
+  workbenchValidate: (target: string, files: DraftFile[], runTools: boolean, kubeContext?: string | null) =>
+    invoke<ValidationResult>("workbench_validate", { target, files, runTools, kubeContext: kubeContext ?? null }),
+  workbenchWrite: (target: string, dir: string, files: DraftFile[], validatedHash: string, overwrite: string[], externalDir?: string | null) =>
+    invoke<WriteDraftResult>("workbench_write", { target, dir, files, validatedHash, overwrite, externalDir: externalDir ?? null }),
+  workbenchLayouts: () => invoke<LayoutSpec[]>("workbench_layouts"),
+  workbenchLayoutSave: (layout: LayoutSpec) => invoke<LayoutSpec[]>("workbench_layout_save", { layout }),
+  workbenchLayoutDelete: (id: string) => invoke<LayoutSpec[]>("workbench_layout_delete", { id }),
+  workbenchDivergences: (id: string, options: ConfigOptions, layoutId?: string | null, customPattern?: string | null, externalDir?: string | null) =>
+    invoke<DivergenceReport>("workbench_divergences", { id, options, layoutId: layoutId ?? null, customPattern: customPattern ?? null, externalDir: externalDir ?? null }),
+  workbenchGitStatus: (externalDir?: string | null) => invoke<GitInfo>("workbench_git_status", { externalDir: externalDir ?? null }),
+  workbenchGitDiff: (file: string, externalDir?: string | null) => invoke<string>("workbench_git_diff", { file, externalDir: externalDir ?? null }),
   modelImport: (kind: ImportKind, path: string, environment: string) => invoke<ImportDraft>("model_import", { kind, path, environment }),
   drAssess: (today: string) => invoke<Record<string, Assessment>>("dr_assess", { today }),
   drlabDoctor: () => invoke<DrDoctor>("drlab_doctor"),
