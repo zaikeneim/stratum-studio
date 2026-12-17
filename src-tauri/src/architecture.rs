@@ -30,7 +30,42 @@ struct Graph {
     promoted_on: Option<String>,
     nodes: Vec<Node>,
     relationships: Vec<Relationship>,
+    /// Boundaries that contain elements (cloud, region, cluster, namespace…). Optional: older views have none.
+    #[serde(default)]
+    groups: Vec<Group>,
 }
+
+/// A boundary on the diagram. Membership is logical placement (a Pod's namespace), stored on the
+/// node as `group`; scheduling and control stay relationships. Positions are absolute, like nodes.
+#[derive(Debug, Deserialize, Serialize)]
+struct Group {
+    id: String,
+    name: String,
+    kind: String,
+    #[serde(default)]
+    parent: Option<String>,
+    position: Position,
+    width: f64,
+    height: f64,
+    #[serde(default)]
+    collapsed: Option<bool>,
+}
+
+/// Group kinds and the kinds each may sit in. A group without a parent is always allowed;
+/// `boundary` (security or generic boundary) fits anywhere and holds anything.
+pub const GROUP_KINDS: &[(&str, &[&str])] = &[
+    ("cloud", &[]),
+    ("region", &["cloud"]),
+    ("zone", &["region"]),
+    ("vpc", &["cloud", "region"]),
+    ("subnet", &["vpc", "zone"]),
+    ("cluster", &["cloud", "region", "zone", "vpc", "subnet"]),
+    ("node_group", &["cluster"]),
+    ("worker_node", &["node_group", "cluster", "subnet", "zone"]),
+    ("namespace", &["cluster"]),
+    ("boundary", &["cloud", "region", "zone", "vpc", "subnet", "cluster", "node_group", "worker_node", "namespace", "boundary"]),
+];
+const MAX_GROUP_DEPTH: usize = 8;
 
 #[derive(Debug, Deserialize, Serialize)]
 struct Node {
@@ -55,6 +90,9 @@ struct Node {
     width: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     height: Option<f64>,
+    /// Innermost group holding the element.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    group: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -96,16 +134,27 @@ struct Relationship {
     encrypted: Option<bool>,
     #[serde(default)]
     criticality: Option<String>,
+    #[serde(default)]
+    environment: Option<String>,
+    #[serde(default)]
+    evidence: Option<String>,
+    #[serde(default)]
+    note: Option<String>,
 }
 
 /// Typed relationships (SPEC §4.13). Direction: the source uses or depends on the target.
 pub const RELATION_KINDS: &[&str] = &[
     "http", "tcp", "database", "messaging", "streaming", "replication", "backup", "monitoring",
     "authentication", "secret", "deployment", "storage", "routing", "dependency", "containment", "management",
+    "controls", "schedules", "reads", "writes", "publishes", "consumes", "authorization", "telemetry", "logs",
+    "restores_from", "fails_over_to", "trusts",
 ];
+/// Where a relationship comes from (TS `RelationEvidence`).
+pub const RELATION_EVIDENCE: &[&str] = &["declared", "imported", "discovered", "verified"];
 pub const BRANCH_STATUS: &[&str] = &["active", "archived", "rejected", "promoted"];
 /// Kinds whose traffic carries data or credentials: an explicitly unencrypted link is a finding.
-const SENSITIVE_KINDS: &[&str] = &["http", "tcp", "database", "messaging", "streaming", "replication", "authentication", "secret", "storage"];
+const SENSITIVE_KINDS: &[&str] = &["http", "tcp", "database", "messaging", "streaming", "replication", "authentication", "secret", "storage",
+    "reads", "writes", "publishes", "consumes", "authorization", "logs"];
 
 fn short_text(s: &Option<String>) -> bool {
     s.as_ref().is_none_or(|s| s.chars().count() <= 100 && !s.chars().any(char::is_control))
@@ -156,11 +205,16 @@ pub fn validate(meta: &Value) -> Vec<String> {
     if graph.nodes.len() > 500 || graph.relationships.len() > 2000 {
         errors.push("limite per vista: 500 nodi, 2000 relazioni".into());
     }
+    errors.extend(validate_groups(&graph.groups));
+    let group_ids: HashSet<&str> = graph.groups.iter().map(|g| g.id.as_str()).collect();
     let mut ids = HashSet::new();
     for node in &graph.nodes {
         let prefix = format!("nodes.{}", node.id);
-        if !crate::edit::safe_id(&node.id) || !ids.insert(node.id.as_str()) {
+        if !crate::edit::safe_id(&node.id) || !ids.insert(node.id.as_str()) || group_ids.contains(node.id.as_str()) {
             errors.push(format!("{prefix}: id non valido o duplicato"));
+        }
+        if node.group.as_ref().is_some_and(|g| !group_ids.contains(g.as_str())) {
+            errors.push(format!("{prefix}.group inesistente"));
         }
         if node.name.trim().is_empty() {
             errors.push(format!("{prefix}.name obbligatorio"));
@@ -221,6 +275,61 @@ pub fn validate(meta: &Value) -> Vec<String> {
         }
         if edge.criticality.as_ref().is_some_and(|c| !doc::CRITICALITY.contains(&c.as_str())) {
             errors.push(format!("relationships.{}.criticality non valida", edge.id));
+        }
+        if edge.environment.as_ref().is_some_and(|e| !doc::ENVIRONMENTS.contains(&e.as_str())) {
+            errors.push(format!("relationships.{}.environment non valido", edge.id));
+        }
+        if edge.evidence.as_ref().is_some_and(|e| !RELATION_EVIDENCE.contains(&e.as_str())) {
+            errors.push(format!("relationships.{}.evidence non valida", edge.id));
+        }
+        if edge.note.as_ref().is_some_and(|n| n.chars().count() > 500) {
+            errors.push(format!("relationships.{}.note al massimo 500 caratteri", edge.id));
+        }
+    }
+    errors
+}
+
+fn validate_groups(groups: &[Group]) -> Vec<String> {
+    let mut errors = Vec::new();
+    if groups.len() > 100 {
+        errors.push("limite per vista: 100 gruppi".into());
+    }
+    let mut seen = HashSet::new();
+    let by_id: std::collections::HashMap<&str, &Group> = groups.iter().map(|g| (g.id.as_str(), g)).collect();
+    for g in groups {
+        let prefix = format!("groups.{}", g.id);
+        if !crate::edit::safe_id(&g.id) || !seen.insert(g.id.as_str()) {
+            errors.push(format!("{prefix}: id non valido o duplicato"));
+        }
+        if g.name.trim().is_empty() || g.name.chars().count() > 100 {
+            errors.push(format!("{prefix}.name obbligatorio, al massimo 100 caratteri"));
+        }
+        let Some((_, parents)) = GROUP_KINDS.iter().find(|(k, _)| *k == g.kind) else {
+            errors.push(format!("{prefix}.kind non valido"));
+            continue;
+        };
+        if ![g.position.x, g.position.y].iter().all(|v| v.is_finite() && v.abs() <= 100_000.0)
+            || !(200.0..=6000.0).contains(&g.width) || !(120.0..=6000.0).contains(&g.height) {
+            errors.push(format!("{prefix}: posizione o dimensioni fuori limite (200–6000 × 120–6000)"));
+        }
+        let Some(parent) = &g.parent else { continue };
+        match by_id.get(parent.as_str()) {
+            None => errors.push(format!("{prefix}.parent inesistente")),
+            Some(p) if !parents.contains(&p.kind.as_str()) => {
+                errors.push(format!("{prefix}: un gruppo {} non può stare in un gruppo {}", g.kind, p.kind));
+            }
+            Some(_) => {
+                // Walk up: a cycle or an over-deep chain both stop the walk.
+                let mut current = g;
+                for depth in 0.. {
+                    let Some(up) = current.parent.as_deref().and_then(|id| by_id.get(id)) else { break };
+                    if up.id == g.id || depth >= MAX_GROUP_DEPTH {
+                        errors.push(format!("{prefix}: ciclo o annidamento oltre {MAX_GROUP_DEPTH} livelli"));
+                        break;
+                    }
+                    current = up;
+                }
+            }
         }
     }
     errors
@@ -397,15 +506,16 @@ pub fn compare(index: &Index, id: &str) -> Result<Comparison, String> {
 
 fn diff(before: &doc::Doc, after: &doc::Doc) -> Vec<Change> {
     let mut changes = Vec::new();
-    for (field, scope) in [("nodes", "node"), ("relationships", "relationship")] {
+    for (field, scope) in [("groups", "group"), ("nodes", "node"), ("relationships", "relationship")] {
         let collect = |meta: &Value| -> BTreeMap<String, Value> {
             meta[field].as_array().into_iter().flatten().map(|v| {
                 let mut value = v.clone();
-                if field == "nodes" {
+                // Placement, size and folding are layout, not design.
+                if field != "relationships" {
                     let obj = value.as_object_mut().unwrap();
-                    obj.remove("position");
-                    obj.remove("width");
-                    obj.remove("height");
+                    for layout in ["position", "width", "height", "collapsed"] {
+                        obj.remove(layout);
+                    }
                 }
                 (v["id"].as_str().unwrap().to_string(), value)
             }).collect()
@@ -425,7 +535,7 @@ fn diff(before: &doc::Doc, after: &doc::Doc) -> Vec<Change> {
     }
     let context = |d: &doc::Doc| {
         let mut meta = d.meta.clone();
-        for field in ["id", "kind", "title", "scenario", "baseline", "nodes", "relationships", "snapshot_of", "snapshot_date",
+        for field in ["id", "kind", "title", "scenario", "baseline", "nodes", "relationships", "groups", "snapshot_of", "snapshot_date",
             "branch_status", "implemented_on", "verified_on", "promoted_from", "promoted_on", "revision"] {
             meta.as_object_mut().unwrap().remove(field);
         }
@@ -709,7 +819,14 @@ mod tests {
         m["nodes"].as_array_mut().unwrap().push(api);
         m["relationships"] = json!([{"id":"sql", "source":"api", "target":"db", "label":"SQL", "kind":"database", "port":5432, "encrypted":false, "criticality":"critical"}]);
         assert!(validate(&m).is_empty(), "{:?}", validate(&m));
-        for (field, value) in [("kind", json!("telepathy")), ("port", json!(70000)), ("criticality", json!("huge")), ("protocol", json!("x".repeat(101)))] {
+        // Extended semantics (Stratum 3.0 §11.8): kind, environment, provenance and note are validated.
+        let mut rich = m.clone();
+        for (field, value) in [("kind", json!("writes")), ("environment", json!("prod")), ("evidence", json!("discovered")), ("note", json!("Solo in scrittura"))] {
+            rich["relationships"][0][field] = value;
+        }
+        assert!(validate(&rich).is_empty(), "{:?}", validate(&rich));
+        for (field, value) in [("kind", json!("telepathy")), ("port", json!(70000)), ("criticality", json!("huge")), ("protocol", json!("x".repeat(101))),
+            ("environment", json!("moon")), ("evidence", json!("rumour")), ("note", json!("x".repeat(501)))] {
             let mut bad = m.clone(); bad["relationships"][0][field] = value;
             assert!(!validate(&bad).is_empty(), "{field}");
         }
@@ -847,5 +964,52 @@ mod tests {
         a["nodes"][0]["width"] = json!(260);
         a["nodes"][0]["height"] = json!(900);
         assert!(validate(&a).iter().any(|e| e.contains("height")));
+    }
+
+    fn grouped() -> Value {
+        let mut a = graph();
+        a["groups"] = json!([
+            {"id":"aws", "name":"AWS", "kind":"cloud", "position":{"x":-40,"y":-80}, "width":900, "height":600},
+            {"id":"eks", "name":"EKS prod", "kind":"cluster", "parent":"aws", "position":{"x":-20,"y":-50}, "width":700, "height":400},
+            {"id":"ns", "name":"orders", "kind":"namespace", "parent":"eks", "position":{"x":0,"y":-20}, "width":400, "height":200}]);
+        a["nodes"][0]["group"] = json!("ns");
+        a
+    }
+
+    #[test]
+    fn groups_nest_by_kind_without_cycles() {
+        let a = grouped();
+        assert!(validate(&a).is_empty(), "{:?}", validate(&a));
+        // A namespace lives in a cluster, never directly in a cloud.
+        let mut wrong = grouped(); wrong["groups"][2]["parent"] = json!("aws");
+        assert!(validate(&wrong).iter().any(|e| e.contains("namespace non può stare in un gruppo cloud")));
+        let mut cycle = grouped(); cycle["groups"][0]["kind"] = json!("boundary"); cycle["groups"][0]["parent"] = json!("ns");
+        cycle["groups"][2]["kind"] = json!("boundary"); cycle["groups"][1]["kind"] = json!("boundary");
+        assert!(validate(&cycle).iter().any(|e| e.contains("ciclo")));
+        let mut missing = grouped(); missing["nodes"][0]["group"] = json!("nowhere");
+        assert!(validate(&missing).iter().any(|e| e.contains("group inesistente")));
+        let mut clash = grouped(); clash["groups"][2]["id"] = json!("db"); clash["nodes"][0]["group"] = json!("db");
+        assert!(validate(&clash).iter().any(|e| e.contains("id non valido o duplicato")));
+        let mut tiny = grouped(); tiny["groups"][0]["width"] = json!(10);
+        assert!(validate(&tiny).iter().any(|e| e.contains("dimensioni")));
+        let mut kind = grouped(); kind["groups"][0]["kind"] = json!("galaxy");
+        assert!(validate(&kind).iter().any(|e| e.contains("kind non valido")));
+    }
+
+    #[test]
+    fn moving_or_folding_a_group_is_layout_but_regrouping_is_a_change() {
+        let before = doc::from_meta("", grouped(), String::new()).unwrap();
+        let mut moved = grouped();
+        moved["groups"][1]["position"] = json!({"x": 300, "y": 300});
+        moved["groups"][1]["collapsed"] = json!(true);
+        moved["groups"][1]["width"] = json!(800);
+        assert!(diff(&before, &doc::from_meta("", moved, String::new()).unwrap()).is_empty());
+        let mut regrouped = grouped();
+        regrouped["nodes"][0]["group"] = json!("eks");
+        regrouped["groups"][2]["name"] = json!("payments");
+        let changes = diff(&before, &doc::from_meta("", regrouped, String::new()).unwrap());
+        assert!(changes.iter().any(|c| c.scope == "node" && c.fields == ["group"]), "{changes:?}");
+        assert!(changes.iter().any(|c| c.scope == "group" && c.id == "ns" && c.fields == ["name"]), "{changes:?}");
+        assert!(!changes.iter().any(|c| c.scope == "architecture"));
     }
 }

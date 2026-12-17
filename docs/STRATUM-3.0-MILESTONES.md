@@ -65,6 +65,29 @@ Requisito implementato, modello dati definito, persistenza funzionante, UI utili
 
 ---
 
+## 1.7 Coordinamento tra agenti
+
+Più agenti possono lavorare in parallelo. Regole:
+
+- **Una milestone, un agente, un branch, una cartella.** Ogni agente lavora in un proprio `git worktree` (es. `../stratum-m11`), mai nello stesso checkout di un altro agente: cambiare branch o modificare file condivisi in un checkout comune corrompe il lavoro altrui.
+- **Assegnazioni correnti** (aggiornare qui quando cambiano):
+
+| Milestone | Agente | Branch | Cartella | Base |
+|---|---|---|---|---|
+| M1.1 (WP-1.7–1.9) | Claude Code | `feature/architecture-hierarchy` | `../stratum-m11` | `feature/architecture-canvas-ux` (`090575f`) |
+| M2 | Codex | `feature/configuration-workbench` | `stratum/` | `feature/architecture-canvas-ux` (`090575f`) — chiusa, su `main` (`6ea18e5`, v2.3.0) |
+| M3 | Codex | `feature/technology-packs` | `stratum/` | `main` (`6ea18e5`) |
+| M4, solo WP-4.1 (stato di avanzamento) e WP-4.7 | Claude Code | `feature/knowledge-center` | `../stratum-m4` | `main` (`6ea18e5`) |
+
+- **M4 diviso per dipendenza:** M3 sposta `content/` in `content/packs/` e modifica `knowledge.rs`, `palette.rs`, `commands.rs`. Finché M3 non è su `main`, M4 non tocca né `content/` né quei moduli: WP-4.1 lavora sullo stato di avanzamento salvato nel workspace (modulo e componenti nuovi), WP-4.7 sopra di esso. WP-4.2–4.6 (contenuti, glossario contestuale, Quick Reference, Documentation Hub, validation pipeline) partono dopo il merge di M3, sulla nuova struttura dei pack.
+- **M1.1 allineata a `main`:** `feature/architecture-hierarchy` contiene il merge di `main` (v2.3.0) con i conflitti risolti; l'ADR dei gruppi è **AD-026** (AD-024 è di M2, AD-025 di M3).
+| 2026-12-17 | M1.1 allineata a M3 + correzioni (`d69ef48`); palette da 99 a 101 componenti (ReplicaSet, EndpointSlice nel pack kubernetes) | Committato su `feature/architecture-hierarchy` | Vitest 97/97, `clippy -D warnings` 0, `cargo test --lib` 149/149 (6 ignorati), suite desktop 78/78 |
+
+- **Suite desktop condivisa:** usa la porta CDP 9228; lo script si rifiuta di partire se è occupata. Se è occupata, aspettare che l'altra esecuzione finisca, non terminarla.
+- **File ad alto rischio di conflitto** (toccati da quasi ogni milestone): `CHANGELOG.md`, `docs/FEATURE_MATRIX.md`, questo piano, `src/App.tsx`, `src/components/Sidebar.tsx`, `src/index.css`, file di versione. Modifiche piccole e localizzate; al merge si risolvono a mano.
+- **Versione:** solo l'agente che chiude una milestone aggiorna la versione, e solo dopo aver integrato le milestone chiuse prima di lui.
+- **M1.1 senza bump:** M1.1 completa M1 in parallelo a M2, che ha già la 2.3.0. Per non far collidere i numeri, M1.1 resta in `[Unreleased]` del CHANGELOG e il report è `docs/VERIFICATION-M1.1.md`; la versione la assegna la prima milestone che si chiude dopo il merge di M1.1 su `main` (presumibilmente M3, 2.4.0).
+
 ## 2. Vincoli non negoziabili (estratti dalla SPEC e dalla storia del progetto)
 
 - Local-first, offline per le funzioni principali, nessuna dipendenza da servizi AI o cloud proprietari (§1.3).
@@ -127,6 +150,7 @@ Le release della SPEC (§35) sono rinumerate di una minor perché la 2.1.0 è gi
 | Milestone | Release SPEC | Versione alla chiusura | Branch | Dipende da | Stato |
 |---|---|---|---|---|---|
 | **M1** UX & Architecture Foundation | 2.1 | 2.2.0 | `feature/architecture-canvas-ux` | — | Done (WP-1.1–1.6; WP-1.7–1.9 in M1.1) |
+| **M1.1** Gerarchie, relazioni, Command Palette | 2.1 | nessun bump: confluisce nella prossima release (vedi §1.7) | `feature/architecture-hierarchy` | M1 | Done (WP-1.7–1.9) |
 | **M2** Configuration Workbench | 2.2 | 2.3.0 | `feature/configuration-workbench` | M1 (WP-1.1) | Done |
 | **M3** Technology Pack Foundation | 2.3 | 2.4.0 | `feature/technology-packs` | — | Done |
 | **M4** Operational Knowledge | 2.4 | 2.5.0 | `feature/knowledge-center` | M3 | Not started |
@@ -181,18 +205,23 @@ Criterio di milestone (§35): l'utente modifica agevolmente l'architettura del l
 - Fatto: token semantici `--st-*` estesi a tutta l'UI e al canvas (`src/index.css`, `:root` e `html.dark`), libreria icone `lucide-react` (D-03, AD-023), focus visibile globale (`:focus-visible`), `prefers-reduced-motion` globale, menu WAI-ARIA con navigazione a frecce, primitivi comuni (`src/components/Ui.tsx`: `Breadcrumb`, `EmptyState`, `LoadingState`, `ErrorState`, `ResizeHandle`).
 - Test: `tests/desktop/m1-ux-accessibility.spec.ts` (audit automatico del contrasto WCAG 2.2 AA su tutte le 18 aree in tema chiaro e scuro + verifica zoom 125%/150%).
 
-**WP-1.7 · Gerarchie e contenitori** — P1 — §11.6, §11.10 — **Not started (spostato in M1.1)**
+**WP-1.7 · Gerarchie e contenitori** — P1 — §11.6, §11.10 — **Done (M1.1)**
+- Fatto: `groups` nel frontmatter (AD-026), 10 tipi con regole di annidamento, wrap della selezione, drag dentro/fuori, collapse con relazioni riassunte, ELK `INCLUDE_CHILDREN`, blast radius del gruppo, export SVG, diff semantico, pannelli editor e vista. Test: `architecture.rs` (2), `diagram.rs` (1), Vitest «groups and containers» (6), `tests/desktop/m11-groups.spec.ts` (2).
+- Differenza dal disegno iniziale: l'appartenenza è `group` sul nodo e `parent` sul gruppo (non `parent` sul nodo); il contenimento Kubernetes usa gruppi `namespace`, il controllo e lo scheduling usano le relazioni di WP-1.8.
 - Scopo: gruppi annidati (Cloud, Region, AZ, VPC, Subnet, Cluster, Namespace, Node group, Worker node, Security boundary), collapse/expand, drag tra gruppi, layout gerarchico ELK.
 - Modello: `parent` sul nodo per il contenimento **logico** (namespace); relazioni distinte per *controlled by*, *scheduled on* (fisico), così da non confondere i tre legami del Pod (§11.6).
 - File: `architecture.rs` (validazione: parent esistente, nessun ciclo, compatibilità tipo/contenitore), `lib/architecture.ts`, `ArchitectureCanvas.tsx` (sub-flow XYFlow `parentId`), `diagram.rs` (export).
 - Accettazione: i gruppi persistono, si comprimono, ELK li dispone; il blast radius segue il contenimento; workspace v2.x si aprono senza migrazione distruttiva.
 
-**WP-1.8 · Relazioni semantiche estese e legenda** — P1 — §11.8, §11.9, §11.10 — **Partial (completamento spostato in M1.1)**
+**WP-1.8 · Relazioni semantiche estese e legenda** — P1 — §11.8, §11.9, §11.10 — **Done (M1.1)**
+- Chiusura M1.1: 12 tipi nuovi (28 in totale), campi `environment`/`evidence`/`note` validati in Rust, legenda con livelli nascondibili, modello *Workload Kubernetes*, componenti `k8s-replicaset` e `k8s-endpointslice`. Test: `architecture.rs`, `config.rs` (`links_that_are_not_calls_create_no_connection_settings`), Vitest «extended relationship semantics» (2), `tests/desktop/m11-relations.spec.ts` (1).
 - Fatto: 16 tipi incluso contenimento e gestione (AD-021).
 - Manca: *controls*, *schedules*, *reads/writes*, *publishes/consumes*, *authorizes*, *pushes telemetry*, *sends logs*, *restores from*, *fails over to*, *trusts*; campi *environment*, *source evidence*, *note*; legenda configurabile con livelli nascondibili; template Kubernetes corretti (Deployment → ReplicaSet → Pod; Service → EndpointSlice → Pod).
 - Vincolo: nuovi tipi retro-compatibili; aggiornare `RELATION_KINDS` (Rust), `RELATION_LABEL`, `NON_PROPAGATING` (TS) e `NOT_PROPAGATING` (`config.rs`) insieme, con test sul blast radius.
 
-**WP-1.9 · Command Palette** — P1 — §5.5 — **Not started (spostato in M1.1)**
+**WP-1.9 · Command Palette** — P1 — §5.5 — **Done (M1.1)**
+- Fatto: `SearchPalette.tsx` con azioni (sezioni, crea, importa, backup, tema), recenti, filtri per tipo, fuzzy sulle azioni (`src/lib/palette.ts`), acronimi e sinonimi nella query FTS5 (`index.rs`, `SYNONYMS`). Test: `index.rs` (1), Vitest `palette.test.ts` (2), `tests/desktop/m11-palette.spec.ts` (1).
+- Rinviato a M3/M4: indicizzazione di tecnologie, comandi e sintomi nella palette.
 - Scopo: evolvere `SearchPalette.tsx` (Ctrl+K) in palette con azioni (apri sezione, crea elemento, recenti), ricerca fuzzy, sinonimi e acronimi, filtri per tipo.
 - Dipende in parte da M3/M4 (indicizzazione di tecnologie, comandi, sintomi).
 
@@ -378,14 +407,14 @@ Test di milestone: E2E-001, E2E-014, E2E-018, E2E-019, E2E-020 e intera §38 SPE
 | §5.1 | Navigazione raggruppata | P0 | WP-1.5 | Done (Overview → WP-8.3) |
 | §5.2–5.3 | Design system, WCAG 2.2 AA | P0 | WP-1.6, WP-1.1 | Done |
 | §5.4 | Personalizzazione | P2 | WP-1.5 | Done |
-| §5.5 | Command Palette | P1 | WP-1.9 | Not started (M1.1) |
+| §5.5 | Command Palette | P1 | WP-1.9 | Done (M1.1); tecnologie/comandi/sintomi con M3/M4 |
 | §6 | Technology Pack, Catalog, Builder, sicurezza | P1/P2 | WP-3.1–3.6 | Done |
 | §7 | Knowledge Center, Technology Dashboard, accesso contestuale | P1 | WP-4.1, WP-3.4, WP-1.3 | Partial (Technology Dashboard Done; accesso contestuale/Diátaxis in M4) |
 | §8 | Academy 3.0 | P1 | WP-4.1, WP-4.2, WP-4.7 | Partial (Academy integrata, 33 lezioni) |
 | §9 | Glossario | P1 | WP-4.2, WP-4.3 | Partial (31 termini) |
 | §10 | Quick Reference, Documentation Hub | P1 | WP-4.4, WP-4.5 | Not started |
 | §11.1–11.5 | Canvas: nomi, nodo, editing | P0 | WP-1.1–1.4 | Done |
-| §11.6–11.10 | Gerarchie, livelli, semantica, legenda | P1 | WP-1.7, WP-1.8 | Not started / Partial |
+| §11.6–11.10 | Gerarchie, livelli, semantica, legenda | P1 | WP-1.7, WP-1.8 | Done (M1.1); livelli L0–L5 e drill-down non pianificati |
 | §11.11 | Palette avanzata | P2 | WP-1.3 (drag&drop), WP-3.3 | Not started |
 | §11.12–11.13 | AS-IS/TO-BE, review | P1 | esistente; estensioni in WP-7.4 | Partial |
 | §12 | Configuration Workbench | P0/P1 | WP-2.1–2.3, WP-2.5 | Done |
@@ -445,3 +474,5 @@ Aggiungere una riga a ogni chiusura di WP o milestone. Evidenze verificabili (co
 | 2026-12-17 | **M2 chiuso (v2.3.0)** — WP-2.1..WP-2.6 Done | Integrato su `main` + tag `v2.3.0` | `6ea18e5`; `tsc` 0, Vitest 85/85, `clippy -D warnings` 0, `cargo test --lib` 139/139, suite desktop 72/72 (`docs/VERIFICATION-v2.3.0.md`) |
 | 2026-12-17 | **M3 chiuso (v2.4.0)** — WP-3.1..WP-3.6 Done | Committato su `feature/technology-packs` | `tsc` 0, Vitest 87/87, `clippy -D warnings` 0, `cargo test --lib` 143/143, suite desktop 74/74 (`docs/VERIFICATION-v2.4.0.md`) |
 | 2026-12-17 | Revisione di M3: correzioni (integrità onesta, cronologia nei backup, registro in cache, componenti dei soli pack attivi, SHA-256, export) | Committato su `feature/technology-packs-hardening` (base `adf509a`) | Vitest 87/87, `clippy -D warnings` 0, `cargo test --lib` 144/144 (6 ignorati), suite desktop 74/74 |
+| 2026-12-17 | **M1.1 chiuso** — WP-1.7, WP-1.8, WP-1.9 Done (nessun bump) | Committato su `feature/architecture-hierarchy` | `tsc` 0, Vitest 94/94, `clippy -D warnings` 0, `cargo test --lib` 139/139 (6 ignorati), suite desktop 73/73 (`docs/VERIFICATION-M1.1.md`) |
+| 2026-12-17 | M1.1 allineata a `main` (v2.3.0, merge di `6ea18e5`) | Committato su `feature/architecture-hierarchy` | Vitest 95/95, `clippy -D warnings` 0, `cargo test --lib` 144/144 (6 ignorati), suite desktop 76/76 |

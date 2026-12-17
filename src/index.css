@@ -62,6 +62,10 @@ html.st-compact header { padding-top: 0.5rem; padding-bottom: 0.5rem; }
   --st-edge-label-bg: var(--st-surface);
   --st-edge-label-text: var(--st-text-secondary);
   --st-badge-bg: var(--st-surface-subtle);
+  /* Groups (cloud, cluster, namespace…): a tinted area under the elements, dashed edge, readable title. */
+  --st-group-bg: rgba(15, 118, 110, 0.05);
+  --st-group-border: #5f8f8a;
+  --st-group-title: #134e4a;
 }
 
 html.dark {
@@ -109,6 +113,9 @@ html.dark {
   --st-edge-label-bg: var(--st-surface);
   --st-edge-label-text: var(--st-text);
   --st-badge-bg: #292524;
+  --st-group-bg: rgba(45, 212, 191, 0.06);
+  --st-group-border: #4b8f86;
+  --st-group-title: #99f6e4;
 }
 
 /* WCAG 2.2 AA focus visibility and reduced motion (SPEC §5.3). */
@@ -211,3 +218,8 @@ html.dark .text-sky-900 { color: var(--st-info-text); }
 html.dark .bg-teal-100 { background-color: var(--st-accent-bg); }
 html.dark .react-flow { background-color: var(--st-surface-subtle); }
 html.dark .react-flow__controls button { background-color: var(--st-surface); color: var(--st-text); border-color: var(--st-border-strong); }
+
+/* Group boxes on the architecture canvas. */
+.st-group { background: var(--st-group-bg); border: 2px dashed var(--st-group-border); border-radius: 10px; }
+.st-group-title { color: var(--st-group-title); }
+.st-legend { background: var(--st-node-bg); color: var(--st-node-text); border-color: var(--st-node-border); }

@@ -22,7 +22,7 @@ use std::path::Path;
 pub const TARGETS: &[&str] = &["kubernetes", "helm", "compose"];
 const HASH_MARK: &str = "stratum-hash: ";
 /// Links that are not calls: no environment variables, no network policy, no lab dependency.
-const NOT_PROPAGATING: &[&str] = &["monitoring", "backup", "deployment", "management", "containment"];
+const NOT_PROPAGATING: &[&str] = &["monitoring", "backup", "deployment", "management", "containment", "controls", "schedules", "restores_from", "fails_over_to", "trusts"];
 const APPS: &[&str] = &["nodejs-api", "nodejs-worker", "java", "spring-boot", "php", "microservice", "batch-application", "legacy-application"];
 
 #[derive(Debug, Clone, Deserialize)]
@@ -929,6 +929,24 @@ mod tests {
         assert_eq!(slug("--x--"), "x");
         assert_eq!(slug("9lives"), "x-9lives");
         assert!(slug(&"a".repeat(80)).len() <= 50);
+    }
+
+    #[test]
+    fn links_that_are_not_calls_create_no_connection_settings() {
+        // Control, scheduling, recovery and trust links describe the platform, not traffic between the apps.
+        for kind in ["controls", "schedules", "restores_from", "fails_over_to", "trusts", "containment", "management"] {
+            let mut view = sample();
+            view["relationships"][4]["kind"] = json!(kind);
+            let (_, out) = render("arch-1", &view, &opts("kubernetes")).unwrap();
+            let worker = &out.files.iter().find(|f| f.0 == "worker.yaml").unwrap().1;
+            assert!(!worker.contains("API_URL"), "{kind}");
+        }
+        for kind in ["writes", "telemetry"] {
+            let mut view = sample();
+            view["relationships"][4]["kind"] = json!(kind);
+            let (_, out) = render("arch-1", &view, &opts("kubernetes")).unwrap();
+            assert!(out.files.iter().find(|f| f.0 == "worker.yaml").unwrap().1.contains("API_URL"), "{kind} is a call");
+        }
     }
 
     #[test]

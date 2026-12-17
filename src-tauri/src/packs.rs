@@ -2652,8 +2652,8 @@ mod tests {
             "grafana", "helm", "identity-provider", "internet-gateway", "java", "jenkins",
             "k8s-cluster", "k8s-clusterip", "k8s-configmap", "k8s-control-plane", "k8s-cronjob",
             "k8s-daemonset", "k8s-deployment", "k8s-gateway-api", "k8s-hpa", "k8s-ingress",
-            "k8s-job", "k8s-loadbalancer", "k8s-namespace", "k8s-networkpolicy", "k8s-node-pool",
-            "k8s-nodeport", "k8s-operator", "k8s-pdb", "k8s-pod", "k8s-pv", "k8s-pvc",
+            "k8s-endpointslice", "k8s-job", "k8s-loadbalancer", "k8s-namespace", "k8s-networkpolicy", "k8s-node-pool",
+            "k8s-nodeport", "k8s-operator", "k8s-pdb", "k8s-pod", "k8s-pv", "k8s-pvc", "k8s-replicaset",
             "k8s-secret", "k8s-service", "k8s-serviceaccount", "k8s-statefulset",
             "k8s-storageclass", "k8s-vpa", "k8s-worker-node", "kafka", "legacy-application",
             "load-balancer", "microservice", "mongodb", "mongodb-config-rs", "mongodb-replica-set",
@@ -2666,7 +2666,7 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        assert_eq!(comp_ids, expected_comps, "99 baseline component IDs must be preserved exactly");
+        assert_eq!(comp_ids, expected_comps, "99 pre-M3 component IDs + 2 added by M1.1 (ReplicaSet, EndpointSlice) must be preserved exactly");
 
         let cmd_ids: BTreeSet<&str> = default_bundled_commands()
             .unwrap()

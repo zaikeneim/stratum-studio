@@ -10,7 +10,8 @@ const PAD: f64 = 40.0;
 const HEADER: f64 = 48.0;
 const FONT: &str = "Segoe UI, Helvetica, Arial, DejaVu Sans Mono, sans-serif";
 /// Kinds drawn dashed: asynchronous or out-of-band links, not request paths.
-const DASHED: &[&str] = &["messaging", "streaming", "replication", "backup", "monitoring", "management"];
+const DASHED: &[&str] = &["messaging", "streaming", "replication", "backup", "monitoring", "management", "controls", "publishes", "consumes",
+    "telemetry", "logs", "restores_from", "fails_over_to"];
 
 fn esc(s: &str) -> String {
     s.chars().fold(String::new(), |mut o, c| {
@@ -56,16 +57,46 @@ fn anchor(x: f64, y: f64, tx: f64, ty: f64) -> (f64, f64) {
     if dx.abs() * H >= dy.abs() * W { (if dx >= 0.0 { x + W } else { x }, cy) } else { (cx, if dy >= 0.0 { y + H } else { y }) }
 }
 
+fn groups_parent(groups: &Value, id: &str) -> Option<String> {
+    groups.as_array()?.iter().find(|g| g["id"] == id)?["parent"].as_str().map(str::to_owned)
+}
+
+fn group_label(kind: &str) -> String {
+    match kind {
+        "cloud" => "Cloud", "region" => "Region", "zone" => "Availability Zone", "vpc" => "VPC", "subnet" => "Subnet",
+        "cluster" => "Cluster", "node_group" => "Node group", "worker_node" => "Worker node", "namespace" => "Namespace",
+        _ => "Confine",
+    }
+    .into()
+}
+
 pub fn svg(meta: &Value) -> String {
     let nodes = meta["nodes"].as_array().cloned().unwrap_or_default();
     let edges = meta["relationships"].as_array().cloned().unwrap_or_default();
+    // Groups are exported expanded, outermost first, so nested boxes are drawn on top of their parents.
+    let mut groups = meta["groups"].as_array().cloned().unwrap_or_default();
+    let depth = |g: &Value| {
+        let mut d = 0;
+        let mut parent = g["parent"].as_str().map(str::to_owned);
+        while let Some(p) = parent.filter(|_| d < 8) {
+            d += 1;
+            parent = groups_parent(&meta["groups"], &p);
+        }
+        d
+    };
+    groups.sort_by_key(|g| depth(g));
     let pos = |n: &Value| (n["position"]["x"].as_f64().unwrap_or(0.0), n["position"]["y"].as_f64().unwrap_or(0.0));
     let (mut min_x, mut min_y, mut max_x, mut max_y) = (0.0f64, 0.0f64, 640.0f64, 160.0f64);
-    if !nodes.is_empty() {
+    let size = |g: &Value| (g["width"].as_f64().unwrap_or(W), g["height"].as_f64().unwrap_or(H));
+    if !nodes.is_empty() || !groups.is_empty() {
         (min_x, min_y, max_x, max_y) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
         for n in &nodes {
             let (x, y) = pos(n);
             (min_x, min_y, max_x, max_y) = (min_x.min(x), min_y.min(y), max_x.max(x + W), max_y.max(y + H));
+        }
+        for g in &groups {
+            let ((x, y), (w, h)) = (pos(g), size(g));
+            (min_x, min_y, max_x, max_y) = (min_x.min(x), min_y.min(y), max_x.max(x + w), max_y.max(y + h));
         }
     }
     let width = (max_x - min_x + 2.0 * PAD).max(480.0);
@@ -81,6 +112,13 @@ pub fn svg(meta: &Value) -> String {
 <text x="{PAD}" y="30" font-size="16" font-weight="700" fill="#1c1917">{}</text>
 <text x="{:.0}" y="30" font-size="12" fill="#57534e" text-anchor="end">{scenario} · {} · {}</text>
 "##, esc(str_of(meta, "title")), esc(&fit(str_of(meta, "title"), 60)), width - PAD, esc(str_of(meta, "id")), esc(str_of(meta, "environment")));
+    for g in &groups {
+        let ((x, y), (w, h)) = (at(g), size(g));
+        let kind = group_label(str_of(g, "kind"));
+        let _ = write!(out, r##"<g><title>{}</title><rect x="{x:.1}" y="{y:.1}" width="{w:.1}" height="{h:.1}" rx="10" fill="#0f766e" fill-opacity="0.04" stroke="#5f8f8a" stroke-width="1.5" stroke-dasharray="7 4"/>
+<text x="{:.1}" y="{:.1}" font-size="12" font-weight="600" fill="#134e4a">{}</text><text x="{:.1}" y="{:.1}" font-size="10" fill="#57534e" text-anchor="end">{}</text></g>
+"##, esc(&format!("{kind}: {}", str_of(g, "name"))), x + 10.0, y + 20.0, esc(&fit(str_of(g, "name"), 40)), x + w - 10.0, y + 20.0, esc(&kind.to_uppercase()));
+    }
     for e in &edges {
         let (Some(s), Some(t)) = (nodes.iter().find(|n| n["id"] == e["source"]), nodes.iter().find(|n| n["id"] == e["target"])) else { continue };
         let ((sx, sy), (tx, ty)) = (at(s), at(t));
@@ -170,6 +208,20 @@ mod tests {
         let mut moved = view();
         for n in moved["nodes"].as_array_mut().unwrap() { n["position"]["x"] = json!(n["position"]["x"].as_f64().unwrap() + 5000.0); }
         assert_eq!(svg(&moved), a);
+    }
+
+    #[test]
+    fn groups_are_drawn_expanded_behind_their_elements() {
+        let mut v = view();
+        v["groups"] = json!([
+            {"id": "ns", "name": "orders", "kind": "namespace", "parent": "eks", "position": {"x": -20, "y": -60}, "width": 300, "height": 180, "collapsed": true},
+            {"id": "eks", "name": "EKS <prod>", "kind": "cluster", "position": {"x": -40, "y": -100}, "width": 700, "height": 260}]);
+        v["nodes"][0]["group"] = json!("ns");
+        let a = svg(&v);
+        // Outer box first, then the nested one, then the elements on top.
+        let (cluster, ns, api) = (a.find("Cluster: EKS &lt;prod&gt;").unwrap(), a.find("Namespace: orders").unwrap(), a.find("Orders API").unwrap());
+        assert!(cluster < ns && ns < api);
+        assert!(a.contains(r#"width="780""#), "the cluster box widens the canvas: 700 + 2 × 40");
     }
 
     #[test]

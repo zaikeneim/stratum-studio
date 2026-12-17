@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addComponent, alignNodes, blastRadius, computeNodeSignals, demoArchitecture, distributeNodes, freeId, historyOf, isFrozen, newArchitecture, pasteNode, propose, reconnectRelationship, record, redo, removeNode, removeNodes, removeRelationship, renameNode, resizeNode, reverseRelationship, searchNodes, snapPosition, undo, type ArchitectureMeta, type Finding, type PaletteComponent } from "./architecture";
+import { addComponent, addGroup, insertKubernetesWorkload, alignNodes, canNest, groupBlastRadius, groupChain, groupsByDepth, moveGroup, nodesInGroup, regroupNode, removeGroup, setGroupParent, updateGroup, visibleItem, blastRadius, computeNodeSignals, demoArchitecture, distributeNodes, freeId, historyOf, isFrozen, newArchitecture, pasteNode, propose, reconnectRelationship, record, redo, removeNode, removeNodes, removeRelationship, renameNode, resizeNode, reverseRelationship, searchNodes, snapPosition, undo, type ArchitectureMeta, type Finding, type PaletteComponent } from "./architecture";
 import { formFromMeta, initialId, metaFromForm } from "./editor";
 
 describe("architecture editing invariants", () => {
@@ -219,5 +219,113 @@ describe("element editing from the canvas", () => {
     const signals = computeNodeSignals(m, findings, risks, slos);
     expect(signals.get("api")).toEqual({ findingsCount: 1, maxSeverity: "critical", monitored: true, openRisks: 1, sloCount: 1 });
     expect(signals.get("db")).toEqual({ findingsCount: 1, maxSeverity: "medium", monitored: false, openRisks: 0, sloCount: 0 });
+  });
+});
+
+describe("groups and containers", () => {
+  const base = (): ArchitectureMeta => ({ ...newArchitecture([]), nodes: [
+    { id: "api", name: "API", element_type: "container", position: { x: 100, y: 100 } },
+    { id: "db", name: "DB", element_type: "container", position: { x: 400, y: 100 } },
+    { id: "web", name: "Web", element_type: "container", position: { x: 1200, y: 100 } },
+  ], relationships: [
+    { id: "r1", source: "api", target: "db", label: "SQL" },
+    { id: "r2", source: "web", target: "api", label: "HTTP" },
+  ] });
+
+  it("wraps a selection, sized around it, and nests in the common group when the kinds allow", () => {
+    const cluster = addGroup(base(), "cluster", ["api", "db"]);
+    const g = cluster.meta.groups![0];
+    expect(cluster.id).toBe("cluster-1");
+    expect(g.position).toEqual({ x: 70, y: 34 });
+    expect(g.width).toBe(400 + 220 - 100 + 60);
+    expect(cluster.meta.nodes.filter((n) => n.group === "cluster-1").map((n) => n.id)).toEqual(["api", "db"]);
+    const ns = addGroup(cluster.meta, "namespace", ["api"]);
+    expect(ns.meta.groups!.find((x) => x.id === ns.id)!.parent).toBe("cluster-1");
+    // A cloud cannot sit in a cluster: the wrapped element moves, the group stays top-level.
+    const cloud = addGroup(cluster.meta, "cloud", ["db"]);
+    expect(cloud.meta.groups!.find((x) => x.id === cloud.id)!.parent).toBeUndefined();
+  });
+
+  it("refuses cycles and incompatible parents", () => {
+    let m = addGroup(base(), "cloud").meta;
+    m = addGroup(m, "cluster").meta;
+    m = addGroup(m, "namespace").meta;
+    expect(setGroupParent(m, "namespace-1", "cloud-1")).toBe(m);
+    m = setGroupParent(m, "cluster-1", "cloud-1");
+    m = setGroupParent(m, "namespace-1", "cluster-1");
+    expect(groupChain(m, "namespace-1")).toEqual(["namespace-1", "cluster-1", "cloud-1"]);
+    const b = setGroupParent(addGroup(m, "boundary").meta, "boundary-1", "namespace-1");
+    expect(setGroupParent(b, "boundary-1", "boundary-1")).toBe(b);
+    expect(canNest(b, "cloud-1", "namespace-1")).toBe(false);
+  });
+
+  it("moves a group with its content and regroups an element dropped inside another box", () => {
+    const m = addGroup(base(), "cluster", ["api", "db"]).meta;
+    const moved = moveGroup(m, "cluster-1", { x: 170, y: 134 });
+    expect(moved.nodes.find((n) => n.id === "api")!.position).toEqual({ x: 200, y: 200 });
+    expect(moved.nodes.find((n) => n.id === "web")!.position).toEqual({ x: 1200, y: 100 });
+    const dropped = { ...m, nodes: m.nodes.map((n) => (n.id === "web" ? { ...n, position: { x: 200, y: 120 } } : n)) };
+    expect(regroupNode(dropped, "web").nodes.find((n) => n.id === "web")!.group).toBe("cluster-1");
+    const out = { ...m, nodes: m.nodes.map((n) => (n.id === "api" ? { ...n, position: { x: 2000, y: 2000 } } : n)) };
+    expect(regroupNode(out, "api").nodes.find((n) => n.id === "api")!.group).toBeUndefined();
+  });
+
+  it("removing a group keeps its content, one level up", () => {
+    let m = addGroup(base(), "cluster", ["api", "db"]).meta;
+    m = addGroup(m, "namespace", ["api"]).meta;
+    const r = removeGroup(m, "namespace-1");
+    expect(r.groups!.map((g) => g.id)).toEqual(["cluster-1"]);
+    expect(r.nodes.find((n) => n.id === "api")!.group).toBe("cluster-1");
+    expect(removeGroup(r, "cluster-1").nodes.every((n) => n.group === undefined)).toBe(true);
+  });
+
+  it("a folded group stands for its content, and a failing group takes its dependents down", () => {
+    let m = addGroup(base(), "cluster", ["api", "db"]).meta;
+    m = addGroup(m, "namespace", ["db"]).meta;
+    expect(visibleItem(m, "db")).toBe("db");
+    m = updateGroup(m, "namespace-1", { collapsed: true });
+    expect(visibleItem(m, "db")).toBe("namespace-1");
+    m = updateGroup(m, "cluster-1", { collapsed: true });
+    expect(visibleItem(m, "db")).toBe("cluster-1");
+    expect(nodesInGroup(m, "cluster-1").map((n) => n.id)).toEqual(["api", "db"]);
+    const hit = groupBlastRadius(m, "namespace-1");
+    expect([...hit.failed]).toEqual(["db"]);
+    expect([...hit.depth]).toEqual([["api", 1], ["web", 2]]);
+    expect(groupsByDepth(m).map((g) => g.id)).toEqual(["cluster-1", "namespace-1"]);
+  });
+
+  it("new element ids never collide with group ids", () => {
+    const m = addGroup(base(), "cluster").meta;
+    const c = { id: "cluster", title: "Cluster", element_type: "container", technology: "Kubernetes", commands: [], properties: [] } satisfies PaletteComponent;
+    expect(addComponent(m, c, { x: 0, y: 0 }).id).toBe("cluster-2");
+  });
+});
+
+describe("extended relationship semantics", () => {
+  const comp = (id: string, element_type: PaletteComponent["element_type"] = "container"): [string, PaletteComponent] =>
+    [id, { id, title: id, element_type, technology: "Kubernetes", commands: [], properties: [] }];
+  const palette = new Map([comp("k8s-deployment"), comp("k8s-replicaset"), comp("k8s-pod", "component"), comp("k8s-service", "component"), comp("k8s-endpointslice", "component"), comp("k8s-worker-node")]);
+
+  it("draws a workload the way the cluster runs it, inside a namespace", () => {
+    const m = newArchitecture([]);
+    const { meta, ids } = insertKubernetesWorkload(m, palette, { x: 0, y: 0 });
+    expect(ids).toHaveLength(7);
+    const kinds = meta.relationships.map((r) => `${r.source}>${r.target}:${r.kind}`);
+    expect(kinds).toEqual(["k8s-deployment-1>k8s-replicaset-1:controls", "k8s-replicaset-1>k8s-pod-1:controls", "k8s-service-1>k8s-endpointslice-1:routing", "k8s-endpointslice-1>k8s-pod-1:routing", "k8s-pod-1>k8s-worker-node-1:schedules"]);
+    const ns = meta.groups![0];
+    expect(ns.kind).toBe("namespace");
+    expect(nodesInGroup(meta, ns.id).map((n) => n.id).sort()).toEqual(["k8s-deployment-1", "k8s-endpointslice-1", "k8s-pod-1", "k8s-replicaset-1", "k8s-service-1"]);
+    expect(meta.nodes.find((n) => n.id === "k8s-worker-node-1")!.group).toBeUndefined();
+    // A missing palette entry inserts nothing rather than half a template.
+    expect(insertKubernetesWorkload(m, new Map([comp("k8s-deployment")]), { x: 0, y: 0 }).ids).toEqual([]);
+  });
+
+  it("a node failure takes down the Pods scheduled on it, a stopped controller does not", () => {
+    const { meta } = insertKubernetesWorkload(newArchitecture([]), palette, { x: 0, y: 0 });
+    expect([...blastRadius(meta, "k8s-worker-node-1").keys()]).toEqual(expect.arrayContaining(["k8s-pod-1", "k8s-endpointslice-1", "k8s-service-1"]));
+    expect([...blastRadius(meta, "k8s-deployment-1").keys()]).toEqual([]);
+    const pod = blastRadius(meta, "k8s-pod-1");
+    expect(pod.has("k8s-replicaset-1")).toBe(false);
+    expect(pod.get("k8s-service-1")).toBe(2);
   });
 });

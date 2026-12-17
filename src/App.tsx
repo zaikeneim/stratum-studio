@@ -15,6 +15,7 @@ import { Discovery } from "./components/Discovery";
 import { Quality } from "./components/Quality";
 import { Inventory, Risks } from "./components/Inventory";
 import type { EditableKind } from "./lib/editor";
+import type { PaletteAction } from "./lib/palette";
 import { SearchPalette } from "./components/SearchPalette";
 import { BackupStudio } from "./components/BackupStudio";
 import { EnvironmentDoctor } from "./components/EnvironmentDoctor";
@@ -22,7 +23,7 @@ import { ExportBuilder } from "./components/ExportBuilder";
 import { MigrationStudio } from "./components/MigrationStudio";
 import { ObservabilityStudio } from "./components/ObservabilityStudio";
 import { TechnologyCatalog } from "./components/TechnologyCatalog";
-import { areaInfo, Sidebar, type Area } from "./components/Sidebar";
+import { areaInfo, GROUPS, Sidebar, type Area } from "./components/Sidebar";
 import { Breadcrumb, ResizeHandle } from "./components/Ui";
 import { Welcome } from "./components/Welcome";
 import { applyPreferences, loadPreferences, pushRecent, savePreferences, type UiPreferences } from "./lib/preferences";
@@ -48,6 +49,17 @@ const AREA_OF: Record<DocKind, Area> = {
   slo: "observability",
   readiness_review: "governance",
 };
+
+/** Extra words that find a section in the Command Palette: English names, acronyms, typical tasks. */
+const AREA_KEYWORDS: Partial<Record<Area, string[]>> = {
+  packs: ["pack", "tecnologie", "catalogo", "technology pack", "keycloak"], academy: ["corsi", "lezioni", "learning"], glossary: ["termini", "definizioni", "glossary"], runbook: ["procedure", "sop", "incident"],
+  inventory: ["asset", "cmdb", "inventario"], architecture: ["diagramma", "c4", "canvas", "gruppi"], migration: ["migrazione", "cutover"],
+  decisions: ["adr", "decisioni"], infrastructure: ["terraform", "iac", "yaml", "helm", "manifest"], quality: ["sonarqube", "test", "slo"],
+  commands: ["kubectl", "comandi", "cli", "psql"], observability: ["prometheus", "grafana", "metriche", "log"], backup: ["disaster recovery", "dr", "restore", "rpo", "rto"],
+  lab: ["kind", "laboratorio", "docker"], discovery: ["scoperta", "cluster", "inventario live"], doctor: ["prerequisiti", "tool", "diagnostica"],
+  governance: ["backlog", "raci", "onboarding", "readiness"], risks: ["rischi", "risk"], export: ["pdf", "docx", "markdown", "esporta"],
+};
+const CREATABLE: [EditableKind, string][] = [["procedure", "Nuova procedura"], ["term", "Nuovo termine del glossario"], ["asset", "Nuovo asset"], ["risk", "Nuovo rischio"], ["adr", "Nuovo ADR"]];
 
 export default function App() {
   const [status, setStatus] = useState<Status | null>(null);
@@ -240,6 +252,15 @@ export default function App() {
       </div>
       {searching && (
         <SearchPalette
+          actions={[
+            ...GROUPS.flatMap((g) => g.areas.map((a): PaletteAction => ({ id: `go:${a.id}`, label: `Vai a ${a.label}`, group: g.label, keywords: [a.id, ...(AREA_KEYWORDS[a.id] ?? [])], run: () => go(a.id) }))),
+            ...CREATABLE.map(([kind, label]): PaletteAction => ({ id: `new:${kind}`, label, group: "Crea", keywords: ["crea", "nuovo", kind],
+              run: () => api.docList(kind).then((list) => setEditing({ kind, existingIds: list.map((d) => d.id) }), (e) => setError(errorText(e))) })),
+            { id: "import", label: "Importa documenti", group: "Workspace", keywords: ["import", "markdown", "csv", "docx", "pdf"], run: () => importDocuments("procedure") },
+            { id: "backup", label: "Backup del workspace", group: "Workspace", keywords: ["zip", "salva copia"], run: backupWorkspace },
+            ...(["light", "dark", "system"] as ThemeMode[]).map((mode): PaletteAction => ({ id: `theme:${mode}`, label: `Tema ${mode === "light" ? "chiaro" : mode === "dark" ? "scuro" : "di sistema"}`, group: "Aspetto", keywords: ["tema", "theme", mode === "dark" ? "dark mode" : mode], run: () => setTheme(mode) })),
+          ]}
+          recent={prefs.recentItems.map((r): PaletteAction => ({ id: `recent:${r.area}:${r.id ?? ""}`, label: r.label, group: "Recente", run: () => go(r.area as Area, r.id ?? null, r.label) }))}
           onClose={() => setSearching(false)}
           onPick={(h) => {
             setSearching(false);

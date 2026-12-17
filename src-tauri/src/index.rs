@@ -163,14 +163,44 @@ impl Index {
     }
 }
 
+/// Acronyms and synonyms searched together (Stratum 3.0 §5.5): a word in a group also finds the others.
+/// Fixed, reviewed equivalences only; a group never links two different technologies.
+const SYNONYMS: &[&[&str]] = &[
+    &["k8s", "kubernetes"],
+    &["pg", "postgres", "postgresql"],
+    &["db", "database"],
+    &["dr", "disaster recovery"],
+    &["ha", "high availability", "alta affidabilità"],
+    &["lb", "load balancer", "bilanciatore"],
+    &["tls", "ssl"],
+    &["cert", "certificato", "certificate"],
+    &["secret", "segreto"],
+    &["ns", "namespace"],
+    &["pvc", "persistentvolumeclaim"],
+    &["mq", "message queue", "coda"],
+    &["vm", "virtual machine", "macchina virtuale"],
+    &["iam", "identity"],
+    &["rpo", "recovery point objective"],
+    &["rto", "recovery time objective"],
+];
+
 /// Turns free text into an FTS5 query: every word quoted (no operator
-/// injection), prefix-matched, all words required.
+/// injection), prefix-matched, all words required; a word with known
+/// synonyms matches any of them.
 fn fts_query(input: &str) -> Option<String> {
+    let quote = |w: &str| format!("\"{}\"*", w.replace('"', "\"\""));
     let terms: Vec<String> = input
         .split_whitespace()
-        .map(|w| format!("\"{}\"*", w.replace('"', "\"\"")))
+        .map(|w| {
+            let lower = w.to_lowercase();
+            match SYNONYMS.iter().find(|g| g.contains(&lower.as_str())) {
+                Some(group) => format!("({})", group.iter().map(|s| quote(s)).collect::<Vec<_>>().join(" OR ")),
+                None => quote(w),
+            }
+        })
         .collect();
-    (!terms.is_empty()).then(|| terms.join(" "))
+    // Explicit AND: FTS5 accepts implicit AND only between plain phrases, not next to a group.
+    (!terms.is_empty()).then(|| terms.join(" AND "))
 }
 
 #[cfg(test)]
@@ -194,6 +224,20 @@ mod tests {
         assert_eq!(idx.search("networking", 10).unwrap()[0].id, "t1");
         assert!(idx.search("\" OR NEAR(", 10).unwrap().is_empty());
         assert!(idx.search("   ", 10).unwrap().is_empty());
+    }
+
+    #[test]
+    fn acronyms_find_the_spelled_out_term_and_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut docs = sample();
+        docs.push(parse("c.md", "---\nid: t3\nkind: term\ntitle: Disaster recovery\n---\nRipartenza dopo un guasto del sito su Kubernetes.\n").unwrap());
+        let idx = Index::rebuild(&dir.path().join("i.db"), &docs).unwrap();
+        assert_eq!(idx.search("dr", 10).unwrap()[0].id, "t3");
+        assert_eq!(idx.search("k8s", 10).unwrap()[0].id, "t3");
+        assert_eq!(idx.search("DR k8s", 10).unwrap()[0].id, "t3");
+        // Every word is still required, and an unknown word is searched as typed.
+        assert!(idx.search("dr probe", 10).unwrap().is_empty());
+        assert_eq!(fts_query("pg"), Some("(\"pg\"* OR \"postgres\"* OR \"postgresql\"*)".into()));
     }
 
     #[test]
