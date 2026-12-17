@@ -1,7 +1,7 @@
-# Verification Report — Stratum Studio v2.4.0 (Milestone M3)
+# Verification Report — Stratum Studio v2.4.0 (Milestone M3, con M1.1 e WP-4.1 parziale)
 
 Data: 2026-12-17  
-Branch: `feature/technology-packs`  
+Branch: `feature/technology-packs` (M3), `feature/technology-packs-hardening` (correzioni), `feature/architecture-hierarchy` (M1.1), `feature/knowledge-center` (WP-4.1); release integrata su `main`  
 Baseline precedente: `v2.3.0` (`6ea18e5`)  
 Piano di riferimento: `docs/STRATUM-3.0-MILESTONES.md` (Milestone **M3 — Technology Pack Foundation**, derivata da SPEC §6, §7.2, §23 e §32.5, decisione D-02).
 
@@ -19,6 +19,16 @@ Piano di riferimento: `docs/STRATUM-3.0-MILESTONES.md` (Milestone **M3 — Techn
 | **WP-3.6** | Technology Pack Builder (§6.7) | `src/components/TechnologyCatalog.tsx`, `src-tauri/src/packs.rs` (`create_pack`) | Wizard guidato per creare pack personalizzati in `<workspace>/packs/<id>/` con metadati, documentazione, dipendenze, componenti, concetti glossario, comandi e runbook; ogni pack creato nasce obbligatoriamente in stato `draft` (bozza), senza inventare fonti esterne, passando attraverso la stessa pipeline di validazione di sicurezza dell'importazione. |
 
 ---
+
+## 1.1 Contenuto aggiuntivo della release
+
+| Origine | Contenuto | Riferimento |
+|---|---|---|
+| Revisione di M3 | Esito di integrità onesto (verificato solo con checksum presente e coincidente; checksum senza hash rifiutato), cronologia di rollback in `packs/.history/` inclusa nei backup, registro dei pack in cache, componenti dei soli pack attivi, SHA-256 testato oltre il confine di padding, export che elimina il temporaneo | `d69ef48` |
+| M1.1 (WP-1.7..1.9) | Gruppi e contenitori, 12 nuovi tipi di relazione con provenienza e legenda, Command Palette con azioni e sinonimi; ReplicaSet ed EndpointSlice nel pack `kubernetes` (palette a 101 componenti) | `docs/VERIFICATION-M1.1.md`, `cb6c914` |
+| M4 (WP-4.1, parziale) | Stato di avanzamento delle lezioni salvato in `learning/progress.json`, «validato in pratica» solo con un report di laboratorio esistente | `204d294` |
+
+Verifica sul merge integrato `4b42559` (Windows 11): `tsc --noEmit` 0 errori, Vitest 99/99, `cargo clippy --lib --tests -D warnings` 0 warning, `cargo test --lib` 151 passati (6 ignorati, come in v2.3.0), suite desktop 79/79. Il commit di release successivo modifica solo documenti.
 
 ## 2. Parti rinviate o dipendenti da milestone successive
 

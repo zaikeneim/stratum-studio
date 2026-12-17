@@ -74,19 +74,18 @@ Più agenti possono lavorare in parallelo. Regole:
 
 | Milestone | Agente | Branch | Cartella | Base |
 |---|---|---|---|---|
-| M1.1 (WP-1.7–1.9) | Claude Code | `feature/architecture-hierarchy` | `../stratum-m11` | `feature/architecture-canvas-ux` (`090575f`) |
+| M1.1 (WP-1.7–1.9) | Claude Code | `feature/architecture-hierarchy` | `../stratum-m11` | `feature/architecture-canvas-ux` (`090575f`) — chiusa, su `main` (v2.4.0) |
 | M2 | Codex | `feature/configuration-workbench` | `stratum/` | `feature/architecture-canvas-ux` (`090575f`) — chiusa, su `main` (`6ea18e5`, v2.3.0) |
-| M3 | Codex | `feature/technology-packs` | `stratum/` | `main` (`6ea18e5`) |
-| M4, solo WP-4.1 (stato di avanzamento) e WP-4.7 | Claude Code | `feature/knowledge-center` | `../stratum-m4` | `main` (`6ea18e5`) |
+| M3 | Codex | `feature/technology-packs` (+ `feature/technology-packs-hardening`) | `stratum/` | `main` (`6ea18e5`) — chiusa, su `main` (v2.4.0) |
+| M4 | Claude Code | `feature/knowledge-center` (WP-4.1 avanzamento, su `main` in v2.4.0); WP successive su nuovi rami da `main` v2.4.0 | `../stratum-m4` | `main` (`v2.4.0`) |
 
 - **M4 diviso per dipendenza:** M3 sposta `content/` in `content/packs/` e modifica `knowledge.rs`, `palette.rs`, `commands.rs`. Finché M3 non è su `main`, M4 non tocca né `content/` né quei moduli: WP-4.1 lavora sullo stato di avanzamento salvato nel workspace (modulo e componenti nuovi), WP-4.7 sopra di esso. WP-4.2–4.6 (contenuti, glossario contestuale, Quick Reference, Documentation Hub, validation pipeline) partono dopo il merge di M3, sulla nuova struttura dei pack.
 - **M1.1 allineata a `main`:** `feature/architecture-hierarchy` contiene il merge di `main` (v2.3.0) con i conflitti risolti; l'ADR dei gruppi è **AD-026** (AD-024 è di M2, AD-025 di M3).
-| 2026-12-17 | M1.1 allineata a M3 + correzioni (`d69ef48`); palette da 99 a 101 componenti (ReplicaSet, EndpointSlice nel pack kubernetes) | Committato su `feature/architecture-hierarchy` | Vitest 97/97, `clippy -D warnings` 0, `cargo test --lib` 149/149 (6 ignorati), suite desktop 78/78 |
 
 - **Suite desktop condivisa:** usa la porta CDP 9228; lo script si rifiuta di partire se è occupata. Se è occupata, aspettare che l'altra esecuzione finisca, non terminarla.
 - **File ad alto rischio di conflitto** (toccati da quasi ogni milestone): `CHANGELOG.md`, `docs/FEATURE_MATRIX.md`, questo piano, `src/App.tsx`, `src/components/Sidebar.tsx`, `src/index.css`, file di versione. Modifiche piccole e localizzate; al merge si risolvono a mano.
 - **Versione:** solo l'agente che chiude una milestone aggiorna la versione, e solo dopo aver integrato le milestone chiuse prima di lui.
-- **M1.1 senza bump:** M1.1 completa M1 in parallelo a M2, che ha già la 2.3.0. Per non far collidere i numeri, M1.1 resta in `[Unreleased]` del CHANGELOG e il report è `docs/VERIFICATION-M1.1.md`; la versione la assegna la prima milestone che si chiude dopo il merge di M1.1 su `main` (presumibilmente M3, 2.4.0).
+- **M1.1 senza bump:** M1.1 completa M1 in parallelo a M2, che ha già la 2.3.0. Per non far collidere i numeri, M1.1 resta in `[Unreleased]` del CHANGELOG e il report è `docs/VERIFICATION-M1.1.md`; la versione la assegna la prima milestone che si chiude dopo il merge di M1.1 su `main` (presumibilmente M3, 2.4.0). **Esito:** M1.1 è uscita in v2.4.0 insieme a M3.
 
 ## 2. Vincoli non negoziabili (estratti dalla SPEC e dalla storia del progetto)
 
@@ -150,10 +149,10 @@ Le release della SPEC (§35) sono rinumerate di una minor perché la 2.1.0 è gi
 | Milestone | Release SPEC | Versione alla chiusura | Branch | Dipende da | Stato |
 |---|---|---|---|---|---|
 | **M1** UX & Architecture Foundation | 2.1 | 2.2.0 | `feature/architecture-canvas-ux` | — | Done (WP-1.1–1.6; WP-1.7–1.9 in M1.1) |
-| **M1.1** Gerarchie, relazioni, Command Palette | 2.1 | nessun bump: confluisce nella prossima release (vedi §1.7) | `feature/architecture-hierarchy` | M1 | Done (WP-1.7–1.9) |
+| **M1.1** Gerarchie, relazioni, Command Palette | 2.1 | nessun bump proprio: uscita in 2.4.0 (vedi §1.7) | `feature/architecture-hierarchy` | M1 | Done (WP-1.7–1.9) |
 | **M2** Configuration Workbench | 2.2 | 2.3.0 | `feature/configuration-workbench` | M1 (WP-1.1) | Done |
 | **M3** Technology Pack Foundation | 2.3 | 2.4.0 | `feature/technology-packs` | — | Done |
-| **M4** Operational Knowledge | 2.4 | 2.5.0 | `feature/knowledge-center` | M3 | Not started |
+| **M4** Operational Knowledge | 2.4 | 2.5.0 | `feature/knowledge-center` | M3 | Partial (WP-4.1: avanzamento Academy uscito in 2.4.0) |
 | **M5** Container & Delivery Engineering | 2.5 | 2.6.0 | `feature/docker-image-studio` | M2, M3 | Not started |
 | **M6** Observability & Incident Engineering | 2.6 | 2.7.0 | `feature/incident-studio` | M3, M4 | Not started |
 | **M7** Recovery & Reliability Engineering | 2.7 | 2.8.0 | `feature/disaster-recovery` | M3 | Not started |
@@ -478,5 +477,7 @@ Aggiungere una riga a ogni chiusura di WP o milestone. Evidenze verificabili (co
 | 2026-12-17 | Revisione di M3: correzioni (integrità onesta, cronologia nei backup, registro in cache, componenti dei soli pack attivi, SHA-256, export) | Committato su `feature/technology-packs-hardening` (base `adf509a`) | Vitest 87/87, `clippy -D warnings` 0, `cargo test --lib` 144/144 (6 ignorati), suite desktop 74/74 |
 | 2026-12-17 | **M1.1 chiuso** — WP-1.7, WP-1.8, WP-1.9 Done (nessun bump) | Committato su `feature/architecture-hierarchy` | `tsc` 0, Vitest 94/94, `clippy -D warnings` 0, `cargo test --lib` 139/139 (6 ignorati), suite desktop 73/73 (`docs/VERIFICATION-M1.1.md`) |
 | 2026-12-17 | M1.1 allineata a `main` (v2.3.0, merge di `6ea18e5`) | Committato su `feature/architecture-hierarchy` | Vitest 95/95, `clippy -D warnings` 0, `cargo test --lib` 144/144 (6 ignorati), suite desktop 76/76 |
+| 2026-12-17 | M1.1 allineata a M3 + correzioni (`d69ef48`); palette da 99 a 101 componenti (ReplicaSet, EndpointSlice nel pack kubernetes) | Committato su `feature/architecture-hierarchy` | Vitest 97/97, `clippy -D warnings` 0, `cargo test --lib` 149/149 (6 ignorati), suite desktop 78/78 |
 | 2026-12-17 | WP-4.1 parziale — stato di avanzamento Academy (indipendente da M3) | Committato su `feature/knowledge-center` | `tsc` 0, Vitest 87/87, `clippy -D warnings` 0, `progress.rs` 2/2, suite desktop 73/73 (incluso `m4-academy-progress.spec.ts`) |
 | 2026-12-17 | M4 (WP-4.1 parziale) allineata a M3 + correzioni (`d69ef48`) | Committato su `feature/knowledge-center` | Vitest 89/89, `clippy -D warnings` 0, `cargo test --lib` 146/146 (6 ignorati), suite desktop 75/75 |
+| 2026-12-17 | **Release v2.4.0** — M3 (WP-3.1..3.6) + correzioni della revisione + M1.1 (WP-1.7..1.9) + WP-4.1 parziale (avanzamento Academy) | Integrato su `main` + tag `v2.4.0` | merge `4b42559`: `tsc` 0, Vitest 99/99, `clippy -D warnings` 0, `cargo test --lib` 151/151 (6 ignorati), suite desktop 79/79; il commit di release cambia solo documenti |
