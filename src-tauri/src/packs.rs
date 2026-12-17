@@ -2705,8 +2705,10 @@ mod tests {
         assert_eq!(rb_ids, expected_rbs, "18 baseline runbook IDs must be preserved exactly");
 
         let know_ids: BTreeSet<&str> = default_bundled_docs().unwrap().iter().map(|d| d.id.as_str()).collect();
-        assert_eq!(know_ids.len(), 77, "77 baseline knowledge doc IDs must be preserved");
-        for id in ["track-00", "track-12", "pe-01-mandato-responsabilita", "pe-20-simulazioni-aziendali", "term-wal", "term-endpointslice", "term-rpo-rto"] {
+        // 77 pre-M3 docs + 51 added by M4 WP-4.2 (15 Kubernetes lessons, 36 Kubernetes terms). The count is exact so a
+        // removed document fails here; the ids below are the ones other content and workspaces refer to.
+        assert_eq!(know_ids.len(), 77 + 51, "pre-M3 knowledge docs must be preserved; new ones are counted explicitly");
+        for id in ["track-00", "track-12", "pe-01-mandato-responsabilita", "pe-20-simulazioni-aziendali", "term-wal", "term-endpointslice", "term-rpo-rto", "k8s-service-endpointslice-readiness", "k8s-oomkilled-requests-limits-qos"] {
             assert!(know_ids.contains(id), "missing baseline knowledge id {id}");
         }
 

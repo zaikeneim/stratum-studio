@@ -6,6 +6,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [Se
 
 ### Aggiunto
 - **Scheda della lezione, Diátaxis e quiz** (Stratum 3.0 M4, WP-4.1): ogni lezione può dichiarare livello di competenza L1–L4, tipo di contenuto (Diátaxis più troubleshooting, incident response, lab, production readiness, disaster recovery), prerequisiti, obiettivi, versioni compatibili e un quiz con soluzioni commentate. Tutti i campi sono facoltativi e validati; i prerequisiti devono essere lezioni esistenti e non formare cicli. Le 39 lezioni dei pack hanno livello e tipo; le due lezioni Kubernetes hanno anche obiettivi, versioni e quiz. La pagina del percorso filtra per livello e tipo.
+- **Percorso Kubernetes completo** (WP-4.2, §8.5): 17 lezioni dal control plane al troubleshooting avanzato (workload, Service e CoreDNS, Ingress, Gateway API e NetworkPolicy, ConfigMap e Secret, RBAC, storage, requests e QoS, HPA e PDB, probe e graceful shutdown, Operator e CRD, Helm e GitOps, observability, backup e disaster recovery), ciascuna con struttura completa, comandi in sola lettura, esercitazione, criteri di successo, quiz e fonti ufficiali. 36 nuovi termini Kubernetes nel glossario. Le due lezioni esistenti mantengono gli id.
 
 ## [2.4.0] - 2026-12-17
 

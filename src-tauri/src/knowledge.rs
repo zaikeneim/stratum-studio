@@ -61,6 +61,32 @@ mod tests {
         }
         assert!(lessons.values().any(|d| d.meta["quiz"].as_array().is_some_and(|q| !q.is_empty())), "nessuna lezione con quiz");
 
+        // SPEC 3.0 §8.4: the Kubernetes path follows the full lesson structure.
+        let k8s: Vec<&Doc> = docs.iter().filter(|d| d.kind == "lesson" && d.meta["track"] == "track-02").collect();
+        assert!(k8s.len() >= 17, "percorso Kubernetes: {} lezioni", k8s.len());
+        for d in &k8s {
+            for h in ["## Concetti", "## Come funziona", "## Diagramma", "## Esempio", "## Comandi", "## Errori comuni", "## Caso realistico", "## Esercitazione", "## Criteri di successo", "## Autovalutazione"] {
+                assert!(d.body.lines().any(|l| l.trim_end() == h), "{}: manca {h}", d.path);
+            }
+            assert!(d.meta["quiz"].as_array().is_some_and(|q| q.len() >= 2), "{}: servono almeno 2 domande di quiz", d.path);
+            assert!(d.meta["objectives"].as_array().is_some_and(|o| !o.is_empty()), "{}: obiettivi mancanti", d.path);
+            assert!(d.meta["compatible_versions"].as_array().is_some_and(|o| !o.is_empty()), "{}: versioni compatibili mancanti", d.path);
+            assert!(d.meta["last_reviewed"].is_string(), "{}: last_reviewed mancante", d.path);
+            let official = d.meta["sources"].as_array().into_iter().flatten().filter_map(|s| s["url"].as_str()).any(|u| u.starts_with("https://"));
+            assert!(official, "{}: nessuna fonte con URL", d.path);
+        }
+        // SPEC 3.0 §8.5: every listed Kubernetes topic is covered by a lesson tag.
+        let k8s_tags: HashSet<&str> = k8s.iter().flat_map(|d| d.meta["tags"].as_array().into_iter().flatten().filter_map(|t| t.as_str())).collect();
+        for topic in ["control-plane", "kube-apiserver", "etcd", "scheduler", "controller-manager", "worker-node", "kubelet", "container-runtime", "cni", "csi", "pod", "replicaset", "deployment", "statefulset", "daemonset", "job", "cronjob", "service", "endpointslice", "ingress", "gateway-api", "networkpolicy", "coredns", "configmap", "secret", "rbac", "serviceaccount", "persistentvolume", "persistentvolumeclaim", "storageclass", "requests", "limits", "qos", "hpa", "pdb", "liveness-probe", "readiness-probe", "startup-probe", "rolling-update", "rollback", "graceful-shutdown", "operator", "crd", "helm", "gitops", "observability", "disaster-recovery", "troubleshooting"] {
+            assert!(k8s_tags.contains(topic), "§8.5: argomento {topic} senza lezione");
+        }
+        // No placeholders in any lesson or term (WP-4.2: a placeholder does not count as content).
+        for d in docs.iter().filter(|d| d.kind == "lesson" || d.kind == "term") {
+            for marker in ["TODO", "TBD", "Lorem ipsum", "[da completare]", "FIXME"] {
+                assert!(!d.body.contains(marker), "{}: contiene il segnaposto {marker}", d.path);
+            }
+        }
+
         // SPEC §17: the 20-module path of the Production Engineer, each with the required sections.
         let path: Vec<&Doc> = docs.iter().filter(|d| d.meta["track"] == "track-00").collect();
         assert_eq!(path.len(), 20);

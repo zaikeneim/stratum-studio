@@ -294,7 +294,10 @@ Contenuti derivati dal Pocket Runbook: secondo D-01 (cartella `content/cc-by-sa/
 - Test: `doc.rs` `lesson_metadata_is_validated`, `knowledge.rs` (livello, tipo e prerequisiti su tutto il corpus), Vitest `lesson.test.ts` (2), `tests/desktop/m4-lesson-metadata.spec.ts` (1), oltre ai test dell'avanzamento.
 - Non incluso (resta in WP-4.2 e WP-4.7): quiz sulle altre lezioni (contenuti), cronologia dei quiz, segnalibri, note personali, Skills Matrix.
 
-**WP-4.2 · Contenuti Academy e glossario** — P1 — §8.3, §8.5, §9, §31.2 — Not started
+**WP-4.2 · Contenuti Academy e glossario** — P1 — §8.3, §8.5, §9, §31.2 — **Partial**
+- Fatto (incremento 1, percorso Kubernetes §8.5): 17 lezioni nel percorso `track-02` (15 nuove, le 2 esistenti ristrutturate e rinumerate con gli stessi id), tutte con la struttura §8.4 (Concetti, Come funziona, Diagramma, Esempio, Comandi in sola lettura, Errori comuni, Caso realistico, Esercitazione, Criteri di successo, Autovalutazione) più obiettivi, prerequisiti, versioni compatibili, quiz con soluzioni commentate, fonti ufficiali e `last_reviewed`. 36 termini Kubernetes nuovi con esempio, rilevanza operativa e fonte. Corpus: 54 lezioni, 95 termini.
+- Test: `knowledge.rs` verifica la struttura delle lezioni Kubernetes, la copertura di tutti gli argomenti §8.5 tramite i tag, l'assenza di segnaposto in lezioni e termini; il test di baseline dei pack conta esplicitamente i 51 documenti aggiunti.
+- Manca: gli altri percorsi §8.3 (oggi 14 su 24), la ristrutturazione §8.4 delle lezioni degli altri percorsi, quiz su di esse, il glossario fino a ≥ 250 termini.
 - Obiettivi indicativi: ≥ 80 lezioni sostanziali, ≥ 250 termini, 24 percorsi (§8.3), percorso Kubernetes §8.5 completo. Ogni contenuto con fonti ufficiali e `last_reviewed`. Il test di `knowledge.rs` va esteso (sezioni obbligatorie, link risolti, nessun placeholder).
 - Qualità prima dei numeri: un contenuto vuoto o duplicato non conta.
 

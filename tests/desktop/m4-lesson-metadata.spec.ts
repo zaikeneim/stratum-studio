@@ -39,21 +39,25 @@ test("a lesson shows its sheet and quiz, prerequisites open the lesson they name
   await page.getByRole("button", { name: "Academy", exact: true }).click();
   await page.getByRole("button", { name: /Kubernetes Engineering/ }).click();
 
-  // Track page: both lessons are L3 troubleshooting; filtering on another type empties the list.
-  const svc = page.getByRole("button", { name: /Service, EndpointSlice e readiness/ });
-  const oom = page.getByRole("button", { name: /OOMKilled, requests\/limits/ });
+  // Track page: filters by competence level and Diátaxis type.
+  const svc = page.getByRole("button", { name: /Service, EndpointSlice, CoreDNS e readiness/ });
+  const oom = page.getByRole("button", { name: /Requests, limits, QoS e OOMKilled/ });
+  const cp = page.getByRole("button", { name: /Control plane: kube-apiserver/ });
   await expect(svc).toBeVisible();
-  await expect(oom).toBeVisible();
+  await expect(cp).toBeVisible();
   const filters = page.getByRole("group", { name: "Filtra le lezioni" });
   await filters.getByLabel("Tipo di contenuto").selectOption("explanation");
-  await expect(page.getByText("Nessuna lezione del percorso corrisponde ai filtri.")).toBeVisible();
+  await expect(cp).toBeVisible();
+  await expect(svc).toHaveCount(0);
   await filters.getByLabel("Tipo di contenuto").selectOption("troubleshooting");
   await filters.getByLabel("Livello").selectOption("L3");
   await expect(svc).toBeVisible();
   await expect(oom).toBeVisible();
+  await expect(cp).toHaveCount(0);
   await filters.getByLabel("Livello").selectOption("L1");
-  await expect(svc).toHaveCount(0);
+  await expect(page.getByText("Nessuna lezione del percorso corrisponde ai filtri.")).toBeVisible();
   await filters.getByLabel("Livello").selectOption("");
+  await filters.getByLabel("Tipo di contenuto").selectOption("");
 
   await svc.click();
   const sheet = page.getByRole("region", { name: "Scheda della lezione" });
