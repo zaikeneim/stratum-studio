@@ -18,8 +18,10 @@ import type { EditableKind } from "./lib/editor";
 import type { PaletteAction } from "./lib/palette";
 import { SearchPalette } from "./components/SearchPalette";
 import { BackupStudio } from "./components/BackupStudio";
+import { DockerStudio } from "./components/DockerStudio";
 import { EnvironmentDoctor } from "./components/EnvironmentDoctor";
 import { ExportBuilder } from "./components/ExportBuilder";
+import { HelmStudio } from "./components/HelmStudio";
 import { MigrationStudio } from "./components/MigrationStudio";
 import { ObservabilityStudio } from "./components/ObservabilityStudio";
 import { TechnologyCatalog } from "./components/TechnologyCatalog";
@@ -54,7 +56,7 @@ const AREA_OF: Record<DocKind, Area> = {
 const AREA_KEYWORDS: Partial<Record<Area, string[]>> = {
   packs: ["pack", "tecnologie", "catalogo", "technology pack", "keycloak"], academy: ["corsi", "lezioni", "learning"], glossary: ["termini", "definizioni", "glossary"], runbook: ["procedure", "sop", "incident"],
   inventory: ["asset", "cmdb", "inventario"], architecture: ["diagramma", "c4", "canvas", "gruppi"], migration: ["migrazione", "cutover"],
-  decisions: ["adr", "decisioni"], infrastructure: ["terraform", "iac", "yaml", "helm", "manifest"], quality: ["sonarqube", "test", "slo"],
+  decisions: ["adr", "decisioni"], infrastructure: ["terraform", "iac", "yaml", "helm", "manifest"], docker: ["docker", "dockerfile", "container", "immagine", "build", "smoke", "kind", "sbom"], helm: ["helm", "chart", "release", "values", "kubernetes", "oci", "rollback"], quality: ["sonarqube", "test", "slo"],
   commands: ["kubectl", "comandi", "cli", "psql"], observability: ["prometheus", "grafana", "metriche", "log"], backup: ["disaster recovery", "dr", "restore", "rpo", "rto"],
   lab: ["kind", "laboratorio", "docker"], discovery: ["scoperta", "cluster", "inventario live"], doctor: ["prerequisiti", "tool", "diagnostica"],
   governance: ["backlog", "raci", "onboarding", "readiness"], risks: ["rischi", "risk"], export: ["pdf", "docx", "markdown", "esporta"],
@@ -79,6 +81,8 @@ export default function App() {
   const [infraVisited, setInfraVisited] = useState(false);
   // Same for the lab: a run in progress keeps its console and results.
   const [labVisited, setLabVisited] = useState(false);
+  // Same for Docker Image Studio: build logs and inspection state survive tab switches.
+  const [dockerVisited, setDockerVisited] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(loadTheme);
   const [prefs, setPrefs] = useState<UiPreferences>(loadPreferences);
 
@@ -121,6 +125,7 @@ export default function App() {
     setCommandTechs([]);
     if (a === "infrastructure") setInfraVisited(true);
     if (a === "lab") setLabVisited(true);
+    if (a === "docker") setDockerVisited(true);
     setSelected(id);
     if (a !== "issues") {
       const entryLabel = label ?? (id ? `${areaInfo(a).label}: ${id}` : areaInfo(a).label);
@@ -184,7 +189,7 @@ export default function App() {
         onSearch={() => setSearching(true)}
         onImport={() => importDocuments("procedure")}
         onBackup={backupWorkspace}
-        onClose={() => api.workspaceClose().then(() => { setStatus(null); setInfraVisited(false); setLabVisited(false); })}
+        onClose={() => api.workspaceClose().then(() => { setStatus(null); setInfraVisited(false); setLabVisited(false); setDockerVisited(false); })}
       />
       <ResizeHandle
         label="Ridimensiona navigazione"
@@ -237,7 +242,19 @@ export default function App() {
         {area === "governance" && <Governance status={status} selected={selected} onSelect={setSelected} onOpen={openDoc} onEdit={props.onEdit} onStatus={setStatus} />}
         {area === "issues" && <Issues issues={status.issues} />}
         {area === "discovery" && <Discovery onStatus={setStatus} />}
+        {area === "helm" && <HelmStudio selected={selected} onSelect={setSelected} refresh={status} />}
         {area === "quality" && <Quality onOpen={openDoc} />}
+        {dockerVisited && (
+          <div className="h-full" hidden={area !== "docker"}>
+            <DockerStudio
+              onStatus={setStatus}
+              onOpenDoc={openDoc}
+              onNavigateHelm={(id) => go("helm", id ?? null)}
+              onNavigateRunbook={(id) => go("runbook", id ?? null)}
+              refresh={status}
+            />
+          </div>
+        )}
         {labVisited && (
           <div className="h-full" hidden={area !== "lab"}>
             <Lab onOpen={openDoc} />

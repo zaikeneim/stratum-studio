@@ -114,6 +114,8 @@ export const PARAM_LABEL: Record<string, string> = {
   backup_file: "File di backup",
   backup_dir: "Cartella di backup",
   container: "Container",
+  image: "Immagine Docker",
+  build_dir: "Build context Docker",
   profile: "Profilo AWS",
   region: "Regione AWS",
   eks_cluster: "Cluster EKS",

@@ -15,7 +15,7 @@ use crate::{doc, edit, helm, infra, k8s, secrets};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as J;
 use serde_norway::{Mapping, Value as Y};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -24,6 +24,8 @@ const HASH_MARK: &str = "stratum-hash: ";
 /// Links that are not calls: no environment variables, no network policy, no lab dependency.
 const NOT_PROPAGATING: &[&str] = &["monitoring", "backup", "deployment", "management", "containment", "controls", "schedules", "restores_from", "fails_over_to", "trusts"];
 const APPS: &[&str] = &["nodejs-api", "nodejs-worker", "java", "spring-boot", "php", "microservice", "batch-application", "legacy-application"];
+const K8S_WORKLOADS: &[&str] = &["k8s-deployment", "k8s-statefulset", "k8s-job", "k8s-cronjob"];
+const K8S_SERVICES: &[&str] = &["k8s-service", "k8s-clusterip", "k8s-nodeport", "k8s-loadbalancer"];
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Options {
@@ -100,6 +102,8 @@ pub(crate) struct Node {
     pub(crate) slug: String,
     pub(crate) role: Role,
     pub(crate) component: String,
+    pub(crate) workload_kind: Option<String>,
+    pub(crate) service_type: Option<String>,
     pub(crate) props: serde_json::Map<String, J>,
     pub(crate) replicas: Option<u64>,
     pub(crate) exposure: Option<String>,
@@ -108,6 +112,22 @@ pub(crate) struct Node {
 impl Node {
     pub(crate) fn text(&self, key: &str) -> Option<String> {
         self.props.get(key).and_then(J::as_str).map(str::trim).filter(|s| !s.is_empty()).map(String::from)
+    }
+    fn explicit_image(&self) -> Option<String> {
+        self.text("image")
+    }
+    fn resolved_workload_kind(&self) -> &str {
+        if let Some(k) = self.workload_kind.as_deref() {
+            return k;
+        }
+        if self.component == "batch-application" {
+            if self.text("schedule").is_some() { "CronJob" } else { "Job" }
+        } else {
+            "Deployment"
+        }
+    }
+    fn is_batch(&self) -> bool {
+        matches!(self.resolved_workload_kind(), "Job" | "CronJob")
     }
     fn port(&self) -> Option<u16> {
         self.props.get("port").and_then(J::as_u64).and_then(|p| u16::try_from(p).ok()).filter(|p| *p > 0)
@@ -188,6 +208,29 @@ pub(crate) struct Model {
     pub(crate) skipped: Vec<(String, String)>,
 }
 
+fn workload_kind_of(component: &str) -> Option<&'static str> {
+    match component {
+        "k8s-deployment" => Some("Deployment"),
+        "k8s-statefulset" => Some("StatefulSet"),
+        "k8s-job" => Some("Job"),
+        "k8s-cronjob" => Some("CronJob"),
+        _ => None,
+    }
+}
+
+fn service_type_of(component: &str, props: &serde_json::Map<String, J>) -> Option<String> {
+    if let Some(t) = props.get("type").and_then(J::as_str) {
+        return Some(t.to_string());
+    }
+    match component {
+        "k8s-clusterip" => Some("ClusterIP".into()),
+        "k8s-nodeport" => Some("NodePort".into()),
+        "k8s-loadbalancer" => Some("LoadBalancer".into()),
+        "k8s-service" => Some("ClusterIP".into()),
+        _ => None,
+    }
+}
+
 pub(crate) fn model(id: &str, meta: &J) -> Result<Model, String> {
     let mut m = Model {
         id: id.into(),
@@ -199,18 +242,63 @@ pub(crate) fn model(id: &str, meta: &J) -> Result<Model, String> {
         unknowns: vec![],
         skipped: vec![],
     };
+    let raw_nodes = meta["nodes"].as_array().ok_or("architettura senza nodi")?;
+    let raw_rels = meta["relationships"].as_array();
+
+    // Index raw nodes by id + component so SPEC §16.2 can bind Application <-> Kubernetes Workload <-> Service
+    // into one logical workload without duplicating Deployments or dropping workload properties.
+    let mut raw_by_id: HashMap<&str, (&J, Option<String>)> = HashMap::new();
+    for n in raw_nodes {
+        let nid = n["id"].as_str().unwrap_or_default();
+        raw_by_id.insert(nid, (n, component_of(n).map(|(c, _)| c)));
+    }
+    let mut app_to_workload: HashMap<&str, &str> = HashMap::new();
+    let mut workload_bound: HashSet<&str> = HashSet::new();
+    let mut service_to_target: HashMap<&str, &str> = HashMap::new();
+    for r in raw_rels.into_iter().flatten() {
+        let src = r["source"].as_str().unwrap_or("");
+        let dst = r["target"].as_str().unwrap_or("");
+        let sc = raw_by_id.get(src).and_then(|(_, c)| c.as_deref());
+        let dc = raw_by_id.get(dst).and_then(|(_, c)| c.as_deref());
+        match (sc, dc) {
+            (Some(a), Some(w)) if APPS.contains(&a) && K8S_WORKLOADS.contains(&w) && !workload_bound.contains(dst) && !app_to_workload.contains_key(src) => {
+                app_to_workload.insert(src, dst);
+                workload_bound.insert(dst);
+            }
+            (Some(w), Some(a)) if K8S_WORKLOADS.contains(&w) && APPS.contains(&a) && !workload_bound.contains(src) && !app_to_workload.contains_key(dst) => {
+                app_to_workload.insert(dst, src);
+                workload_bound.insert(src);
+            }
+            (Some(sv), Some(t)) if K8S_SERVICES.contains(&sv) && (APPS.contains(&t) || K8S_WORKLOADS.contains(&t)) => {
+                service_to_target.entry(src).or_insert(dst);
+            }
+            (Some(t), Some(sv)) if (APPS.contains(&t) || K8S_WORKLOADS.contains(&t)) && K8S_SERVICES.contains(&sv) => {
+                service_to_target.entry(dst).or_insert(src);
+            }
+            _ => {}
+        }
+    }
+
     let mut slugs = BTreeSet::new();
-    for n in meta["nodes"].as_array().ok_or("architettura senza nodi")? {
+    let mut alias_to_idx: HashMap<String, usize> = HashMap::new();
+
+    for n in raw_nodes {
         let id = n["id"].as_str().unwrap_or_default().to_string();
         let name = n["name"].as_str().unwrap_or(&id).to_string();
+        if workload_bound.contains(id.as_str()) || service_to_target.contains_key(id.as_str()) {
+            // Merged into its associated application/workload node below.
+            continue;
+        }
         let Some((component, guessed)) = component_of(n) else {
             m.skipped.push((name, "nessun componente della palette né tecnologia riconosciuta".into()));
             continue;
         };
-        let role = if APPS.contains(&component.as_str()) {
-            Role::App
+        let (role, mut workload_kind) = if APPS.contains(&component.as_str()) {
+            (Role::App, None)
+        } else if let Some(wk) = workload_kind_of(&component) {
+            (Role::App, Some(wk.to_string()))
         } else if let Some(d) = data_of(&component) {
-            Role::Data(d)
+            (Role::Data(d), None)
         } else {
             m.skipped.push((name, format!("componente {component}: nessuna configurazione generata in questa versione")));
             continue;
@@ -218,9 +306,77 @@ pub(crate) fn model(id: &str, meta: &J) -> Result<Model, String> {
         if guessed {
             m.unknowns.push(format!("{name}: componente non indicato, dedotto dalla tecnologia ({component})"));
         }
+
+        let mut props = n["properties"].as_object().cloned().unwrap_or_default();
+        let mut replicas = n["facts"]["replicas"]
+            .as_u64()
+            .or_else(|| props.get("replicas").and_then(J::as_u64));
+        let exposure = n["facts"]["exposure"].as_str().map(String::from);
+
+        // Merge associated Kubernetes Workload properties into this Application node (§16.2).
+        let bound_wl_id = app_to_workload.get(id.as_str()).copied();
+        if let Some(wl_id) = bound_wl_id {
+            if let Some((wl_node, Some(wl_comp))) = raw_by_id.get(wl_id) {
+                let wl_name = wl_node["name"].as_str().unwrap_or(wl_id);
+                if let Some(wk) = workload_kind_of(wl_comp) {
+                    workload_kind = Some(wk.to_string());
+                }
+                let wl_props = wl_node["properties"].as_object();
+                let wl_replicas = wl_node["facts"]["replicas"]
+                    .as_u64()
+                    .or_else(|| wl_props.and_then(|p| p.get("replicas")).and_then(J::as_u64));
+                if let Some(wr) = wl_replicas {
+                    if let Some(ar) = replicas {
+                        if ar != wr {
+                            m.unknowns.push(format!(
+                                "Conflitto proprietà tra applicazione '{name}' (replicas={ar}) e workload '{wl_name}' (replicas={wr}): usato il valore del workload ({wr})"
+                            ));
+                        }
+                    }
+                    replicas = Some(wr);
+                }
+                if let Some(w_img) = wl_props.and_then(|p| p.get("image")).and_then(J::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+                    if let Some(a_img) = props.get("image").and_then(J::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+                        if a_img != w_img {
+                            m.unknowns.push(format!(
+                                "Conflitto immagine tra applicazione '{name}' ({a_img}) e workload '{wl_name}' ({w_img}): usata l'immagine del workload ({w_img})"
+                            ));
+                        }
+                    }
+                    props.insert("image".into(), J::String(w_img.to_string()));
+                }
+                if let Some(wp) = wl_props {
+                    for (k, v) in wp {
+                        props.entry(k.clone()).or_insert_with(|| v.clone());
+                    }
+                }
+            }
+        }
+
+        // Merge any bound Kubernetes Service node (port & service type).
+        let mut service_type = None;
+        for (&svc_id, &target_id) in &service_to_target {
+            if target_id == id.as_str() || bound_wl_id == Some(target_id) {
+                if let Some((svc_node, Some(svc_comp))) = raw_by_id.get(svc_id) {
+                    let sp = svc_node["properties"].as_object().cloned().unwrap_or_default();
+                    service_type = service_type_of(svc_comp, &sp);
+                    if !props.contains_key("port") {
+                        if let Some(p) = sp.get("port") {
+                            props.insert("port".into(), p.clone());
+                        }
+                    }
+                }
+            }
+        }
+
         let mut s = slug(&id);
         while !slugs.insert(s.clone()) {
             s = format!("{s}-x");
+        }
+        let idx = m.nodes.len();
+        alias_to_idx.insert(id.clone(), idx);
+        if let Some(wl_id) = bound_wl_id {
+            alias_to_idx.insert(wl_id.to_string(), idx);
         }
         m.nodes.push(Node {
             id,
@@ -228,25 +384,29 @@ pub(crate) fn model(id: &str, meta: &J) -> Result<Model, String> {
             slug: s,
             role,
             component,
-            props: n["properties"].as_object().cloned().unwrap_or_default(),
-            replicas: n["facts"]["replicas"].as_u64(),
-            exposure: n["facts"]["exposure"].as_str().map(String::from),
+            workload_kind,
+            service_type,
+            props,
+            replicas,
+            exposure,
         });
     }
-    let index: HashMap<&str, usize> = m.nodes.iter().enumerate().map(|(i, n)| (n.id.as_str(), i)).collect();
-    for r in meta["relationships"].as_array().into_iter().flatten() {
+    let mut seen_links = HashSet::new();
+    for r in raw_rels.into_iter().flatten() {
         let kind = r["kind"].as_str().unwrap_or("dependency").to_string();
         if NOT_PROPAGATING.contains(&kind.as_str()) {
             continue;
         }
-        if let (Some(&s), Some(&t)) = (index.get(r["source"].as_str().unwrap_or("")), index.get(r["target"].as_str().unwrap_or(""))) {
-            if matches!(m.nodes[s].role, Role::App) {
+        let src = r["source"].as_str().unwrap_or("");
+        let dst = r["target"].as_str().unwrap_or("");
+        if let (Some(&s), Some(&t)) = (alias_to_idx.get(src), alias_to_idx.get(dst)) {
+            if s != t && matches!(m.nodes[s].role, Role::App) && seen_links.insert((s, t, kind.clone())) {
                 m.links.push((s, t, kind));
             }
         }
     }
     if m.nodes.iter().all(|n| !matches!(n.role, Role::App)) && m.nodes.iter().all(|n| !matches!(n.role, Role::Data(_))) {
-        return Err("nessun elemento generabile: aggiungi applicazioni (Node.js, Java, …) o database (PostgreSQL, MongoDB, RabbitMQ, Redis) dalla palette".into());
+        return Err("nessun elemento generabile: aggiungi applicazioni (Node.js, Java, …), workload Kubernetes o database (PostgreSQL, MongoDB, RabbitMQ, Redis) dalla palette".into());
     }
     Ok(m)
 }
@@ -412,7 +572,17 @@ fn workload(m: &Model, i: usize, o: &Options, helm: bool, out: &mut Out) -> Vec<
     let ns = (!helm).then_some(o.namespace.as_str());
     let port = w.port();
     let health = w.text("health_endpoint");
-    let image = if helm { s(format!("__IMAGE_{}__", w.key())) } else { s(format!("{}/{}:{}", o.registry, w.slug, o.tag)) };
+    let image = if helm {
+        if w.explicit_image().is_some() {
+            s(format!("__FULLIMAGE_{}__", w.key()))
+        } else {
+            s(format!("__IMAGE_{}__", w.key()))
+        }
+    } else if let Some(explicit) = w.explicit_image() {
+        s(explicit)
+    } else {
+        s(format!("{}/{}:{}", o.registry, w.slug, o.tag))
+    };
     let mut container = Mapping::new();
     container.insert(s("name"), s(&w.slug));
     container.insert(s("image"), image);
@@ -424,7 +594,7 @@ fn workload(m: &Model, i: usize, o: &Options, helm: bool, out: &mut Out) -> Vec<
         container.insert(s("env"), seq(env));
     }
     container.insert(s("resources"), resources(helm, w));
-    let batch = w.component == "batch-application";
+    let batch = w.is_batch();
     if !batch {
         match (port, &health) {
             (Some(_), Some(path)) => {
@@ -484,22 +654,45 @@ fn workload(m: &Model, i: usize, o: &Options, helm: bool, out: &mut Out) -> Vec<
         out.unknowns.push(format!("{}: repliche non dichiarate, usate 2", w.name));
         2
     });
-    out_docs.push(map([
-        ("apiVersion", s("apps/v1")),
-        ("kind", s("Deployment")),
-        ("metadata", metadata(m, w, &w.slug, ns, helm)),
-        ("spec", map([
-            ("replicas", if helm { s(format!("__REPLICAS_{}__", w.key())) } else { n(replicas) }),
-            ("selector", map([("matchLabels", selector(m, w))])),
-            ("template", template(pod)),
-        ])),
-    ]));
+    let wl_kind = w.resolved_workload_kind();
+    if wl_kind == "StatefulSet" {
+        out_docs.push(map([
+            ("apiVersion", s("apps/v1")),
+            ("kind", s("StatefulSet")),
+            ("metadata", metadata(m, w, &w.slug, ns, helm)),
+            ("spec", map([
+                ("serviceName", s(&w.slug)),
+                ("replicas", if helm { s(format!("__REPLICAS_{}__", w.key())) } else { n(replicas) }),
+                ("selector", map([("matchLabels", selector(m, w))])),
+                ("template", template(pod)),
+            ])),
+        ]));
+    } else {
+        out_docs.push(map([
+            ("apiVersion", s("apps/v1")),
+            ("kind", s("Deployment")),
+            ("metadata", metadata(m, w, &w.slug, ns, helm)),
+            ("spec", map([
+                ("replicas", if helm { s(format!("__REPLICAS_{}__", w.key())) } else { n(replicas) }),
+                ("selector", map([("matchLabels", selector(m, w))])),
+                ("template", template(pod)),
+            ])),
+        ]));
+    }
     let Some(port) = port else { return out_docs };
+    let mut svc_spec = Mapping::new();
+    if let Some(st) = w.service_type.as_deref() {
+        if st != "ClusterIP" {
+            svc_spec.insert(s("type"), s(st));
+        }
+    }
+    svc_spec.insert(s("selector"), selector(m, w));
+    svc_spec.insert(s("ports"), seq(vec![map([("name", s("http")), ("port", n(port.into())), ("targetPort", s("http"))])]));
     out_docs.push(map([
         ("apiVersion", s("v1")),
         ("kind", s("Service")),
         ("metadata", metadata(m, w, &w.slug, ns, helm)),
-        ("spec", map([("selector", selector(m, w)), ("ports", seq(vec![map([("name", s("http")), ("port", n(port.into())), ("targetPort", s("http"))])]))])),
+        ("spec", Y::Mapping(svc_spec)),
     ]));
     if replicas >= 2 {
         out_docs.push(map([
@@ -608,6 +801,7 @@ fn helmify(text: &str, keys: &[String]) -> String {
         let mut l = line.to_string();
         for k in keys {
             l = l
+                .replace(&format!("__FULLIMAGE_{k}__"), &format!("\"{{{{ .Values.workloads.{k}.image.full }}}}\""))
                 .replace(&format!("__IMAGE_{k}__"), &format!("\"{{{{ .Values.image.registry }}}}/{{{{ .Values.workloads.{k}.image.repository }}}}:{{{{ .Values.workloads.{k}.image.tag }}}}\""))
                 .replace(&format!("__REPLICAS_{k}__"), &format!("{{{{ .Values.workloads.{k}.replicas }}}}"))
                 .replace(&format!("__HOST_{k}__"), &format!("\"{{{{ .Values.ingress.hosts.{k} }}}}\""));
@@ -636,8 +830,12 @@ fn helm_chart(m: &Model, o: &Options, out: &mut Out) {
     for &i in &apps {
         let w = &m.nodes[i];
         let mut v = Mapping::new();
-        v.insert(s("image"), map([("repository", s(&w.slug)), ("tag", s(&o.tag))]));
-        if w.component != "batch-application" {
+        if let Some(explicit) = w.explicit_image() {
+            v.insert(s("image"), map([("full", s(explicit))]));
+        } else {
+            v.insert(s("image"), map([("repository", s(&w.slug)), ("tag", s(&o.tag))]));
+        }
+        if !w.is_batch() {
             v.insert(s("replicas"), n(w.replicas.unwrap_or(2)));
         }
         v.insert(s("resources"), default_resources());
@@ -710,8 +908,8 @@ fn compose(m: &Model, o: &Options, out: &mut Out) {
                 }
             }
             Role::App => {
-                svc.insert(s("image"), s(format!("{}/{}:{}", o.registry, w.slug, o.tag)));
-                svc.insert(s("restart"), s(if w.component == "batch-application" { "no" } else { "unless-stopped" }));
+                svc.insert(s("image"), s(w.explicit_image().unwrap_or_else(|| format!("{}/{}:{}", o.registry, w.slug, o.tag))));
+                svc.insert(s("restart"), s(if w.is_batch() { "no" } else { "unless-stopped" }));
                 let mut env: Vec<(String, String)> = vec![];
                 let mut deps = Mapping::new();
                 for (_, t, _) in m.links.iter().filter(|(src, _, _)| *src == i) {
@@ -1026,5 +1224,39 @@ mod tests {
             assert!(render("arch-1", &sample(), &bad).is_err());
         }
         assert!(render("arch-1", &json!({"nodes": [{"id": "u", "name": "U", "element_type": "person"}], "relationships": []}), &o).is_err());
+    }
+
+    #[test]
+    fn app_bound_to_k8s_workload_produces_single_deployment_with_image_and_conflict_warning() {
+        let arch = json!({
+            "title": "Demo App + Deployment",
+            "nodes": [
+                {"id": "demo-api", "name": "Demo API", "element_type": "container", "component": "nodejs-api",
+                 "properties": {"port": 3000, "health_endpoint": "/health/ready"}, "facts": {"replicas": 2}},
+                {"id": "demo-deploy", "name": "demo-api-deploy", "element_type": "container", "component": "k8s-deployment",
+                 "properties": {"replicas": 4, "image": "localhost:5000/demo-api:1.2.3"}},
+                {"id": "demo-svc", "name": "demo-api-svc", "element_type": "component", "component": "k8s-service",
+                 "properties": {"type": "ClusterIP", "port": 3000}}
+            ],
+            "relationships": [
+                {"id": "r1", "source": "demo-deploy", "target": "demo-api", "label": "runs", "kind": "deployment"},
+                {"id": "r2", "source": "demo-svc", "target": "demo-deploy", "label": "routes", "kind": "routing"}
+            ]
+        });
+        let (_, k8s_out) = render("arch-bound", &arch, &opts("kubernetes")).unwrap();
+        // Must generate ONE deployment file (not two!) using workload's replicas=4 and associated image!
+        let yaml_files: Vec<_> = k8s_out.files.iter().filter(|(p, _)| p.ends_with(".yaml") && p != "00-namespace.yaml").collect();
+        assert_eq!(yaml_files.len(), 1, "must not generate duplicate Deployments: {:?}", yaml_files.iter().map(|f| &f.0).collect::<Vec<_>>());
+        assert!(yaml_files[0].1.contains("replicas: 4"));
+        assert!(yaml_files[0].1.contains("image: localhost:5000/demo-api:1.2.3"));
+        assert!(k8s_out.unknowns.iter().any(|u| u.contains("Conflitto proprietà")), "must report replicas conflict: {:?}", k8s_out.unknowns);
+
+        // Helm chart must also carry the associated image and render cleanly in-process!
+        let (m, helm_out) = render("arch-bound", &arch, &opts("helm")).unwrap();
+        let dir = dir_of("arch-bound", "helm");
+        let files: Vec<(String, String)> = helm_out.files.iter().map(|(p, t)| (format!("{dir}/{p}"), t.clone())).collect();
+        let (lints, rendered) = helm::analyze(&format!("{dir}/{}", slug(&m.part_of)), &files);
+        assert!(lints.iter().all(|l| l.severity != "error" && l.severity != "critical"), "{lints:?}");
+        assert!(rendered.iter().any(|r| r.text.contains("localhost:5000/demo-api:1.2.3")));
     }
 }

@@ -27,8 +27,8 @@ spec:
     academy: false
     glossary: false
     commands: true
-    runbooks: false
-    troubleshooting: false
+    runbooks: true
+    troubleshooting: true
     incidents: false
     docker: true
     kubernetes: false
@@ -42,3 +42,4 @@ spec:
   content:
     components: components/
     commands: commands/
+    runbooks: runbooks/

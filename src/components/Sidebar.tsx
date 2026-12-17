@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Activity, ArrowRightLeft, BookA, BookOpen, ChevronDown, ChevronRight, ClipboardList, Clock, DatabaseBackup, Eye, EyeOff, FileCode, FileOutput, FlaskConical, Gauge, GraduationCap, Landmark, Network, Package, Pin, PinOff, Radar, RotateCcw, Scale, SlidersHorizontal, SquareTerminal, Stethoscope, TriangleExclamationPoint, type LucideIcon } from "lucide-react";
+import { Activity, ArrowRightLeft, BookA, BookOpen, ChevronDown, ChevronRight, ClipboardList, Clock, Container, DatabaseBackup, Eye, EyeOff, FileCode, FileOutput, FlaskConical, Gauge, GraduationCap, Landmark, Network, Package, Pin, PinOff, Radar, RotateCcw, Scale, Ship, SlidersHorizontal, SquareTerminal, Stethoscope, TriangleExclamationPoint, type LucideIcon } from "lucide-react";
 import { DEFAULT_PREFS, TEXT_SIZE_LABEL, toggleInList, type TextSize, type UiPreferences } from "../lib/preferences";
 import { nextTheme, THEME_LABEL, type ThemeMode } from "../lib/theme";
 import type { Status } from "../types";
 
-export type Area = "packs" | "academy" | "glossary" | "runbook" | "inventory" | "risks" | "architecture" | "decisions" | "infrastructure" | "governance" | "lab" | "discovery" | "quality" | "commands" | "backup" | "migration" | "observability" | "export" | "doctor" | "issues";
+export type Area = "packs" | "academy" | "glossary" | "runbook" | "inventory" | "risks" | "architecture" | "decisions" | "infrastructure" | "docker" | "helm" | "governance" | "lab" | "discovery" | "quality" | "commands" | "backup" | "migration" | "observability" | "export" | "doctor" | "issues";
 
 /** Navigation by domain (Stratum 3.0 §5.1). Only sections that exist are listed: no empty groups. */
 export const GROUPS: { id: string; label: string; areas: { id: Area; icon: LucideIcon; label: string }[] }[] = [
@@ -21,6 +21,8 @@ export const GROUPS: { id: string; label: string; areas: { id: Area; icon: Lucid
   ] },
   { id: "build", label: "Build & Delivery", areas: [
     { id: "infrastructure", icon: FileCode, label: "Infrastructure Studio" },
+    { id: "docker", icon: Container, label: "Docker Image Studio" },
+    { id: "helm", icon: Ship, label: "Helm Studio" },
     { id: "quality", icon: Gauge, label: "Quality & Reliability" },
   ] },
   { id: "operations", label: "Operations & Reliability", areas: [

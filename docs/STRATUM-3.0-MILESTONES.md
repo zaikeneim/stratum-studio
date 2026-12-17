@@ -78,6 +78,7 @@ Più agenti possono lavorare in parallelo. Regole:
 | M2 | Codex | `feature/configuration-workbench` | `stratum/` | `feature/architecture-canvas-ux` (`090575f`) — chiusa, su `main` (`6ea18e5`, v2.3.0) |
 | M3 | Codex | `feature/technology-packs` (+ `feature/technology-packs-hardening`) | `stratum/` | `main` (`6ea18e5`) — chiusa, su `main` (v2.4.0) |
 | M4 | Claude Code | `feature/knowledge-center` (WP-4.1 avanzamento, su `main` in v2.4.0); WP successive su nuovi rami da `main` v2.4.0 | `../stratum-m4` | `main` (`v2.4.0`) |
+| M5 | Antigravity | `feature/docker-image-studio` | `stratum/` | `main` (`v2.4.0`, `ea05973`) — nessun bump proprio (M4 in parallelo su `2.5.0`), vedi `docs/VERIFICATION-M5.md` |
 
 - **M4 diviso per dipendenza:** M3 sposta `content/` in `content/packs/` e modifica `knowledge.rs`, `palette.rs`, `commands.rs`. Finché M3 non è su `main`, M4 non tocca né `content/` né quei moduli: WP-4.1 lavora sullo stato di avanzamento salvato nel workspace (modulo e componenti nuovi), WP-4.7 sopra di esso. WP-4.2–4.6 (contenuti, glossario contestuale, Quick Reference, Documentation Hub, validation pipeline) partono dopo il merge di M3, sulla nuova struttura dei pack.
 - **M1.1 allineata a `main`:** `feature/architecture-hierarchy` contiene il merge di `main` (v2.3.0) con i conflitti risolti; l'ADR dei gruppi è **AD-026** (AD-024 è di M2, AD-025 di M3).
@@ -153,7 +154,7 @@ Le release della SPEC (§35) sono rinumerate di una minor perché la 2.1.0 è gi
 | **M2** Configuration Workbench | 2.2 | 2.3.0 | `feature/configuration-workbench` | M1 (WP-1.1) | Done |
 | **M3** Technology Pack Foundation | 2.3 | 2.4.0 | `feature/technology-packs` | — | Done |
 | **M4** Operational Knowledge | 2.4 | 2.5.0 | `feature/knowledge-center` | M3 | Partial (WP-4.1: avanzamento Academy uscito in 2.4.0) |
-| **M5** Container & Delivery Engineering | 2.5 | 2.6.0 | `feature/docker-image-studio` | M2, M3 | Not started |
+| **M5** Container & Delivery Engineering | 2.5 | nessun bump proprio (in attesa di M4 → 2.6.0 al merge) | `feature/docker-image-studio` | M2, M3 | Done (WP-5.1–5.6) |
 | **M6** Observability & Incident Engineering | 2.6 | 2.7.0 | `feature/incident-studio` | M3, M4 | Not started |
 | **M7** Recovery & Reliability Engineering | 2.7 | 2.8.0 | `feature/disaster-recovery` | M3 | Not started |
 | **M8** Integrated Workbench (LAB-001, Handbook) | 3.0 | 3.0.0 | `feature/integrated-workbench` | M1–M7 | Not started |
@@ -311,24 +312,31 @@ Contenuti derivati dal Pocket Runbook: secondo D-01 (cartella `content/cc-by-sa/
 
 ### M5 — Container & Delivery Engineering
 
-**WP-5.1 · Dockerfile Wizard, template e Stage Designer** — P1 — §14.2–14.5 — Not started
-- Template versionati per Node.js, Java, Python, PHP, Go, Rust, frontend, Keycloak; best practice ufficiali (multi-stage, non-root, exec-form, `.dockerignore`, BuildKit secret mount, OCI label, digest). Generazione dei soli file selezionati, modificabili con Monaco (riuso WP-2.1).
+**WP-5.1 · Dockerfile Wizard, template e Stage Designer** — P1 — §14.2–14.5 — **Done**
+- Fatto: `src-tauri/src/docker_studio.rs` + `src/lib/docker.ts` + `src/components/DockerStudio.tsx` con 11 template versionati (Node.js Express/TS, Java Spring Maven/Gradle, Python, PHP, Go Distroless con nota trade-off, Rust, Frontend Vite/Nginx non-root, Keycloak build-time/runtime, Generic), *Visual Build Stage Designer*, generazione dei soli file selezionati modificabili in Monaco, persistenza in `containers/<id>/` (inclusa nei backup) e linter di best practice + blocco segreti (inclusi `ENV`/`ARG` e Compose).
+- Test: Rust `all_bundled_templates_generate_clean_files_without_lint_errors`, `linter_catches_root_latest_shell_form_secrets_and_unsafe_compose`, `save_design_persists_selected_files_and_blocks_secrets`; Vitest `docker.test.ts`; desktop `m5-docker-helm-studio.spec.ts` (E2E-011), `m1-ux-accessibility.spec.ts` (21 aree WCAG 2.2 AA).
 
-**WP-5.2 · Build locale controllata** — P1 — §14.6 — Not started
-- Tramite `exec.rs`: verifica Docker/contesto/buildx, anteprima di contesto e comando, avvio esplicito, log in streaming sanitizzati, timeout, annullamento, risultato (ID, tag, digest, dimensione, layer). Nessun build automatico di Dockerfile non attendibili. ADR richiesto.
+**WP-5.2 · Build locale controllata** — P1 — §14.6 — **Done**
+- Fatto: AD-027 (Decisione D-04); `docker_preflight_build` (verifica Docker/contesto/buildx, file inclusi, rischi, comando esatto) + `docker_run_build` con argomenti strutturati (mai shell), consenso esplicito per build context esterni, streaming log sanitizzati (`docker-log`), timeout, annullamento, rimozione prefisso verbatim Windows e audit in `audit/docker-YYYY-MM.jsonl`.
+- Test: Rust `log_sanitizer_redacts_tokens_and_url_credentials`; desktop `m5-docker-helm-studio.spec.ts` (build reale su Docker Engine + verifica file audit).
 
-**WP-5.3 · Analisi immagine e scansioni** — P1 — §14.7 — Not started
-- `docker image inspect`/`history`; Trivy, Docker Scout, Syft solo se installati, altrimenti stato *non eseguito*.
+**WP-5.3 · Analisi immagine e scansioni** — P1 — §14.7 — **Done**
+- Fatto: `docker_inspect_image` (`docker image inspect` + `history` con filtro env sensibili e controllo `runs_as_root`) e `docker_scan_image` per `trivy`, `docker scout`, `syft` (CycloneDX/SPDX) e `cosign` — sempre riportati come `not-executed` quando assenti, senza mai fingere un controllo superato.
+- Test: desktop `m5-docker-helm-studio.spec.ts` (E2E-012: ispezione immagine reale non-root + verifica `Non eseguito` per `trivy`/`syft` assenti).
 
-**WP-5.4 · Smoke test e associazione al workload** — P1 — §14.8, §14.9, §16.2 — Not started
-- Smoke test senza privileged, host network, docker socket, mount host; associazione immagine ↔ Deployment/StatefulSet/Job (modello: applicazione ≠ workload ≠ risorsa di rete, nessun Deployment duplicato); aggiornamento values Helm; `kind load` per il laboratorio; push solo come comando generato.
+**WP-5.4 · Smoke test e associazione al workload** — P1 — §14.8, §14.9, §16.2 — **Done**
+- Fatto: `docker_smoke_test` hardened (`--cap-drop=ALL`, `no-new-privileges`, porte solo su `127.0.0.1`, limiti CPU/RAM, opzionale `--read-only --tmpfs /tmp`, verifica non-root, probe HTTP, `SIGTERM`, cleanup garantito; blocco credenziali e opzioni insicure); disambiguazione applicazione ≠ workload ≠ Service in `src-tauri/src/config.rs` (zero Deployment duplicati, propagazione `properties.image`, segnalazione conflitti in `unknowns`, supporto StatefulSet); `docker_associate_architecture`, `docker_kind_load` confinato al solo cluster `stratum-lab` (D-04), `docker_push_preview` solo generato.
+- Test: Rust `smoke_test_rejects_secret_env_and_image_ref_injection`, `config::tests::app_bound_to_k8s_workload_produces_single_deployment_with_image_and_conflict_warning`; desktop `m5-docker-helm-studio.spec.ts` (E2E-012, E2E-013).
 
-**WP-5.5 · Helm Studio** — P1 — §15 — Not started
-- Release designer (chart ≠ release ≠ risorsa ≠ app version), struttura chart conforme, generazione delle sole risorse necessarie, `values.schema.json`, operazioni `lint/template/dry-run` eseguite, `install/upgrade/rollback/uninstall` solo generate. Differenze Helm 3/4.
+**WP-5.5 · Helm Studio** — P1 — §15 — **Done**
+- Fatto: `src-tauri/src/helm_studio.rs` + `src/lib/helmStudio.ts` + `src/components/HelmStudio.tsx` con Release Designer (Chart ≠ Release ≠ App Version ≠ Risorse Kubernetes), persistenza in `helm-releases/<id>.json` e `infrastructure/helm/<chart>/`, emissione selettiva delle risorse con avvisi CRD, `values.schema.json`, `values-<env>.yaml`, validazione offline (`helm::analyze` + JSON Schema + `secrets::scan`) + CLI opzionale (`helm lint`/`template` in directory isolata con supporto e note Helm 3/4), ispezione read-only repo/OCI e comandi lifecycle solo generati (Bash/PowerShell).
+- Test: Rust `helm_studio::tests` (4/4); Vitest `helmStudio.test.ts`; desktop `m5-docker-helm-studio.spec.ts` (validato contro Helm 4.3.2 reale).
 
-**WP-5.6 · Troubleshooting Docker** — P1 — §14.10 — Not started (contenuti; dipende da M6 per il motore).
+**WP-5.6 · Troubleshooting Docker** — P1 — §14.10 — **Done (contenuti nel pack `docker`; motore dedicato in M6)**
+- Fatto: 5 runbook universali `content/packs/docker/runbooks/UNI-DOCKER-001.md`..`005.md` (tutti i 17 scenari di guasto §14.10 con alberi decisionali validati e fonti `docs.docker.com`) + 4 comandi read-only in `content/packs/docker/commands/docker.yaml`.
+- Test: Rust `packs::tests::migrated_pack_ids_preserve_pre_migration_baseline`, `runbook::tests::decision_trees_are_acyclic_connected_and_reference_known_commands`; desktop `m5-docker-helm-studio.spec.ts`.
 
-Test di milestone: E2E-011, E2E-012, E2E-013.
+Test di milestone: E2E-011, E2E-012, E2E-013 (`tests/desktop/m5-docker-helm-studio.spec.ts`, 2/2) + `m1-ux-accessibility.spec.ts` (21 aree WCAG 2.2 AA).
 
 ### M6 — Observability & Incident Engineering
 
@@ -420,9 +428,9 @@ Test di milestone: E2E-001, E2E-014, E2E-018, E2E-019, E2E-020 e intera §38 SPE
 | §11.12–11.13 | AS-IS/TO-BE, review | P1 | esistente; estensioni in WP-7.4 | Partial |
 | §12 | Configuration Workbench | P0/P1 | WP-2.1–2.3, WP-2.5 | Done |
 | §13 | Project Explorer, layout, Git | P1/P2 | WP-2.4, WP-2.6 | Done |
-| §14 | Docker Image Studio | P1 | WP-5.1–5.4, WP-5.6 | Not started |
-| §15 | Helm Studio | P1 | WP-5.5 | Not started |
-| §16 | Generazione dal modello | P1 | WP-5.4, WP-5.5, WP-2.3 | Partial (K8s/Helm/Compose base) |
+| §14 | Docker Image Studio | P1 | WP-5.1–5.4, WP-5.6 | Done |
+| §15 | Helm Studio | P1 | WP-5.5 | Done |
+| §16 | Generazione dal modello | P1 | WP-5.4, WP-5.5, WP-2.3 | Partial (K8s/Helm/Compose + dedup applicazione/workload Done; operator DB e Terraform HCL in milestone successive) |
 | §17 | Observability Studio 3.0 | P1 | WP-6.1, WP-6.2 | Partial (SLO, regole) |
 | §18 | Command Studio | P1 | WP-4.4 | Partial |
 | §19 | Runbook Studio 3.0 | P1 | WP-4.4, WP-6.3, WP-7.4 | Partial (18 universali) |
@@ -453,7 +461,7 @@ Test di milestone: E2E-001, E2E-014, E2E-018, E2E-019, E2E-020 e intera §38 SPE
 | 005 | Cancellare una relazione e ripristinarla con Undo | M1 | `v21-relations-knowledge.spec.ts` (undo su destinazione), `m1-canvas-nodes.spec.ts` (undo su nodo) |
 | 006 | Light ↔ Dark | M1 | `v20-release.spec.ts`, `m1-canvas-nodes.spec.ts`, `m1-ux-accessibility.spec.ts` |
 | 007–010 | Chart Helm, YAML modificato, rigenerazione, layout | M2 | `m2-workbench.spec.ts`, `config.spec.ts` |
-| 011–013 | Dockerfile, build, associazione | M5 | — |
+| 011–013 | Dockerfile, build, associazione | M5 | `m5-docker-helm-studio.spec.ts` |
 | 014 | Laboratorio Observability | M8 | — |
 | 015–016 | HTTP 503, incidente e post-mortem | M6 | — |
 | 017 | Restore test | M7 (parziale in `backup-dr.spec.ts`) | — |
@@ -481,3 +489,4 @@ Aggiungere una riga a ogni chiusura di WP o milestone. Evidenze verificabili (co
 | 2026-12-17 | WP-4.1 parziale — stato di avanzamento Academy (indipendente da M3) | Committato su `feature/knowledge-center` | `tsc` 0, Vitest 87/87, `clippy -D warnings` 0, `progress.rs` 2/2, suite desktop 73/73 (incluso `m4-academy-progress.spec.ts`) |
 | 2026-12-17 | M4 (WP-4.1 parziale) allineata a M3 + correzioni (`d69ef48`) | Committato su `feature/knowledge-center` | Vitest 89/89, `clippy -D warnings` 0, `cargo test --lib` 146/146 (6 ignorati), suite desktop 75/75 |
 | 2026-12-17 | **Release v2.4.0** — M3 (WP-3.1..3.6) + correzioni della revisione + M1.1 (WP-1.7..1.9) + WP-4.1 parziale (avanzamento Academy) | Integrato su `main` + tag `v2.4.0` | merge `4b42559`: `tsc` 0, Vitest 99/99, `clippy -D warnings` 0, `cargo test --lib` 151/151 (6 ignorati), suite desktop 79/79; il commit di release cambia solo documenti |
+| 2026-12-17 | **M5 chiuso** — WP-5.1..WP-5.6 Done (Docker Image Studio, disambiguazione app/workload §16.2, Helm Studio, Troubleshooting Docker; nessun bump, vedi §1.7) | Committato e pushato su `feature/docker-image-studio` | `tsc` 0, Vitest 104/104 (21 file), `clippy -D warnings` 0, `cargo test --lib` 161/161 (6 ignorati), suite desktop completa 81/81 in 9,2 min (`docs/VERIFICATION-M5.md`, `AD-027`) |

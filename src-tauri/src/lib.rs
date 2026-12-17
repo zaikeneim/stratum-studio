@@ -4,6 +4,7 @@ mod bundle;
 mod commands;
 mod demos;
 mod doc;
+mod docker_studio;
 mod doctor;
 mod compose;
 mod config;
@@ -14,6 +15,7 @@ mod vlab;
 mod edit;
 mod export;
 mod helm;
+mod helm_studio;
 mod import;
 mod import_docs;
 mod index;
@@ -1137,6 +1139,244 @@ fn packs_create(app: AppHandle, state: State<AppState>, request: packs::PackBuil
     Ok((summary, status))
 }
 
+// ------------------------------------------------------------------ Docker Image Studio (M5, AD-027, D-04)
+
+#[tauri::command]
+fn docker_templates() -> Vec<docker_studio::DockerTemplate> {
+    docker_studio::templates()
+}
+
+#[tauri::command]
+fn docker_generate_files(spec: docker_studio::DockerBuildSpec) -> Result<Vec<docker_studio::GeneratedFile>, String> {
+    docker_studio::generate_files(&spec)
+}
+
+#[tauri::command]
+fn docker_lint(dockerfile: String, has_dockerignore: bool, compose_text: Option<String>) -> Vec<docker_studio::DockerLintFinding> {
+    docker_studio::lint_dockerfile(&dockerfile, has_dockerignore, compose_text.as_deref())
+}
+
+#[tauri::command]
+fn docker_designs_list(state: State<AppState>) -> Result<Vec<docker_studio::SavedDesignSummary>, String> {
+    docker_studio::list_designs(&root_of(&state)?)
+}
+
+#[tauri::command]
+fn docker_design_load(state: State<AppState>, id: String) -> Result<docker_studio::SavedDesignDetail, String> {
+    docker_studio::load_design(&root_of(&state)?, &id)
+}
+
+#[tauri::command]
+fn docker_design_save(
+    state: State<AppState>,
+    spec: docker_studio::DockerBuildSpec,
+    files: Vec<docker_studio::GeneratedFile>,
+) -> Result<docker_studio::SavedDesignDetail, String> {
+    docker_studio::save_design(&root_of(&state)?, spec, files)
+}
+
+#[tauri::command]
+async fn docker_preflight(
+    state: State<'_, AppState>,
+    spec: docker_studio::DockerBuildSpec,
+    dockerfile: String,
+    dockerignore: Option<String>,
+) -> Result<docker_studio::BuildPreflight, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        docker_studio::preflight_build(&root, &spec, &dockerfile, dockerignore.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn docker_build(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    spec: docker_studio::DockerBuildSpec,
+    dockerfile: String,
+    dockerignore: Option<String>,
+    allow_external_context: bool,
+    timeout_secs: Option<u64>,
+) -> Result<docker_studio::BuildResult, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let emit = |line: &str| {
+            let _ = app.emit("docker-log", line.to_string());
+        };
+        docker_studio::run_build(
+            &root,
+            &spec,
+            &dockerfile,
+            dockerignore.as_deref(),
+            allow_external_context,
+            timeout_secs.unwrap_or(300),
+            &emit,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn docker_build_cancel() {
+    docker_studio::cancel_build();
+}
+
+#[tauri::command]
+async fn docker_inspect(state: State<'_, AppState>, image_ref: String) -> Result<docker_studio::ImageInspection, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || docker_studio::inspect_image(&root, &image_ref))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn docker_scan(
+    state: State<'_, AppState>,
+    image_ref: String,
+    sbom_format: Option<String>,
+) -> Result<Vec<docker_studio::ScannerOutcome>, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || docker_studio::scan_image(&root, &image_ref, sbom_format.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn docker_smoke_test(
+    state: State<'_, AppState>,
+    request: docker_studio::SmokeTestRequest,
+) -> Result<docker_studio::SmokeTestResult, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || docker_studio::run_smoke_test(&root, &request))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn docker_associate_architecture(
+    app: AppHandle,
+    state: State<AppState>,
+    arch_id: String,
+    node_id: String,
+    image_ref: String,
+    design_id: Option<String>,
+    today: String,
+) -> Result<(String, Status), Vec<String>> {
+    let root = with_ws(&state, |ws| Ok(ws.root.clone())).map_err(|e| vec![e])?;
+    let saved_id = with_ws(&state, |ws| {
+        Ok(docker_studio::associate_with_architecture(
+            &root,
+            &ws.index,
+            &arch_id,
+            &node_id,
+            &image_ref,
+            design_id.as_deref(),
+            &today,
+        ))
+    })
+    .map_err(|e| vec![e])??;
+    let status = load(&app, &state, &root).map_err(|e| vec![e])?;
+    Ok((saved_id, status))
+}
+
+#[tauri::command]
+async fn docker_kind_load(state: State<'_, AppState>, image_ref: String) -> Result<docker_studio::KindLoadResult, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || docker_studio::kind_load_image(&root, &image_ref))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn docker_push_preview(image_ref: String) -> Result<docker_studio::PushCommandPreview, String> {
+    docker_studio::push_command_preview(&image_ref)
+}
+
+// ------------------------------------------------------------------ Helm Studio (M5, WP-5.5, §15)
+
+#[tauri::command]
+async fn helm_studio_cli_info() -> Result<helm_studio::HelmCliInfo, String> {
+    tauri::async_runtime::spawn_blocking(helm_studio::cli_info)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn helm_studio_default_spec(name: String) -> helm_studio::HelmReleaseSpec {
+    helm_studio::default_release_spec(&name)
+}
+
+#[tauri::command]
+fn helm_studio_generate(spec: helm_studio::HelmReleaseSpec) -> Result<Vec<helm_studio::HelmChartFile>, String> {
+    helm_studio::generate_chart(&spec)
+}
+
+#[tauri::command]
+fn helm_studio_releases_list(state: State<AppState>) -> Result<Vec<helm_studio::HelmReleaseSpec>, String> {
+    helm_studio::list_releases(&root_of(&state)?)
+}
+
+#[tauri::command]
+fn helm_studio_release_load(state: State<AppState>, id: String) -> Result<helm_studio::HelmReleaseDetail, String> {
+    helm_studio::load_release(&root_of(&state)?, &id)
+}
+
+#[tauri::command]
+fn helm_studio_release_save(
+    state: State<AppState>,
+    spec: helm_studio::HelmReleaseSpec,
+    files: Vec<helm_studio::HelmChartFile>,
+    write_chart_files: bool,
+) -> Result<helm_studio::HelmReleaseDetail, String> {
+    helm_studio::save_release(&root_of(&state)?, spec, files, write_chart_files)
+}
+
+#[tauri::command]
+async fn helm_studio_validate(
+    state: State<'_, AppState>,
+    spec: helm_studio::HelmReleaseSpec,
+    files: Vec<helm_studio::HelmChartFile>,
+    run_cli: bool,
+) -> Result<helm_studio::HelmValidationReport, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || helm_studio::validate_and_render(&root, &spec, &files, run_cli))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn helm_studio_inspect_remote(
+    state: State<'_, AppState>,
+    action: String,
+    chart_ref: String,
+    version: Option<String>,
+) -> Result<String, String> {
+    let root = root_of(&state)?;
+    tauri::async_runtime::spawn_blocking(move || helm_studio::inspect_remote_chart(&root, &action, &chart_ref, version.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn helm_studio_lifecycle_commands(spec: helm_studio::HelmReleaseSpec) -> Vec<helm_studio::LifecycleCommand> {
+    helm_studio::lifecycle_commands(&spec)
+}
+
+#[tauri::command]
+fn helm_studio_sync_image(
+    state: State<AppState>,
+    release_id: String,
+    registry: String,
+    repository: String,
+    tag: String,
+    digest: Option<String>,
+) -> Result<helm_studio::HelmReleaseDetail, String> {
+    helm_studio::sync_image_to_release(&root_of(&state)?, &release_id, &registry, &repository, &tag, digest.as_deref())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 /// Panics go to `crash.log` in the app's log folder (time, place, message: no workspace content),
 /// then to the default handler.
@@ -1255,7 +1495,32 @@ pub fn run() {
             packs_export,
             packs_rollback,
             packs_remove_workspace,
-            packs_create
+            packs_create,
+            docker_templates,
+            docker_generate_files,
+            docker_lint,
+            docker_designs_list,
+            docker_design_load,
+            docker_design_save,
+            docker_preflight,
+            docker_build,
+            docker_build_cancel,
+            docker_inspect,
+            docker_scan,
+            docker_smoke_test,
+            docker_associate_architecture,
+            docker_kind_load,
+            docker_push_preview,
+            helm_studio_cli_info,
+            helm_studio_default_spec,
+            helm_studio_generate,
+            helm_studio_releases_list,
+            helm_studio_release_load,
+            helm_studio_release_save,
+            helm_studio_validate,
+            helm_studio_inspect_remote,
+            helm_studio_lifecycle_commands,
+            helm_studio_sync_image
         ])
         .run(tauri::generate_context!())
         .expect("error while running Stratum Studio");

@@ -4,6 +4,22 @@ Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [Se
 
 ## [Unreleased]
 
+### Aggiunto
+- **Docker Image Studio** (Stratum 3.0 M5, WP-5.1..WP-5.4, AD-027, Decisione D-04):
+  - 11 template Dockerfile versionati multi-ecosistema (Node.js Express, Node.js TypeScript, Java Spring Boot Maven/Gradle, Python FastAPI/Flask/Django, PHP-FPM/Laravel, Go Multi-stage Distroless con nota esplicita sui trade-off, Rust Cargo, Frontend React/Vite → Nginx non-root, Keycloak ottimizzato build-time vs runtime, Generic).
+  - **Visual Build Stage Designer** (aggiunta, rimozione, riordino stage, base image, digest, comandi `RUN`) e editor **Monaco** sui soli file selezionati (`Dockerfile`, `.dockerignore`, `compose.yaml`, `README.md`, `build.sh`, `build.ps1`) con linter di sicurezza (blocco segreti in `ENV`/`ARG` e Compose, `:latest`, `USER root`, exec-form, `ADD`, `curl | sh`, opzioni Compose non sicure) e persistenza in `containers/<id>/` (inclusa nei backup).
+  - **Build locale controllata** (`docker_preflight_build` + `docker_run_build`): verifica Docker/contesto/buildx e file inclusi, conferma esplicita per contesti esterni al workspace, avvio con argomenti strutturati (mai shell), log in streaming sanitizzati (`docker-log`), annullamento, timeout, rimozione prefisso verbatim Windows e audit in `audit/docker-YYYY-MM.jsonl`.
+  - **Ispezione immagine e scanner onesti** (`docker_inspect_image`, `docker_scan_image`): analisi layer, utente non-root, entrypoint/cmd, provenienza ed env non sensibili; integrazione opzionale con `trivy`, `docker scout`, `syft` (CycloneDX/SPDX) e `cosign` sempre dichiarati *Non eseguito* quando assenti.
+  - **Smoke test in sandbox locale** (`docker_smoke_test`): forza `--cap-drop=ALL`, `--security-opt=no-new-privileges:true`, porte solo su `127.0.0.1`, limiti CPU/RAM, opzionale `--read-only --tmpfs /tmp`, verifica non-root, probe HTTP, arresto `SIGTERM` e rimozione garantita del container; rifiuta credenziali, `privileged`, host network, socket Docker e mount host.
+  - **Integrazione Kubernetes, Helm e kind**: associazione immagine → nodo architetturale (`properties.image`), caricamento `kind load docker-image` vincolato esclusivamente al cluster di laboratorio `stratum-lab`, sincronizzazione con release Helm e comando `docker push` solo generato (mai eseguito automaticamente).
+- **Disambiguazione applicazione / workload / rete nella generazione configurazioni** (WP-5.4, §16.2): in `src-tauri/src/config.rs` un componente applicativo collegato a `k8s-deployment`/`k8s-statefulset`/`k8s-job`/`k8s-cronjob` e/o `k8s-service` produce un solo workload senza Deployment duplicati, propaga `properties.image` in Kubernetes/Helm/Compose e segnala in `unknowns` eventuali conflitti tra proprietà applicative e di workload; aggiunto `image` ai componenti applicativi, `k8s-job` e `k8s-cronjob`.
+- **Helm Studio** (Stratum 3.0 M5, WP-5.5, AD-027):
+  - **Release Designer** con distinzione esplicita tra *Chart*, *Release*, *Application version* e *Risorse Kubernetes*, persistenza in `helm-releases/<id>.json` (inclusa nei backup) e scrittura chart in `infrastructure/helm/<chart>/`.
+  - Generazione selettiva delle sole risorse abilitate (`Deployment`/`StatefulSet`, `Service`, `ServiceAccount`, `Ingress`, `NetworkPolicy`, `HPA`, `PDB`, `ServiceMonitor`/`PrometheusRule` con avvisi CRD, `NOTES.txt`, `tests/`), `values.schema.json` e `values-<ambiente>.yaml` modificabili in Monaco.
+  - Validazione offline (`secrets::scan`, JSON Schema, `helm::analyze`) e CLI opzionale (`helm lint`, `helm template` in directory isolata con rilevamento e note operative Helm 3 e Helm 4), ispezione read-only di repository/OCI (`search repo`, `show chart`, `show values`) e comandi di ciclo di vita (`install`, `upgrade`, `dry-run`, `diff`, `status`, `history`, `rollback`, `uninstall` in Bash e PowerShell) **esclusivamente generati**.
+- **Troubleshooting Docker** (WP-5.6, §14.10): 5 nuovi runbook universali nel pack `docker` (`UNI-DOCKER-001..005`, copertura di tutti i 17 scenari di guasto di §14.10 con alberi decisionali interattivi e fonti ufficiali) e 4 comandi read-only (`docker-build-check`, `docker-image-inspect`, `docker-image-history`, `docker-port-events`).
+- Report di verifica `docs/VERIFICATION-M5.md` e ADR `AD-027`; audit automatico contrasto WCAG 2.2 AA esteso a tutte le 21 aree in Light e Dark mode.
+
 ## [2.4.0] - 2026-12-17
 
 ### Aggiunto

@@ -51,3 +51,68 @@ commands:
       - {title: docker container stats, url: 'https://docs.docker.com/reference/cli/docker/container/stats/'}
     steps:
       - argv: [docker, stats, --no-stream, '{container}']
+
+  - id: docker-build-check
+    operation: diagnostics
+    title: Verifica statica del Dockerfile (--check)
+    purpose: Eseguire i controlli BuildKit sul Dockerfile senza costruire layer né scrivere immagini.
+    explanation: docker build --check valida la sintassi e le regole di best practice di BuildKit in sola lettura.
+    risk: read-only
+    privileges: accesso al demone Docker / BuildKit
+    impact: Nessuno.
+    versions: Docker Buildx 0.15+ / Docker Engine 26+
+    expected: Nessun avviso o elenco dei check Dockerfile con numero di riga.
+    interpretation: Gli errori di path, stage mancanti o casing delle istruzioni vengono segnalati prima della build.
+    references:
+      - {title: docker build --check, url: 'https://docs.docker.com/reference/cli/docker/buildx/build/#check'}
+    steps:
+      - argv: [docker, build, --check, '{build_dir}']
+
+  - id: docker-image-inspect
+    operation: diagnostics
+    title: Ispezione configurazione, utente, architettura e porte di un'immagine
+    purpose: Verificare Os/Architecture, User, Entrypoint, Cmd, ExposedPorts e digest di un'immagine locale.
+    explanation: Legge i metadati OCI dell'immagine per diagnosticare esecuzioni root, forme shell e mismatch amd64/arm64.
+    risk: read-only
+    privileges: accesso in lettura al demone Docker
+    impact: Nessuno.
+    versions: Docker Engine 20.10+
+    expected: Os/Arch coerenti con i nodi target, User non-root ed Entrypoint/Cmd in formato array JSON.
+    interpretation: User vuoto indica root; Architecture diversa dal nodo spiega exec format error.
+    next: [docker-image-history]
+    references:
+      - {title: docker image inspect, url: 'https://docs.docker.com/reference/cli/docker/image/inspect/'}
+    steps:
+      - argv: [docker, image, inspect, --format, 'os={{.Os}} arch={{.Architecture}} user={{.Config.User}} entrypoint={{json .Config.Entrypoint}} cmd={{json .Config.Cmd}} ports={{json .Config.ExposedPorts}}', '{image}']
+
+  - id: docker-image-history
+    operation: resources
+    title: Analisi layer e dimensione dell'immagine
+    purpose: Individuare i layer più pesanti e le istruzioni che aumentano la dimensione finale dell'immagine.
+    explanation: docker image history --no-trunc elenca ogni layer OCI con comando generatore e dimensione.
+    risk: read-only
+    privileges: accesso in lettura al demone Docker
+    impact: Nessuno.
+    versions: Docker Engine 20.10+
+    expected: Elenco dei layer con dimensioni contenute nello stage runtime.
+    interpretation: Layer di centinaia di MB indicano compilatori, cache o file non filtrati da .dockerignore.
+    references:
+      - {title: docker image history, url: 'https://docs.docker.com/reference/cli/docker/image/history/'}
+    steps:
+      - argv: [docker, image, history, --no-trunc, '{image}']
+
+  - id: docker-port-events
+    operation: troubleshooting
+    title: Porte pubblicate e conflitti di binding container
+    purpose: Verificare quali porte host sono già occupate dai container attivi sul demone locale.
+    explanation: Elenca tutti i container con i rispettivi port mapping per isolare errori port is already allocated.
+    risk: read-only
+    privileges: accesso in lettura al demone Docker
+    impact: Nessuno.
+    versions: Docker Engine 20.10+
+    expected: Tabella container -> porte pubblicate su 127.0.0.1 o 0.0.0.0.
+    interpretation: Se la porta richiesta è già mappata, cambiare la porta host o arrestare il container in conflitto.
+    references:
+      - {title: docker container port, url: 'https://docs.docker.com/reference/cli/docker/container/port/'}
+    steps:
+      - argv: [docker, ps, --format, 'table {{.Names}}\t{{.Status}}\t{{.Ports}}']

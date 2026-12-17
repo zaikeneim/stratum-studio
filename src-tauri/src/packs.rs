@@ -2691,7 +2691,10 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        assert_eq!(cmd_ids, expected_cmds, "59 baseline command IDs must be preserved exactly");
+        assert!(expected_cmds.is_subset(&cmd_ids), "all 59 baseline command IDs must remain preserved; missing: {:?}", expected_cmds.difference(&cmd_ids).collect::<Vec<_>>());
+        for m5_cmd in ["docker-build-check", "docker-image-inspect", "docker-image-history", "docker-port-events"] {
+            assert!(cmd_ids.contains(m5_cmd), "missing M5 docker command {m5_cmd}");
+        }
 
         let rb_ids: BTreeSet<&str> = default_bundled_runbooks().unwrap().iter().map(|d| d.id.as_str()).collect();
         let expected_rbs: BTreeSet<&str> = [
@@ -2702,7 +2705,10 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        assert_eq!(rb_ids, expected_rbs, "18 baseline runbook IDs must be preserved exactly");
+        assert!(expected_rbs.is_subset(&rb_ids), "all 18 baseline runbook IDs must remain preserved; missing: {:?}", expected_rbs.difference(&rb_ids).collect::<Vec<_>>());
+        for m5_rb in ["UNI-DOCKER-001", "UNI-DOCKER-002", "UNI-DOCKER-003", "UNI-DOCKER-004", "UNI-DOCKER-005"] {
+            assert!(rb_ids.contains(m5_rb), "missing M5 docker troubleshooting runbook {m5_rb}");
+        }
 
         let know_ids: BTreeSet<&str> = default_bundled_docs().unwrap().iter().map(|d| d.id.as_str()).collect();
         assert_eq!(know_ids.len(), 77, "77 baseline knowledge doc IDs must be preserved");

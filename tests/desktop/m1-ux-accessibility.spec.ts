@@ -267,6 +267,8 @@ test("all workspace areas meet WCAG 2.2 AA text contrast in both Light and Dark 
     "Migration Studio",
     "Decisioni (ADR)",
     "Infrastructure Studio",
+    "Docker Image Studio",
+    "Helm Studio",
     "Quality & Reliability",
     "Command Studio",
     "Observability Studio",

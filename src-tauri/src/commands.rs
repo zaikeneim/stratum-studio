@@ -29,6 +29,8 @@ pub const PARAMS: &[(&str, &str)] = &[
     ("backup_file", "File di backup"),
     ("backup_dir", "Cartella di backup"),
     ("container", "Container Docker"),
+    ("image", "Immagine Docker (repo:tag o digest)"),
+    ("build_dir", "Cartella build context Docker"),
     ("profile", "Profilo AWS CLI"),
     ("region", "Regione AWS"),
     ("eks_cluster", "Cluster EKS"),

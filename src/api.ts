@@ -7,6 +7,8 @@ import type { ComposeCheck, ConfigOptions, DivergenceReport, DraftFile, Generati
 import { invoke } from "@tauri-apps/api/core";
 import type { ArchitectureMeta, Comparison, Finding, PaletteCategory, Promotion } from "./lib/architecture";
 import type { Analysis, Listing, TemplateInfo } from "./lib/infra";
+import type { BuildPreflight, BuildResult, DockerBuildSpec, DockerLintFinding, DockerTemplate, GeneratedFile, ImageInspection, KindLoadResult, PushCommandPreview, SavedDesignDetail, SavedDesignSummary, ScannerOutcome, SmokeTestRequest, SmokeTestResult } from "./lib/docker";
+import type { HelmChartFile, HelmCliInfo, HelmReleaseDetail, HelmReleaseSpec, HelmValidationReport, LifecycleCommand } from "./lib/helmStudio";
 import type { CatalogResponse, ExportPackResult, PackBuilderRequest, PackDetail, PackSummary, TechnologyDashboard } from "./lib/packs";
 import type { Doctor, Lab, StageResult } from "./lib/lab";
 import type { LessonStatus, Progress } from "./lib/progress";
@@ -123,6 +125,39 @@ export const api = {
   packsRollback: (id: string, snapshotId: string) => invoke<[PackSummary, Status]>("packs_rollback", { id, snapshotId }),
   packsRemoveWorkspace: (id: string) => invoke<Status>("packs_remove_workspace", { id }),
   packsCreate: (request: PackBuilderRequest) => invoke<[PackSummary, Status]>("packs_create", { request }),
+  dockerTemplates: () => invoke<DockerTemplate[]>("docker_templates"),
+  dockerGenerateFiles: (spec: DockerBuildSpec) => invoke<GeneratedFile[]>("docker_generate_files", { spec }),
+  dockerLint: (dockerfile: string, hasDockerignore: boolean, composeText?: string | null) =>
+    invoke<DockerLintFinding[]>("docker_lint", { dockerfile, hasDockerignore, composeText: composeText ?? null }),
+  dockerDesignsList: () => invoke<SavedDesignSummary[]>("docker_designs_list"),
+  dockerDesignLoad: (id: string) => invoke<SavedDesignDetail>("docker_design_load", { id }),
+  dockerDesignSave: (spec: DockerBuildSpec, files: GeneratedFile[]) => invoke<SavedDesignDetail>("docker_design_save", { spec, files }),
+  dockerPreflight: (spec: DockerBuildSpec, dockerfile: string, dockerignore?: string | null) =>
+    invoke<BuildPreflight>("docker_preflight", { spec, dockerfile, dockerignore: dockerignore ?? null }),
+  dockerBuild: (spec: DockerBuildSpec, dockerfile: string, dockerignore: string | null, allowExternalContext: boolean, timeoutSecs?: number) =>
+    invoke<BuildResult>("docker_build", { spec, dockerfile, dockerignore, allowExternalContext, timeoutSecs }),
+  dockerBuildCancel: () => invoke<void>("docker_build_cancel"),
+  dockerInspect: (imageRef: string) => invoke<ImageInspection>("docker_inspect", { imageRef }),
+  dockerScan: (imageRef: string, sbomFormat?: string | null) => invoke<ScannerOutcome[]>("docker_scan", { imageRef, sbomFormat: sbomFormat ?? null }),
+  dockerSmokeTest: (request: SmokeTestRequest) => invoke<SmokeTestResult>("docker_smoke_test", { request }),
+  dockerAssociateArchitecture: (archId: string, nodeId: string, imageRef: string, designId: string | null, today: string) =>
+    invoke<[string, Status]>("docker_associate_architecture", { archId, nodeId, imageRef, designId, today }),
+  dockerKindLoad: (imageRef: string) => invoke<KindLoadResult>("docker_kind_load", { imageRef }),
+  dockerPushPreview: (imageRef: string) => invoke<PushCommandPreview>("docker_push_preview", { imageRef }),
+  helmStudioCliInfo: () => invoke<HelmCliInfo>("helm_studio_cli_info"),
+  helmStudioDefaultSpec: (name: string) => invoke<HelmReleaseSpec>("helm_studio_default_spec", { name }),
+  helmStudioGenerate: (spec: HelmReleaseSpec) => invoke<HelmChartFile[]>("helm_studio_generate", { spec }),
+  helmStudioReleasesList: () => invoke<HelmReleaseSpec[]>("helm_studio_releases_list"),
+  helmStudioReleaseLoad: (id: string) => invoke<HelmReleaseDetail>("helm_studio_release_load", { id }),
+  helmStudioReleaseSave: (spec: HelmReleaseSpec, files: HelmChartFile[], writeChartFiles: boolean) =>
+    invoke<HelmReleaseDetail>("helm_studio_release_save", { spec, files, writeChartFiles }),
+  helmStudioValidate: (spec: HelmReleaseSpec, files: HelmChartFile[], runCli: boolean) =>
+    invoke<HelmValidationReport>("helm_studio_validate", { spec, files, runCli }),
+  helmStudioInspectRemote: (action: "show-chart" | "show-values" | "search-repo", chartRef: string, version?: string | null) =>
+    invoke<string>("helm_studio_inspect_remote", { action, chartRef, version: version ?? null }),
+  helmStudioLifecycleCommands: (spec: HelmReleaseSpec) => invoke<LifecycleCommand[]>("helm_studio_lifecycle_commands", { spec }),
+  helmStudioSyncImage: (releaseId: string, registry: string, repository: string, tag: string, digest?: string | null) =>
+    invoke<HelmReleaseDetail>("helm_studio_sync_image", { releaseId, registry, repository, tag, digest: digest ?? null }),
 };
 
 /** Tauri rejects with the Rust error string. */

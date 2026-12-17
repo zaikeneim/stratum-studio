@@ -19,9 +19,10 @@ components:
        {key: requests_limits, label: Requests e limits, type: bool}, {key: readiness_probe, label: Readiness probe, type: bool}, {key: pdb, label: PodDisruptionBudget, type: bool}]}
   - {id: k8s-statefulset, title: StatefulSet, element_type: container, asset_type: service, technology: Kubernetes StatefulSet, commands: [kubernetes, helm], properties: *workload-props}
   - {id: k8s-daemonset, title: DaemonSet, element_type: container, asset_type: service, technology: Kubernetes DaemonSet, commands: [kubernetes], properties: *workload-props}
-  - {id: k8s-job, title: Job, element_type: container, asset_type: service, technology: Kubernetes Job, commands: [kubernetes]}
+  - {id: k8s-job, title: Job, element_type: container, asset_type: service, technology: Kubernetes Job, commands: [kubernetes],
+     properties: [{key: namespace, label: Namespace, type: text}, {key: image, label: Immagine, type: text}]}
   - {id: k8s-cronjob, title: CronJob, element_type: container, asset_type: service, technology: Kubernetes CronJob, commands: [kubernetes],
-     properties: [{key: schedule, label: Schedule cron, type: text}, {key: concurrency_policy, label: Concurrency policy, type: enum, options: [Allow, Forbid, Replace]}]}
+     properties: [{key: namespace, label: Namespace, type: text}, {key: image, label: Immagine, type: text}, {key: schedule, label: Schedule cron, type: text}, {key: concurrency_policy, label: Concurrency policy, type: enum, options: [Allow, Forbid, Replace]}]}
   - {id: k8s-service, title: Service, element_type: component, asset_type: network, technology: Kubernetes Service, commands: [kubernetes],
      properties: [{key: type, label: Tipo, type: enum, options: [ClusterIP, NodePort, LoadBalancer, ExternalName]}, {key: port, label: Porta, type: number, min: 1, max: 65535}]}
   - {id: k8s-endpointslice, title: EndpointSlice, element_type: component, asset_type: network, technology: Kubernetes EndpointSlice, commands: [kubernetes],

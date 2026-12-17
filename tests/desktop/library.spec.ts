@@ -48,7 +48,7 @@ test.describe.configure({ mode: "serial" });
 test("browses the bundled library offline and walks a decision tree with notes", async () => {
   await page.getByRole("button", { name: /^Libreria universale \(\d+\)$/ }).click();
   const list = page.getByRole("complementary");
-  await expect(list.getByText(/^1\d di 1\d procedure$/)).toBeVisible();
+  await expect(list.getByText(/^\d{2,} di \d{2,} procedure$/)).toBeVisible();
   await list.getByLabel("Dominio", { exact: true }).selectOption("kubernetes");
   await list.getByRole("button", { name: /UNI-K8S-001/ }).click();
   await expect(page.getByRole("heading", { name: "HTTP 503 da un servizio su Kubernetes", level: 1 })).toBeVisible();
