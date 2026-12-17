@@ -9,9 +9,17 @@ export interface DrFinding {
 
 export interface Assessment {
   theoretical_rpo_minutes: number;
+  rpo_estimate_minutes: number | null;
   rto_estimate_minutes: number | null;
   copies_kept: number;
   storage_gb: number | null;
+  storage_class: string | null;
+  storage_retrieval_minutes: [number, number] | null;
+  cross_region: boolean | null;
+  cross_account: boolean | null;
+  replica_only: boolean;
+  granularity: string | null;
+  consistency: string | null;
   rule_321: { copies: number | null; media_types: number | null; offsite: boolean | null; immutable: boolean | null; ok: boolean };
   status: string;
   last_report: string | null;
@@ -51,6 +59,36 @@ export const SCENARIO_LABEL: Record<string, string> = {
   "pg-dump": "PostgreSQL: pg_dump, perdita del database, pg_restore",
   "pg-pitr": "PostgreSQL: pg_basebackup + WAL, tabella cancellata, recovery a un istante",
   "mongo-dump-oplog": "MongoDB: mongodump --oplog, perdita del database, mongorestore --oplogReplay",
+  "redis-rdb": "Redis: snapshot RDB (SAVE), perdita istanza, restore su container isolato",
+  "redis-aof": "Redis: Append-Only File (AOF + BGREWRITEAOF), perdita istanza, replay scritture",
+  "k8s-reconstruct": "Kubernetes: ricostruzione dichiarativa GitOps offline (YAML lint, segreti, dry-run client)",
+};
+
+export const STORAGE_CLASS_LABEL: Record<string, string> = {
+  local: "Storage locale (1–5 min)",
+  nas: "NAS / Storage di rete (2–15 min)",
+  "s3-standard": "S3 / Object Storage Standard (1–10 min)",
+  "s3-ia": "S3 Infrequent Access (2–15 min)",
+  "s3-glacier-instant": "S3 Glacier Instant Retrieval (2–15 min)",
+  "s3-glacier-flexible": "S3 Glacier Flexible Retrieval (3–5 h)",
+  "s3-glacier-deep-archive": "S3 Glacier Deep Archive (12–48 h)",
+  "ebs-snapshot": "EBS / Block Volume Snapshot (5–30 min)",
+  "managed-repo": "Repository gestito (5–30 min)",
+};
+
+export const GRANULARITY_LABEL: Record<string, string> = {
+  cluster: "Intero cluster",
+  database: "Database",
+  "table-collection": "Tabella / Collection",
+  "point-in-time": "Point-in-Time (PITR)",
+  "config-only": "Solo configurazione",
+};
+
+export const CONSISTENCY_LABEL: Record<string, string> = {
+  "crash-consistent": "Crash-consistent",
+  "application-consistent": "Application-consistent",
+  "coordinated-snapshot": "Snapshot coordinato",
+  "point-in-time": "Point-in-Time (WAL/Oplog/AOF)",
 };
 
 export const SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"] as const;

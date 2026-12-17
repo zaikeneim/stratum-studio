@@ -78,6 +78,8 @@ Più agenti possono lavorare in parallelo. Regole:
 | M2 | Codex | `feature/configuration-workbench` | `stratum/` | `feature/architecture-canvas-ux` (`090575f`) — chiusa, su `main` (`6ea18e5`, v2.3.0) |
 | M3 | Codex | `feature/technology-packs` (+ `feature/technology-packs-hardening`) | `stratum/` | `main` (`6ea18e5`) — chiusa, su `main` (v2.4.0) |
 | M4 | Claude Code | `feature/knowledge-center` (WP-4.1 avanzamento, su `main` in v2.4.0); WP successive su nuovi rami da `main` v2.4.0 | `../stratum-m4` | `main` (`v2.4.0`) |
+| M5 | Antigravity | `feature/docker-image-studio` (nessun bump proprio, in parallelo a M4) | `stratum/` | `main` (`ea05973`, v2.4.0) — chiusa, su `origin/feature/docker-image-studio` |
+| M7 | Antigravity | `feature/disaster-recovery` (nessun bump proprio, in parallelo a M4) | `stratum/` | `main` (`ea05973`, v2.4.0) — chiusa |
 
 - **M4 diviso per dipendenza:** M3 sposta `content/` in `content/packs/` e modifica `knowledge.rs`, `palette.rs`, `commands.rs`. Finché M3 non è su `main`, M4 non tocca né `content/` né quei moduli: WP-4.1 lavora sullo stato di avanzamento salvato nel workspace (modulo e componenti nuovi), WP-4.7 sopra di esso. WP-4.2–4.6 (contenuti, glossario contestuale, Quick Reference, Documentation Hub, validation pipeline) partono dopo il merge di M3, sulla nuova struttura dei pack.
 - **M1.1 allineata a `main`:** `feature/architecture-hierarchy` contiene il merge di `main` (v2.3.0) con i conflitti risolti; l'ADR dei gruppi è **AD-026** (AD-024 è di M2, AD-025 di M3).
@@ -155,7 +157,7 @@ Le release della SPEC (§35) sono rinumerate di una minor perché la 2.1.0 è gi
 | **M4** Operational Knowledge | 2.4 | 2.5.0 | `feature/knowledge-center` | M3 | Partial (WP-4.1: avanzamento Academy uscito in 2.4.0) |
 | **M5** Container & Delivery Engineering | 2.5 | 2.6.0 | `feature/docker-image-studio` | M2, M3 | Not started |
 | **M6** Observability & Incident Engineering | 2.6 | 2.7.0 | `feature/incident-studio` | M3, M4 | Not started |
-| **M7** Recovery & Reliability Engineering | 2.7 | 2.8.0 | `feature/disaster-recovery` | M3 | Not started |
+| **M7** Recovery & Reliability Engineering | 2.7 | nessun bump proprio (in parallelo a M4, vedi §1.7) | `feature/disaster-recovery` | M3 | Done (WP-7.1–7.5) |
 | **M8** Integrated Workbench (LAB-001, Handbook) | 3.0 | 3.0.0 | `feature/integrated-workbench` | M1–M7 | Not started |
 
 M2 e M3 sono indipendenti tra loro e possono procedere in parallelo, purché su branch e file distinti. M7 può partire dopo M3 in parallelo con M4–M6.
@@ -348,22 +350,27 @@ Test di milestone: E2E-015, E2E-016.
 
 ### M7 — Recovery & Reliability Engineering
 
-**WP-7.1 · Backup Strategy Designer avanzato** — P1 — §22.2–22.6 — Not started
-- Estende `backup.rs`/`dr.rs`: tecnologie §22.3 (PostgreSQL, MongoDB, Kubernetes, RabbitMQ, Redis, Keycloak, Terraform state), confronto con stime **distinte** dai valori misurati, policy 3-2-1, classi di storage contro RTO.
+**WP-7.1 · Backup Strategy Designer avanzato** — P1 — §22.2–22.6 — **Done**
+- Fatto: `src-tauri/src/dr.rs` e `src/lib/dr.ts`/`src/components/BackupStudio.tsx` estesi in modo retro-compatibile a 7 tecnologie (`postgresql`, `mongodb`, `kubernetes`, `rabbitmq`, `redis`, `keycloak`, `terraform`), 16 metodi e 9 classi di storage con finestra di recupero verificata contro `rto_minutes` (`storage-rto-mismatch`), regola `replica_only` → lacuna critica `replica-not-backup`, avvisi dedicati Keycloak realm export / RabbitMQ topology-only / Terraform state, distinzione esplicita *Target* / *Stima* / *Misurato* (AD-028).
+- Test: Rust `dr::tests::extended_technologies_storage_rto_replica_and_keycloak_rules_work`; Vitest `m7.test.ts`; desktop `m7-recovery-reliability.spec.ts` e `backup-dr.spec.ts` (5/5).
 
-**WP-7.2 · Disaster Recovery Plan e Recovery Dependency Graph** — P1 — §22.7, §22.8 — Not started
-- Ordine di ripristino derivato dall'architettura (riuso del grafo di blast radius in senso inverso), modificabile; rilevazione di dipendenze circolari e di repository di backup dipendenti dal sistema da ripristinare.
+**WP-7.2 · Disaster Recovery Plan e Recovery Dependency Graph** — P1 — §22.7, §22.8 — **Done**
+- Fatto: `src-tauri/src/recovery.rs` + `src/lib/recovery.ts` + `src/components/DrPlanPanel.tsx` (tab *DR Plan & Recovery Graph* in *Backup & DR*): piani `DRP-NNN` in `dr-plans/` (inclusi nei backup del workspace, bloccati su segreti), ordine di ripristino derivato dall'architettura su 8 tier canonici con Kahn topological sort, riordino manuale `custom_order` e rilevamento di 6 classi di rischi strutturali (dipendenze circolari, backup auto-dipendenti/bootstrap, nodi stateful privi di backup, backup non verificati, inversioni manuali, accessi break-glass assenti).
+- Test: Rust `recovery::tests` (3/3); Vitest `m7.test.ts`; desktop `m7-recovery-reliability.spec.ts`.
 
-**WP-7.3 · Restore Validation e Recovery Report** — P1 — §22.9, §22.10 — Not started
-- Estende `drlab.rs` (Redis, PITR, ricostruzione applicativa Kubernetes); report legato a versione e configurazione testate.
+**WP-7.3 · Restore Validation e Recovery Report** — P1 — §22.9, §22.10 — **Done**
+- Fatto: `src-tauri/src/drlab.rs` esteso con `redis-rdb`, `redis-aof` (`redis:7-alpine`, `--network none`) e ricostruzione applicativa Kubernetes offline (`k8s-reconstruct`, senza contatto con kubeconfig o API server); report `BVR-*` §22.10 con `version_binding`, conteggi *Passati / Falliti / Non eseguiti*, deviazioni e avviso esplicito di simulazione di laboratorio.
+- Test: Rust `drlab::tests::k8s_reconstruct_validates_offline_without_mutating_cluster`; desktop `m7-recovery-reliability.spec.ts` (E2E-017) e `backup-dr.spec.ts` (5/5).
 
-**WP-7.4 · Drift e Impact Analysis** — P2 — §25.3, §25.4 — Not started
-- Confronto progettato/generato/Git/importato/scoperto; distinguere drift da proprietà non rilevate; runbook, SLO, backup e ADR impattati marcati *Review required* (§19.6), mai riscritti.
+**WP-7.4 · Drift e Impact Analysis** — P2 — §25.3, §25.4, §19.6 — **Done**
+- Fatto: `src-tauri/src/drift.rs` + `src/lib/drift.ts` + `src/components/DriftStudio.tsx` (*Architecture Drift* in *Validation & Discovery*): confronto in sola lettura su 5 fonti (architettura progettata, `infrastructure/`, Asset Inventory, Git status locale, snapshot Discovery), separazione epistemica `drift` / `not-detected` / `aligned`, Impact Analysis che marca runbook, SLO, strategie di backup, ADR e piani DR come *Review required* senza mai riscrivere procedure personalizzate.
+- Test: Rust `drift::tests` (1/1); Vitest `m7.test.ts`; desktop `m7-recovery-reliability.spec.ts` e `m1-ux-accessibility.spec.ts` (20 aree WCAG 2.2 AA).
 
-**WP-7.5 · Capacity Planning e FinOps** — P2 — §26.5, §26.6 — Not started
-- Stime dichiarate come tali; prezzi con fonte, regione, valuta, data.
+**WP-7.5 · Capacity Planning e FinOps** — P2 — §26.5, §26.6 — **Done**
+- Fatto: `src-tauri/src/finops.rs` + `src/lib/finops.ts` + `src/components/CapacityFinopsPanel.tsx` (tab *Capacity & FinOps* in *Product Governance*): piani `CAP-NNN` in `finops/` (inclusi nei backup, bloccati su segreti), import workload dall'architettura, distinzione obbligatoria *Stima* vs *Misura*, calcolo repliche HA/picco/headroom/crescita storage e delta AS-IS vs TO-BE, provenienza obbligatoria listini (`source`, `region`, `currency`, `price_date`) e avvisi per listini > 180 giorni o valute miste.
+- Test: Rust `finops::tests` (1/1); Vitest `m7.test.ts`; desktop `m7-recovery-reliability.spec.ts`.
 
-Test di milestone: E2E-017.
+Test di milestone: E2E-017 (`tests/desktop/m7-recovery-reliability.spec.ts`, 2/2) + `backup-dr.spec.ts` (5/5) + `m1-ux-accessibility.spec.ts` (3/3 su 20 aree).
 
 ### M8 — Integrated Workbench
 
@@ -417,7 +424,7 @@ Test di milestone: E2E-001, E2E-014, E2E-018, E2E-019, E2E-020 e intera §38 SPE
 | §11.1–11.5 | Canvas: nomi, nodo, editing | P0 | WP-1.1–1.4 | Done |
 | §11.6–11.10 | Gerarchie, livelli, semantica, legenda | P1 | WP-1.7, WP-1.8 | Done (M1.1); livelli L0–L5 e drill-down non pianificati |
 | §11.11 | Palette avanzata | P2 | WP-1.3 (drag&drop), WP-3.3 | Not started |
-| §11.12–11.13 | AS-IS/TO-BE, review | P1 | esistente; estensioni in WP-7.4 | Partial |
+| §11.12–11.13 | AS-IS/TO-BE, review | P1 | esistente; estensioni in WP-7.4 | Done (drift 5 fonti + impact review-required in M7) |
 | §12 | Configuration Workbench | P0/P1 | WP-2.1–2.3, WP-2.5 | Done |
 | §13 | Project Explorer, layout, Git | P1/P2 | WP-2.4, WP-2.6 | Done |
 | §14 | Docker Image Studio | P1 | WP-5.1–5.4, WP-5.6 | Not started |
@@ -428,11 +435,11 @@ Test di milestone: E2E-001, E2E-014, E2E-018, E2E-019, E2E-020 e intera §38 SPE
 | §19 | Runbook Studio 3.0 | P1 | WP-4.4, WP-6.3, WP-7.4 | Partial (18 universali) |
 | §20 | Troubleshooting Studio | P1 | WP-6.3 | Not started |
 | §21 | Incident Studio | P1 | WP-6.4 | Not started |
-| §22 | Backup & DR Studio | P1 | WP-7.1–7.3 | Partial (PG/Mongo) |
+| §22 | Backup & DR Studio | P1 | WP-7.1–7.3 | Done (M7) |
 | §23 | Keycloak Pack | P1 | WP-3.5 | Done |
 | §24 | Engineering Lab 3.0, LAB-001…012 | P1 | WP-8.1, WP-8.4 | Partial (2 lab) |
-| §25 | Discovery, drift | P2 | WP-7.4 | Partial (discovery read-only) |
-| §26 | Governance, PRR, capacity, FinOps | P1/P2 | esistente; WP-7.5 | Partial |
+| §25 | Discovery, drift | P2 | WP-7.4 | Done (discovery read-only + drift 5 fonti M7) |
+| §26 | Governance, PRR, capacity, FinOps | P1/P2 | esistente; WP-7.5 | Done (governance, PRR, Capacity & FinOps M7) |
 | §27 | Project Handbook, export | P1 | WP-8.2 | Partial (Export Builder) |
 | §28 | Dashboard | P1 | WP-8.3 | Not started |
 | §29 | Sicurezza e safety | P0 | trasversale, ogni WP | In vigore |
@@ -456,7 +463,7 @@ Test di milestone: E2E-001, E2E-014, E2E-018, E2E-019, E2E-020 e intera §38 SPE
 | 011–013 | Dockerfile, build, associazione | M5 | — |
 | 014 | Laboratorio Observability | M8 | — |
 | 015–016 | HTTP 503, incidente e post-mortem | M6 | — |
-| 017 | Restore test | M7 (parziale in `backup-dr.spec.ts`) | — |
+| 017 | Restore test | M7 | `m7-recovery-reliability.spec.ts` + `backup-dr.spec.ts` |
 | 018 | Handbook PDF | M8 | — |
 | 019 | Migrazione workspace | M8 | — |
 | 020 | Nessun segreto nell'export | M8 (parziale in `v17-studios.spec.ts`) | — |
@@ -481,3 +488,4 @@ Aggiungere una riga a ogni chiusura di WP o milestone. Evidenze verificabili (co
 | 2026-12-17 | WP-4.1 parziale — stato di avanzamento Academy (indipendente da M3) | Committato su `feature/knowledge-center` | `tsc` 0, Vitest 87/87, `clippy -D warnings` 0, `progress.rs` 2/2, suite desktop 73/73 (incluso `m4-academy-progress.spec.ts`) |
 | 2026-12-17 | M4 (WP-4.1 parziale) allineata a M3 + correzioni (`d69ef48`) | Committato su `feature/knowledge-center` | Vitest 89/89, `clippy -D warnings` 0, `cargo test --lib` 146/146 (6 ignorati), suite desktop 75/75 |
 | 2026-12-17 | **Release v2.4.0** — M3 (WP-3.1..3.6) + correzioni della revisione + M1.1 (WP-1.7..1.9) + WP-4.1 parziale (avanzamento Academy) | Integrato su `main` + tag `v2.4.0` | merge `4b42559`: `tsc` 0, Vitest 99/99, `clippy -D warnings` 0, `cargo test --lib` 151/151 (6 ignorati), suite desktop 79/79; il commit di release cambia solo documenti |
+| 2026-12-17 | **M7 chiuso** — WP-7.1..WP-7.5 Done (nessun bump, parallelo a M4) | Committato su `feature/disaster-recovery` | `tsc` 0, Vitest 102/102, `clippy -D warnings` 0, `cargo test --lib` 158/158 (6 ignorati), suite desktop 81/81 (`docs/VERIFICATION-M7.md`) |

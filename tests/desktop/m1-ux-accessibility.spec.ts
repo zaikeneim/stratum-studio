@@ -274,6 +274,7 @@ test("all workspace areas meet WCAG 2.2 AA text contrast in both Light and Dark 
     "Runbook Studio",
     "Engineering Lab",
     "Live Discovery",
+    "Architecture Drift",
     "Environment Doctor",
     "Product Governance",
     "Registro rischi",

@@ -110,9 +110,19 @@ Git resta il modo consigliato per la storia delle modifiche; il backup serve per
 
 ## Backup & DR
 
-Una strategia descrive cosa si protegge, con quale metodo, ogni quanto e per quanto tempo, e gli obiettivi di RPO e RTO. La valutazione calcola l'RPO di progetto, lo storage e la regola 3-2-1 e segnala le lacune. Finché non esiste un restore riuscito e recente la strategia resta *non verificata*.
+Una strategia descrive cosa si protegge, con quale metodo, ogni quanto e per quanto tempo, e gli obiettivi di RPO e RTO. Stratum supporta 7 tecnologie (**PostgreSQL, MongoDB, Kubernetes, RabbitMQ, Redis, Keycloak, Terraform state**), 16 metodi e 9 classi di storage (locale, NAS, S3 Standard/IA/Glacier Instant/Flexible/Deep Archive, EBS Snapshot, repository gestito). La valutazione distingue sempre **Target**, **Stima** e **Misurato** (solo da report `BVR-*`), segnala come lacuna critica l'uso di una replica come backup (`replica ≠ backup`), verifica che la finestra di recupero dello storage non superi l'RTO obiettivo e ricorda che un realm export Keycloak non sostituisce il backup del database. Finché non esiste un restore riuscito e recente la strategia resta *non verificata*.
 
-**Esegui validazione** (richiede Docker Desktop in esecuzione) crea container locali senza rete, genera dati sintetici, esegue backup, simula la perdita, ripristina, verifica conteggi, checksum, integrità referenziale, indici e permessi, e misura RPO e RTO. Alla fine i container vengono rimossi e nasce un report `BVR-…` che non si può modificare. Se cambi frequenza, metodo, retention o obiettivi, la verifica diventa *obsoleta* e va ripetuta. La prima esecuzione scarica le immagini `postgres:17` e `mongo:8.0` se mancano.
+**Esegui validazione** esegue prove isolate con dati sintetici: container senza rete per PostgreSQL (`pg_dump`, `pg_basebackup` + WAL PITR), MongoDB (`mongodump --oplog`) e **Redis** (`RDB`, `AOF`, immagine `redis:7-alpine`), oltre alla **ricostruzione applicativa Kubernetes offline** sui manifest in `infrastructure/` (senza toccare alcun cluster reale). Ogni esecuzione produce un report `BVR-…` immutabile con vincolo di versione/configurazione, controlli passati/falliti/non eseguiti, deviazioni e avviso esplicito che la simulazione di laboratorio non equivale a un restore in produzione.
+
+Il tab **DR Plan & Recovery Graph** permette di definire piani `DRP-NNN` (`dr-plans/`, inclusi nei backup) con trigger, autorità decisionale, contatti, comunicazione, failback e ordine di ripristino derivato automaticamente dal grafo dell'architettura (8 tier infrastrutturali), riordinabile a mano e controllato per dipendenze circolari, repository backup auto-dipendenti, nodi stateful privi di backup e accessi break-glass mancanti.
+
+## Architecture Drift & Impact Analysis
+
+In *Validation & Discovery → Architecture Drift*, seleziona una vista architetturale per confrontare 5 fonti in sola lettura: **modello progettato**, **manifest generati/su disco (`infrastructure/`)**, **Asset Inventory**, **stato Git locale** e **snapshot Discovery sanitizzati**. Il report distingue sempre **Drift confermato**, **Non rilevato** (fonte assente o proprietà non osservabile, mai scambiato per drift o allineamento) e **Allineato**. La sezione *Impact Analysis* elenca runbook, SLO, strategie di backup, ADR e piani DR impattati marcandoli come **Review required** senza mai riscrivere automaticamente le procedure personalizzate.
+
+## Capacity Planning & FinOps
+
+In *Product Governance → Capacity & FinOps* crea piani `CAP-NNN` (`finops/`, inclusi nei backup) importando i workload dall'architettura o definendoli manualmente. Ogni workload e voce di costo dichiara esplicitamente se è una **Stima** o una **Misura**; il motore calcola repliche minime HA, picco con headroom, crescita storage sull'orizzonte e delta **AS-IS vs TO-BE**. Ogni voce di costo richiede **fonte del listino, regione, valuta e data (`YYYY-MM-DD`)** e segnala automaticamente prezzi più vecchi di 180 giorni o valute miste.
 
 ## Configurazioni dal modello (Configuration Workbench)
 

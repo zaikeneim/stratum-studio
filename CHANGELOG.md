@@ -4,6 +4,14 @@ Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [Se
 
 ## [Unreleased]
 
+### Aggiunto
+- **Backup Strategy Designer avanzato** (Stratum 3.0 M7, WP-7.1, AD-028): supporto esteso a 7 tecnologie (`PostgreSQL`, `MongoDB`, `Kubernetes`, `RabbitMQ`, `Redis`, `Keycloak`, `Terraform state`), 16 metodi e 9 classi di storage con finestra di recupero verificata contro l'RTO obiettivo (`storage-rto-mismatch`); distinzione esplicita tra *Target*, *Stima* e *Misurato*, blocco/allarme critico `replica-not-backup`, avvisi specifici per Keycloak realm export, RabbitMQ topology-only e Terraform state; piena retro-compatibilità con le strategie v1.x/v2.x.
+- **Disaster Recovery Plan e Recovery Dependency Graph** (WP-7.2, §22.7–22.8): gestione piani `DRP-NNN` in `dr-plans/` (inclusi nei backup del workspace, con protezione `secrets::scan`), derivazione dell'ordine di ripristino dall'architettura su 8 tier canonici con riordino manuale (`custom_order`) e rilevamento automatico di dipendenze circolari, repository backup auto-dipendenti o bootstrap circolari, componenti stateful senza backup, inversioni di ordine e accessi break-glass non documentati.
+- **Restore Validation Lab esteso e Recovery Report §22.10** (WP-7.3, §22.9–22.10): aggiunti gli scenari `redis-rdb`, `redis-aof` (`redis:7-alpine`, `--network none`) e la ricostruzione applicativa Kubernetes offline (`k8s-reconstruct`, senza contatto con alcun cluster reale); report `BVR-*` arricchito con `version_binding`, conteggi *Passati / Falliti / Non eseguiti*, deviazioni e avviso esplicito di simulazione di laboratorio.
+- **Architecture Drift & Impact Analysis** (WP-7.4, §25.3–25.4, §19.6): nuova area *Architecture Drift* sotto *Validation & Discovery* che confronta 5 fonti in sola lettura (architettura progettata, `infrastructure/`, Asset Inventory, Git status locale, snapshot Discovery) con separazione epistemica tra `drift`, `not-detected` e `aligned`, più Impact Analysis che segnala runbook, SLO, backup, ADR e piani DR come *Review required* senza riscrivere procedure personalizzate.
+- **Capacity Planning & FinOps** (WP-7.5, §26.5–26.6): nuovo tab *Capacity & FinOps* in *Product Governance* con piani `CAP-NNN` in `finops/` (inclusi nei backup), distinzione obbligatoria *Stima* vs *Misura*, import workload da architettura, calcolo repliche HA/picco/storage e delta AS-IS vs TO-BE, provenienza obbligatoria dei listini (`source`, `region`, `currency`, `price_date`) e avvisi per prezzi obsoleti (> 180 giorni) o valute miste.
+- Audit WCAG 2.2 AA esteso a tutte le 20 aree in tema chiaro e scuro (inclusa *Architecture Drift*).
+
 ## [2.4.0] - 2026-12-17
 
 ### Aggiunto

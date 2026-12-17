@@ -8,7 +8,9 @@ mod doctor;
 mod compose;
 mod config;
 mod dr;
+mod drift;
 mod drlab;
+mod finops;
 mod knowledge;
 mod vlab;
 mod edit;
@@ -32,6 +34,7 @@ mod modelimport;
 mod observability;
 mod progress;
 mod readiness;
+mod recovery;
 mod secrets;
 mod terraform;
 mod workbench;
@@ -793,6 +796,161 @@ async fn drlab_run(app: AppHandle, state: State<'_, AppState>, strategy: String,
     Ok((id, status))
 }
 
+// ------------------------------------------------------------------ M7: DR Plans & Recovery Graph (WP-7.2)
+
+#[tauri::command]
+fn dr_plans_list(state: State<AppState>) -> Result<Vec<recovery::DrPlan>, String> {
+    let root = root_of(&state)?;
+    recovery::list_plans(&root)
+}
+
+#[tauri::command]
+fn dr_plan_default(state: State<AppState>, title: String) -> Result<recovery::DrPlan, String> {
+    let root = root_of(&state)?;
+    let next_n = recovery::list_plans(&root)?
+        .iter()
+        .filter_map(|p| p.id.strip_prefix("DRP-")?.parse::<u32>().ok())
+        .max()
+        .unwrap_or(0)
+        + 1;
+    let id = format!("DRP-{next_n:03}");
+    let clean_title = if title.trim().is_empty() { format!("Piano DR {id}") } else { title.trim().to_string() };
+    Ok(recovery::default_plan(&id, &clean_title))
+}
+
+#[tauri::command]
+fn dr_plan_save(state: State<AppState>, plan: recovery::DrPlan) -> Result<recovery::DrPlan, String> {
+    let root = root_of(&state)?;
+    recovery::save_plan(&root, plan)
+}
+
+#[tauri::command]
+fn dr_plan_delete(state: State<AppState>, id: String) -> Result<(), String> {
+    let root = root_of(&state)?;
+    recovery::delete_plan(&root, &id)
+}
+
+#[tauri::command]
+fn dr_recovery_graph(
+    state: State<AppState>,
+    architecture_id: String,
+    custom_order: Vec<String>,
+    emergency_access_documented: bool,
+    today: String,
+) -> Result<recovery::RecoveryGraph, String> {
+    with_ws(&state, |ws| {
+        let arch = ws
+            .index
+            .get(&architecture_id)?
+            .filter(|d| d.kind == "architecture")
+            .ok_or_else(|| format!("architettura non trovata: {architecture_id}"))?;
+        let reports = ws.index.list("backup_report")?;
+        let strategies_list = ws.index.list("backup_strategy")?;
+        let mut strategies = Vec::with_capacity(strategies_list.len());
+        let mut assessments = std::collections::HashMap::new();
+        for s in strategies_list {
+            let mine: Vec<serde_json::Value> = reports
+                .iter()
+                .filter(|r| r.meta["strategy"] == s.id.as_str())
+                .map(|r| r.meta.clone())
+                .collect();
+            assessments.insert(s.id.clone(), dr::assess(&s.meta, &mine, &today));
+            strategies.push((s.id, s.meta));
+        }
+        recovery::derive_recovery_graph(
+            &arch.id,
+            &arch.title,
+            &arch.meta,
+            &strategies,
+            &assessments,
+            &custom_order,
+            emergency_access_documented,
+        )
+    })
+}
+
+// ------------------------------------------------------------------ M7: Architecture Drift & Impact Analysis (WP-7.4)
+
+#[tauri::command]
+fn drift_analyze(state: State<AppState>, architecture_id: String) -> Result<drift::DriftReport, String> {
+    let root = root_of(&state)?;
+    let dr_plans = recovery::list_plans(&root).unwrap_or_default();
+    with_ws(&state, |ws| {
+        let arch = ws
+            .index
+            .get(&architecture_id)?
+            .filter(|d| d.kind == "architecture")
+            .ok_or_else(|| format!("architettura non trovata: {architecture_id}"))?;
+        let load_kind = |k: &str| -> Result<Vec<doc::Doc>, String> {
+            let mut out = Vec::new();
+            for s in ws.index.list(k)? {
+                if let Some(d) = ws.index.get(&s.id)? {
+                    out.push(d);
+                }
+            }
+            Ok(out)
+        };
+        let assets = load_kind("asset")?;
+        let procedures = load_kind("procedure")?;
+        let slos = load_kind("slo")?;
+        let strategies = load_kind("backup_strategy")?;
+        let adrs = load_kind("adr")?;
+        drift::analyze_drift(&root, &arch, &assets, &procedures, &slos, &strategies, &adrs, &dr_plans)
+    })
+}
+
+// ------------------------------------------------------------------ M7: Capacity Planning & FinOps (WP-7.5)
+
+#[tauri::command]
+fn finops_plans_list(state: State<AppState>) -> Result<Vec<finops::CapacityFinopsPlan>, String> {
+    let root = root_of(&state)?;
+    finops::list_plans(&root)
+}
+
+#[tauri::command]
+fn finops_plan_default(state: State<AppState>, title: String) -> Result<finops::CapacityFinopsPlan, String> {
+    let root = root_of(&state)?;
+    let next_n = finops::list_plans(&root)?
+        .iter()
+        .filter_map(|p| p.id.strip_prefix("CAP-")?.parse::<u32>().ok())
+        .max()
+        .unwrap_or(0)
+        + 1;
+    let id = format!("CAP-{next_n:03}");
+    let clean_title = if title.trim().is_empty() { format!("Piano Capacity & FinOps {id}") } else { title.trim().to_string() };
+    Ok(finops::default_plan(&id, &clean_title))
+}
+
+#[tauri::command]
+fn finops_plan_save(state: State<AppState>, plan: finops::CapacityFinopsPlan) -> Result<finops::CapacityFinopsPlan, String> {
+    let root = root_of(&state)?;
+    finops::save_plan(&root, plan)
+}
+
+#[tauri::command]
+fn finops_plan_delete(state: State<AppState>, id: String) -> Result<(), String> {
+    let root = root_of(&state)?;
+    finops::delete_plan(&root, &id)
+}
+
+#[tauri::command]
+fn finops_plan_evaluate(plan: finops::CapacityFinopsPlan, today: String) -> Result<finops::PlanEvaluation, String> {
+    finops::validate_plan(&plan)?;
+    Ok(finops::evaluate(&plan, &today))
+}
+
+#[tauri::command]
+fn finops_import_architecture(state: State<AppState>, architecture_id: String) -> Result<Vec<finops::WorkloadCapacity>, String> {
+    with_ws(&state, |ws| {
+        let arch = ws
+            .index
+            .get(&architecture_id)?
+            .filter(|d| d.kind == "architecture")
+            .ok_or_else(|| format!("architettura non trovata: {architecture_id}"))?;
+        finops::workloads_from_architecture(&arch.meta)
+    })
+}
+
 #[tauri::command]
 fn vlab_scenarios() -> &'static [vlab::Scenario] {
     vlab::SCENARIOS
@@ -1200,6 +1358,18 @@ pub fn run() {
             dr_assess,
             drlab_doctor,
             drlab_run,
+            dr_plans_list,
+            dr_plan_default,
+            dr_plan_save,
+            dr_plan_delete,
+            dr_recovery_graph,
+            drift_analyze,
+            finops_plans_list,
+            finops_plan_default,
+            finops_plan_save,
+            finops_plan_delete,
+            finops_plan_evaluate,
+            finops_import_architecture,
             vlab_scenarios,
             vlab_targets,
             vlab_doctor,

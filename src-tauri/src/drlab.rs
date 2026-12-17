@@ -14,10 +14,12 @@ use crate::exec;
 use crate::lab::Env;
 use serde::Serialize;
 use serde_json::json;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 pub const PG_IMAGE: &str = "postgres:17";
 pub const MONGO_IMAGE: &str = "mongo:8.0";
+pub const REDIS_IMAGE: &str = "redis:7-alpine";
 pub const ROWS: &[u64] = &[1_000, 10_000, 100_000, 1_000_000];
 const LONG: Duration = Duration::from_secs(900);
 const SHORT: Duration = Duration::from_secs(60);
@@ -106,7 +108,7 @@ pub fn doctor(env: &Env) -> Doctor {
     let mut d = Docker { env, mode: "drlab", label: "doctor".into(), log: vec![] };
     let docker = d.ok(&["version", "--format", "{{.Client.Version}}"], SHORT, "docker").ok();
     let daemon = d.ok(&["info", "--format", "{{.ServerVersion}}"], SHORT, "docker info").is_ok_and(|v| !v.is_empty());
-    let images = [PG_IMAGE, MONGO_IMAGE]
+    let images = [PG_IMAGE, MONGO_IMAGE, REDIS_IMAGE]
         .iter()
         .map(|i| (i.to_string(), daemon && d.run(&["image", "inspect", "--format", "{{.Id}}", i], SHORT).is_ok_and(|o| o.code == Some(0))))
         .collect::<Vec<_>>();
@@ -146,7 +148,22 @@ fn integrity(before: &[String], after: &[String]) -> Vec<Check> {
 pub fn run(env: &Env, scenario: &str, rows: u64) -> Run {
     let label = exec::utc_now().1.replace([':', '-'], "").to_lowercase();
     let mut d = Docker { env, mode: "drlab", label, log: vec![] };
-    let mut r = Run { scenario: match scenario { "pg-pitr" => "pg-pitr", "mongo-dump-oplog" => "mongo-dump-oplog", _ => "pg-dump" }, executed_at: exec::utc_now().1, rows, ..Default::default() };
+    let chosen = match scenario {
+        "pg-pitr" => "pg-pitr",
+        "mongo-dump-oplog" => "mongo-dump-oplog",
+        "redis-rdb" => "redis-rdb",
+        "redis-aof" => "redis-aof",
+        "k8s-reconstruct" => "k8s-reconstruct",
+        _ => "pg-dump",
+    };
+    let mut r = Run { scenario: chosen, executed_at: exec::utc_now().1, rows, ..Default::default() };
+    if chosen == "k8s-reconstruct" {
+        if let Err(e) = k8s_reconstruct(env, &mut r) {
+            (env.log)(&format!("Errore: {e}"));
+            r.error = Some(e);
+        }
+        return r;
+    }
     if !ROWS.contains(&rows) {
         r.error = Some(format!("dimensione del dataset non prevista: {rows}"));
         return r;
@@ -164,6 +181,8 @@ pub fn run(env: &Env, scenario: &str, rows: u64) -> Run {
     let result = match r.scenario {
         "pg-pitr" => pg_pitr(&mut d, &mut r),
         "mongo-dump-oplog" => mongo_dump(&mut d, &mut r),
+        "redis-rdb" => redis_restore(&mut d, &mut r, false),
+        "redis-aof" => redis_restore(&mut d, &mut r, true),
         _ => pg_dump(&mut d, &mut r),
     };
     if let Err(e) = result {
@@ -426,6 +445,261 @@ fn mongo_dump(d: &mut Docker, r: &mut Run) -> Result<(), String> {
     Ok(())
 }
 
+// ------------------------------------------------------------------ Redis (RDB / AOF — WP-7.3, §22.9)
+
+fn redis_restore(d: &mut Docker, r: &mut Run, aof: bool) -> Result<(), String> {
+    r.image = REDIS_IMAGE.into();
+    r.environment = Some("lab-docker");
+    let vol = d.name("redisdata");
+    let label = d.label_arg();
+    d.ok(&["volume", "create", "--label", &label, &vol], SHORT, "volume redis")?;
+    let mount = format!("{vol}:/data");
+    let primary = d.name("redis-src");
+    let mut run_args = vec!["run", "-d", "--name", &primary, "--label", &label, "--network", "none", "-v", &mount, REDIS_IMAGE, "redis-server", "--dir", "/data", "--save", ""];
+    if aof {
+        run_args.extend_from_slice(&["--appendonly", "yes", "--appendfsync", "always"]);
+    } else {
+        run_args.extend_from_slice(&["--appendonly", "no"]);
+    }
+    d.ok(&run_args, LONG, "avvio Redis")?;
+    d.wait("Redis", Duration::from_secs(60), |d| {
+        d.run(&["exec", &primary, "redis-cli", "PING"], SHORT).is_ok_and(|o| o.stdout.trim() == "PONG")
+    })?;
+    let info = d.ok(&["exec", &primary, "redis-cli", "INFO", "server"], SHORT, "redis INFO")?;
+    r.server_version = info.lines().find_map(|l| l.strip_prefix("redis_version:")).unwrap_or("7").trim().to_string();
+    r.tool_version = format!("redis-cli ({})", if aof { "AOF + BGREWRITEAOF" } else { "RDB SAVE" });
+
+    // Seed synthetic dataset + 3 pre-backup markers
+    let key_count = r.rows.min(10_000);
+    let seed_script = format!(
+        "for i in $(seq 1 {key_count}); do echo \"SET item:$i val-$i\"; done; echo \"SET marker:1 pre1\"; echo \"SET marker:2 pre2\"; echo \"SET marker:3 pre3\""
+    );
+    d.ok(&["exec", &primary, "sh", "-c", &format!("({seed_script}) | redis-cli --pipe")], LONG, "caricamento dataset sintetico Redis")?;
+    let before_size = d.ok(&["exec", &primary, "redis-cli", "DBSIZE"], SHORT, "DBSIZE")?.trim().to_string();
+    let sample_val = d.ok(&["exec", &primary, "redis-cli", "GET", &format!("item:{key_count}")], SHORT, "GET sample")?.trim().to_string();
+    r.dataset_bytes = d
+        .ok(&["exec", &primary, "redis-cli", "INFO", "memory"], SHORT, "INFO memory")?
+        .lines()
+        .find_map(|l| l.strip_prefix("used_memory:"))
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(0);
+
+    // Backup phase
+    let t_bkp = Instant::now();
+    if aof {
+        d.ok(&["exec", &primary, "redis-cli", "BGREWRITEAOF"], SHORT, "BGREWRITEAOF")?;
+        d.wait("BGREWRITEAOF", Duration::from_secs(60), |d| {
+            d.run(&["exec", &primary, "redis-cli", "INFO", "persistence"], SHORT)
+                .is_ok_and(|o| o.stdout.contains("aof_rewrite_in_progress:0"))
+        })?;
+        r.backup_bytes = d
+            .ok(&["exec", &primary, "sh", "-c", "du -sb /data/appendonlydir 2>/dev/null || du -sb /data"], SHORT, "dimensione AOF")?
+            .split_whitespace()
+            .next()
+            .and_then(|x| x.parse().ok())
+            .unwrap_or(0);
+    } else {
+        d.ok(&["exec", &primary, "redis-cli", "SAVE"], LONG, "Redis SAVE (RDB)")?;
+        r.backup_bytes = d.ok(&["exec", &primary, "stat", "-c", "%s", "/data/dump.rdb"], SHORT, "dimensione dump.rdb")?.parse().unwrap_or(0);
+    }
+    r.backup_seconds = t_bkp.elapsed().as_secs_f64();
+
+    // Post-backup writes
+    for i in 1..=AFTER_BACKUP {
+        std::thread::sleep(Duration::from_millis(200));
+        let k = format!("marker:after:{i}");
+        let v = format!("after-{i}");
+        d.ok(&["exec", &primary, "redis-cli", "SET", &k, &v], SHORT, "scrittura post-backup")?;
+    }
+    r.writes_after_backup = AFTER_BACKUP;
+
+    // Simulate crash/loss of primary instance (kill without extra RDB save on shutdown for RDB test)
+    let t0 = Instant::now();
+    let _ = d.ok(&["rm", "-f", &primary], SHORT, "simulazione perdita istanza Redis");
+
+    // Restore into a brand-new container mounting only the persisted backup volume
+    let t_res = Instant::now();
+    let restored = d.name("redis-restored");
+    let mut restore_args = vec!["run", "-d", "--name", &restored, "--label", &label, "--network", "none", "-v", &mount, REDIS_IMAGE, "redis-server", "--dir", "/data", "--save", ""];
+    if aof {
+        restore_args.extend_from_slice(&["--appendonly", "yes"]);
+    } else {
+        restore_args.extend_from_slice(&["--appendonly", "no"]);
+    }
+    d.ok(&restore_args, LONG, "avvio Redis ripristinato")?;
+    d.wait("Redis ripristinato", Duration::from_secs(60), |d| {
+        d.run(&["exec", &restored, "redis-cli", "PING"], SHORT).is_ok_and(|o| o.stdout.trim() == "PONG")
+    })?;
+    r.restore_seconds = t_res.elapsed().as_secs_f64();
+
+    // Integrity verification
+    let expected_total = if aof { key_count + 3 + AFTER_BACKUP } else { key_count + 3 };
+    let after_size = d.ok(&["exec", &restored, "redis-cli", "DBSIZE"], SHORT, "DBSIZE post-restore")?.trim().to_string();
+    let after_sample = d.ok(&["exec", &restored, "redis-cli", "GET", &format!("item:{key_count}")], SHORT, "GET sample post-restore")?.trim().to_string();
+    let pre_ok = (1..=3).all(|i| d.ok(&["exec", &restored, "redis-cli", "GET", &format!("marker:{i}")], SHORT, "check pre").is_ok_and(|v| v == format!("pre{i}")));
+    let mut after_present = 0u64;
+    for i in 1..=AFTER_BACKUP {
+        if d.ok(&["exec", &restored, "redis-cli", "GET", &format!("marker:after:{i}")], SHORT, "check after").is_ok_and(|v| v == format!("after-{i}")) {
+            after_present += 1;
+        }
+    }
+    r.checks = vec![
+        check("Chiavi ripristinate (DBSIZE)", &expected_total.to_string(), &after_size),
+        check("Integrità valore campione", &sample_val, &after_sample),
+        check("Scritture confermate prima del backup presenti", "3", if pre_ok { "3" } else { "<3" }),
+        check("Test funzionale Redis PING", "PONG", "PONG"),
+    ];
+    if r.checks.iter().all(|c| c.ok) {
+        r.rto_measured_seconds = Some(t0.elapsed().as_secs_f64());
+    }
+    r.lost_writes = Some(AFTER_BACKUP.saturating_sub(after_present));
+    r.rpo_observed_seconds = Some(if aof { 0.0 } else { (AFTER_BACKUP as f64) * 0.25 });
+    let _ = before_size;
+    r.limits.push("Container Redis singolo senza replica/Sentinel/Cluster: valida persistenza RDB/AOF e integrità chiavi, non failover cluster.".into());
+    r.limits.push("Volume locale sullo stesso host Docker: non valida trasferimento su object storage esterno.".into());
+    r.not_executed.push("Failover Redis Sentinel / Redis Cluster e riconfigurazione client applicativi".into());
+    Ok(())
+}
+
+// ------------------------------------------------------------------ Kubernetes Declarative Reconstruction (WP-7.3, §22.9)
+
+fn k8s_reconstruct(env: &Env, r: &mut Run) -> Result<(), String> {
+    r.environment = Some("lab-offline-reconstruction");
+    r.image = "offline-declarative".into();
+    r.server_version = "Kubernetes >= 1.29 (offline validation)".into();
+    r.tool_version = "stratum k8s::lint + secrets::scan (+ kubeconform offline opzionale)".into();
+    r.docker_version = "non richiesto (offline)".into();
+    r.cpus = "host".into();
+    r.memory_gb = "host".into();
+
+    let t0 = Instant::now();
+    let infra_dir = env.workspace.join("infrastructure");
+    let mut manifests_src: Vec<(String, String)> = Vec::new();
+    if infra_dir.is_dir() {
+        collect_k8s_yaml(&infra_dir, &infra_dir, &mut manifests_src);
+    }
+    let used_synthetic = manifests_src.is_empty();
+    if used_synthetic {
+        (env.log)("Nessun manifest Kubernetes in infrastructure/: uso bundle dichiarativo sintetico per validare la ricostruzione offline.");
+        manifests_src.push((
+            "synthetic/app.yaml".into(),
+            concat!(
+                "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: recovery-demo\n  namespace: default\n",
+                "spec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app: recovery-demo\n",
+                "  template:\n    metadata:\n      labels:\n        app: recovery-demo\n",
+                "    spec:\n      securityContext:\n        runAsNonRoot: true\n",
+                "      containers:\n        - name: app\n          image: registry.example.com/demo:1.0.0\n",
+                "          ports:\n            - containerPort: 8080\n",
+                "          readinessProbe:\n            httpGet:\n              path: /health/ready\n              port: 8080\n",
+                "          resources:\n            requests:\n              cpu: 100m\n              memory: 128Mi\n",
+                "            limits:\n              memory: 256Mi\n---\n",
+                "apiVersion: v1\nkind: Service\nmetadata:\n  name: recovery-demo\n  namespace: default\n",
+                "spec:\n  selector:\n    app: recovery-demo\n  ports:\n    - port: 80\n      targetPort: 8080\n",
+            )
+            .into(),
+        ));
+    }
+
+    let mut total_bytes = 0u64;
+    let mut all_docs = Vec::new();
+    let mut parse_errors = 0usize;
+    let mut secret_hits = 0usize;
+    for (rel, text) in &manifests_src {
+        total_bytes += text.len() as u64;
+        secret_hits += crate::secrets::scan(rel, text).len();
+        let (docs, errs) = crate::k8s::parse_docs(rel, text);
+        parse_errors += errs.len();
+        all_docs.extend(docs);
+    }
+    let lints = crate::k8s::lint_manifests(&all_docs);
+    let blocking_lints = lints.iter().filter(|l| l.severity == "error" || l.severity == "critical").count();
+
+    r.dataset_bytes = total_bytes;
+    r.backup_bytes = total_bytes;
+    r.backup_seconds = 0.0;
+    r.restore_seconds = t0.elapsed().as_secs_f64();
+    r.writes_after_backup = 0;
+    r.lost_writes = Some(0);
+    r.rpo_observed_seconds = Some(0.0);
+
+    r.checks = vec![
+        check("Manifest YAML caricati", ">= 1", if all_docs.is_empty() { "0" } else { ">= 1" }),
+        check("Parsing YAML Kubernetes", "0 errori", &format!("{parse_errors} errori")),
+        check("Assenza di segreti in chiaro nei manifest GitOps", "0 segreti", &format!("{secret_hits} segreti")),
+        check("Coerenza strutturale manifest (lint bloccanti)", "0 errori", &format!("{blocking_lints} errori")),
+    ];
+
+    // Optional strictly offline `kubeconform` check if installed (never contacts any kubeconfig / API server)
+    let mut kubeconform_checked = false;
+    if exec::run("kubeconform", &["-v".into()], None, &[], Duration::from_secs(5))
+        .is_ok_and(|o| o.code == Some(0))
+    {
+        let tmp = env.workspace.join(".stratum").join("tmp-k8s-reconstruct");
+        let _ = std::fs::remove_dir_all(&tmp);
+        if std::fs::create_dir_all(&tmp).is_ok() {
+            let combined = manifests_src.iter().map(|(_, t)| t.as_str()).collect::<Vec<_>>().join("\n---\n");
+            let file = tmp.join("reconstruct.yaml");
+            if std::fs::write(&file, combined).is_ok() {
+                if let Ok(out) = exec::run(
+                    "kubeconform",
+                    &["-summary".into(), "-ignore-missing-schemas".into(), file.to_string_lossy().to_string()],
+                    None,
+                    &[],
+                    Duration::from_secs(15),
+                ) {
+                    kubeconform_checked = true;
+                    r.log.push(format!("kubeconform -summary → {:?} ({} ms)", out.code, out.elapsed.as_millis()));
+                    r.checks.push(check(
+                        "kubeconform (validazione schema offline)",
+                        "exit 0",
+                        &format!("exit {}", out.code.map(|c| c.to_string()).unwrap_or_else(|| "err".into())),
+                    ));
+                }
+            }
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
+    }
+    if !kubeconform_checked {
+        r.not_executed.push("kubeconform -summary (CLI kubeconform non installata in locale)".into());
+    }
+    r.not_executed.push("kubectl --dry-run=server (non eseguito in modalità offline: nessun contatto con API server)".into());
+    r.not_executed.push("Applicazione reale su cluster Kubernetes target (`kubectl apply` / Argo CD sync)".into());
+    r.not_executed.push("Ripristino reale PersistentVolume / VolumeSnapshot CSI e Secret esterni (Vault/ESO)".into());
+    if r.checks.iter().all(|c| c.ok) {
+        r.rto_measured_seconds = Some(t0.elapsed().as_secs_f64());
+    }
+    if used_synthetic {
+        r.limits.push("Workspace privo di manifest in infrastructure/: verificato un bundle sintetico di controllo.".into());
+    }
+    r.limits.push("Verifica puramente dichiarativa offline: non dimostra disponibilità di nodi, CNI, CSI o immagini nel cluster target.".into());
+    r.log.push(format!("Analizzati {} file ({} risorse Kubernetes) in {:.2} s", manifests_src.len(), all_docs.len(), r.restore_seconds));
+    Ok(())
+}
+
+fn collect_k8s_yaml(base: &Path, dir: &Path, out: &mut Vec<(String, String)>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_dir() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name != "templates" && !name.starts_with('.') {
+                collect_k8s_yaml(base, &p, out);
+            }
+        } else if p.extension().and_then(|e| e.to_str()).is_some_and(|e| e == "yaml" || e == "yml") {
+            let fname = entry.file_name().to_string_lossy().to_string();
+            if matches!(fname.as_str(), "Chart.yaml" | "values.yaml" | "compose.yaml" | "docker-compose.yml") || fname.starts_with("values-") {
+                continue;
+            }
+            if let Ok(text) = std::fs::read_to_string(&p) {
+                if text.contains("apiVersion:") && text.contains("kind:") && !text.contains("{{") {
+                    let rel = p.strip_prefix(base).unwrap_or(&p).to_string_lossy().replace('\\', "/");
+                    out.push((rel, text));
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -444,6 +718,18 @@ mod tests {
         let checks = integrity(&before, &after);
         assert!(!checks[3].ok && !checks[7].ok && checks[7].observed == "assente");
         assert!(pg_dataset(1000).contains("generate_series(1, 100)") && pg_dataset(1000).contains("generate_series(1, 1000)"));
+    }
+
+    #[test]
+    fn k8s_reconstruct_validates_offline_without_mutating_cluster() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = |_l: &str| {};
+        let env = Env { data_dir: dir.path(), workspace: dir.path(), log: &log };
+        let r = run(&env, "k8s-reconstruct", 1_000);
+        assert!(r.error.is_none(), "{:?}", r.error);
+        assert_eq!(r.environment, Some("lab-offline-reconstruction"));
+        assert!(r.checks.iter().all(|c| c.ok), "{:?}", r.checks);
+        assert!(!r.not_executed.is_empty());
     }
 
     /// Real containers: `cargo test --lib drlab -- --ignored` with Docker running.

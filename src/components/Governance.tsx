@@ -9,13 +9,14 @@ import {
 } from "../lib/governance";
 import { riskLevel, riskScore } from "../lib/inventory";
 import type { Doc, DocKind, Status, Summary } from "../types";
+import { CapacityFinopsPanel } from "./CapacityFinopsPanel";
 import { Badge, CriticalityBadge, DocView } from "./DocView";
 import { Markdown } from "./Markdown";
 import { ReadinessPanel } from "./ReadinessPanel";
 
-type Tab = "backlog" | "roadmap" | "debt" | "raci" | "onboarding" | "readiness" | "report";
+type Tab = "backlog" | "roadmap" | "debt" | "raci" | "onboarding" | "readiness" | "finops" | "report";
 const TABS: [Tab, string][] = [
-  ["backlog", "Backlog"], ["roadmap", "Roadmap"], ["debt", "Debito tecnico"], ["raci", "RACI"], ["onboarding", "Onboarding 90 giorni"], ["readiness", "Readiness Review"], ["report", "Report"],
+  ["backlog", "Backlog"], ["roadmap", "Roadmap"], ["debt", "Debito tecnico"], ["raci", "RACI"], ["onboarding", "Onboarding 90 giorni"], ["readiness", "Readiness Review"], ["finops", "Capacity & FinOps"], ["report", "Report"],
 ];
 
 interface Props {
@@ -95,6 +96,7 @@ export function Governance({ status, selected, onSelect, onOpen, onEdit, onStatu
         {tab === "raci" && <Raci {...{ raci, selected, onSelect, onOpen, onEdit, refresh }} />}
         {tab === "onboarding" && <Onboarding {...{ plans, selected, onSelect, onOpen, onEdit, onStatus, refresh }} />}
         {tab === "readiness" && <ReadinessPanel selected={selected} onSelect={onSelect} onOpen={onOpen} onStatus={onStatus} refresh={refresh} />}
+        {tab === "finops" && <CapacityFinopsPanel refresh={refresh} />}
         {tab === "report" && <Report {...{ status, backlog, risks, assets, adrs, plans }} />}
       </div>
     </div>

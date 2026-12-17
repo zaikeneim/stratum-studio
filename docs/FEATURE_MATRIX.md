@@ -24,6 +24,7 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | Discovery | Connettori read-only K8s, Rancher, AWS, PG, Mongo, RabbitMQ, SonarQube, Prometheus, Grafana | **sì (v2.0)** | v2.0: aggiunti Prometheus (target/regole/alert) e Grafana (datasource/dashboard/alert) |
 | | Import CSV/JSON/YAML/MD/DOCX/PDF + template scaricabili (procedure, asset, rischi, glossario) | **sì (v2.0)** | template pronti in `.md`, `.docx`, `.pdf`, `.yaml`, `.csv` con istruzioni di compilazione |
 | | Import Compose, YAML Kubernetes, chart Helm, Terraform plan JSON in una vista AS-IS | **sì (v1.5)** | relazioni solo da riferimenti espliciti; Prometheus, Grafana, Terraform HCL no |
+| | Architecture Drift & Impact Analysis | **sì (M7)** | confronto 5 fonti in sola lettura (architettura, `infrastructure/`, inventario, Git, snapshot Discovery), separazione `drift` / `not-detected` / `aligned`, runbook/SLO/backup/ADR/piani DR marcati *Review required* senza riscritture automatiche |
 | Command Studio | Catalogo comandi con metadati | **sì (v1.1)** | |
 | | Parametri dall'inventario | **sì (v1.1)** | |
 | | Export Bash/PowerShell/Markdown | **sì (v1.1)** | |
@@ -33,14 +34,15 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | | Validazione multilivello (L1–L5) | **sì (v2.3)**: sintassi, schema, semantica (`targetPort`, riferimenti, quantità), tool CLI ufficiali su richiesta (`helm lint/template`, `kubectl --dry-run=client/server`, `docker compose config`), policy/segreti | `kubeconform` e policy engine esterni opzionali in milestone successive |
 | | Layout di progetto, Layout Designer, output esterno, Source of Truth e Git (sola lettura) | **sì (v2.3)** | profili `legacy/simple/helm/kustomize/gitops/terraform/monorepo/custom`, variabili `${project}`…, template salvabili, cartelle esterne autorizzate, riconciliazione divergenze e Git sola lettura (`status/diff/log`) |
 | Backup & DR | Backup workspace | sì | |
-| Backup & DR | Strategy Designer e confronto (v1.4) | sì: PostgreSQL e MongoDB, 6 metodi, valutazione 3-2-1, RPO/RTO, storage, stato di verifica | Kubernetes, RabbitMQ, Redis, Terraform, S3/Glacier; costi calcolati |
-| Backup & DR | Backup Validation Lab (v1.4) | sì, eseguito su container: pg_dump, pg_basebackup + WAL (PITR), mongodump --oplog; report BVR | snapshot gestiti (RDS, Atlas), snapshot di filesystem, sharded cluster, restore in ambiente differente |
+| Backup & DR | Strategy Designer e confronto | **sì (M7)** | 7 tecnologie (PostgreSQL, MongoDB, Kubernetes, RabbitMQ, Redis, Keycloak, Terraform state), 16 metodi, 9 classi di storage verificate contro RTO, distinzione Target/Stima/Misurato, regola `replica ≠ backup`, regola 3-2-1, stato di verifica |
+| Backup & DR | Disaster Recovery Plan e Recovery Dependency Graph | **sì (M7)** | piani `DRP-NNN` in `dr-plans/`, ordine di ripristino derivato dall'architettura su 8 tier con riordino manuale e rilevazione cicli, backup auto-dipendenti, nodi stateful scoperti e accessi break-glass |
+| Backup & DR | Restore Validation Lab e Recovery Report §22.10 | **sì (M7)** | container isolati senza rete: PostgreSQL (`pg_dump`, `pg_basebackup` + WAL PITR), MongoDB (`mongodump --oplog`), Redis (`RDB`, `AOF`) + ricostruzione applicativa Kubernetes offline (`k8s-reconstruct`); report `BVR-*` con vincolo versione, controlli non eseguiti e avviso simulazione | snapshot gestiti (RDS, Atlas), snapshot di filesystem, sharded cluster, restore in ambiente reale di produzione |
 | Runbook | Editor, versioni, validazione | sì | |
 | | Libreria universale | **parziale (v1.3)** | 18 runbook in 8 domini (Kubernetes, Helm, PostgreSQL, MongoDB, RabbitMQ, AWS, Linux, incident); stato «bozza», non ancora verificati in laboratorio. Mancano gli altri domini della specifica §12.1 |
 | | Alberi decisionali interattivi | **sì (v1.3)** | percorso con note, copia in Markdown, link a Command Studio |
 | | Tipologie (universale, progetto, componente, incidente) e stati di approvazione | **sì (v1.3)** | regole: approvato → revisore, validato → data ultimo test |
 | | Copia di un runbook universale nel workspace | **sì (v1.3)** | `derived_from` registra la versione; la libreria non tocca la copia |
-| | Confronto e merge con nuove versioni della libreria; runbook impattati da modifiche all'architettura | no | |
+| | Confronto e merge con nuove versioni della libreria; runbook impattati da modifiche all'architettura | **parziale (M7)** | M7 rileva runbook, SLO, backup, ADR e piani DR impattati dal drift e li marca *Review required* senza riscriverli; merge con nuove versioni della libreria universale ancora assente |
 | | Generazione contestuale dal modello | no | |
 | Export | PDF A5, A4, booklet A4→A5 | sì | |
 | | PDF A4 2-up | **sì (v1.1)** | |
@@ -52,6 +54,7 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | | K3d, scenari aggiuntivi | no | |
 | Governance | Backlog, RACI, rischi, ADR, onboarding, report | sì | |
 | | Production Readiness Review | **sì (v1.7)** | 6 pilastri + evidenze automatiche dal workspace, verdetto deterministico |
+| | Capacity Planning & FinOps | **sì (M7)** | piani `CAP-NNN` in `finops/`, import workload da architettura, calcolo HA/picco/storage, delta AS-IS vs TO-BE, distinzione *Stima*/*Misura*, provenienza obbligatoria listini (`source`, `region`, `currency`, `price_date`) e avvisi prezzi > 180 giorni |
 | | Post-mortem | no | |
 | Migration Studio | Piani di migrazione, fasi, rollback, Go/No-Go, valutazione evidenze | **sì (v1.7)** | `MIG-NNN` in `migrations/` |
 | Observability Studio | SLO, error budget, burn-rate, Golden Signals, snippet Prometheus/OTel | **sì (v1.7)** | `SLO-NNN` in `observability/` |
@@ -64,5 +67,5 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | Portabilità | Installer Windows, CI 3 OS | sì | macOS/Linux non provati su macchina reale |
 | UX | Command Palette Ctrl K | **sì (M1.1)** | documenti e azioni (sezioni, crea, importa, backup, tema), fuzzy sulle azioni, recenti, filtri per tipo, acronimi e sinonimi nella ricerca full-text; tecnologie, comandi e sintomi arriveranno con l'indicizzazione di M3/M4 |
 | | Navigazione a gruppi comprimibili e personalizzazione | **sì (v2.2)** | 6 gruppi con icone, stato persistito, preferiti fissabili, nascondi/mostra sezioni, recenti, dimensione testo, modalità compatta, breadcrumb e pannelli ridimensionabili |
-| | Design token e accessibilità WCAG 2.2 AA | **sì (v2.4)** | token semantici `--st-*` condivisi in tutta l'UI e nel canvas, focus visibile, reduced-motion globale, audit automatico del contrasto su tutte le 19 aree in Light/Dark e zoom 125%/150% |
+| | Design token e accessibilità WCAG 2.2 AA | **sì (M7)** | token semantici `--st-*` condivisi in tutta l'UI e nel canvas, focus visibile, reduced-motion globale, audit automatico del contrasto su tutte le 20 aree in Light/Dark e zoom 125%/150% |
 | | Dark mode (Chiaro / Scuro / Sistema) | **sì (v2.0)** | persistito in localStorage, sincronizzato con Monaco e React Flow |

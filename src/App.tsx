@@ -18,6 +18,7 @@ import type { EditableKind } from "./lib/editor";
 import type { PaletteAction } from "./lib/palette";
 import { SearchPalette } from "./components/SearchPalette";
 import { BackupStudio } from "./components/BackupStudio";
+import { DriftStudio } from "./components/DriftStudio";
 import { EnvironmentDoctor } from "./components/EnvironmentDoctor";
 import { ExportBuilder } from "./components/ExportBuilder";
 import { MigrationStudio } from "./components/MigrationStudio";
@@ -56,8 +57,8 @@ const AREA_KEYWORDS: Partial<Record<Area, string[]>> = {
   inventory: ["asset", "cmdb", "inventario"], architecture: ["diagramma", "c4", "canvas", "gruppi"], migration: ["migrazione", "cutover"],
   decisions: ["adr", "decisioni"], infrastructure: ["terraform", "iac", "yaml", "helm", "manifest"], quality: ["sonarqube", "test", "slo"],
   commands: ["kubectl", "comandi", "cli", "psql"], observability: ["prometheus", "grafana", "metriche", "log"], backup: ["disaster recovery", "dr", "restore", "rpo", "rto"],
-  lab: ["kind", "laboratorio", "docker"], discovery: ["scoperta", "cluster", "inventario live"], doctor: ["prerequisiti", "tool", "diagnostica"],
-  governance: ["backlog", "raci", "onboarding", "readiness"], risks: ["rischi", "risk"], export: ["pdf", "docx", "markdown", "esporta"],
+  lab: ["kind", "laboratorio", "docker"], discovery: ["scoperta", "cluster", "inventario live"], drift: ["drift", "impatto", "impact", "review required", "divergenza"], doctor: ["prerequisiti", "tool", "diagnostica"],
+  governance: ["backlog", "raci", "onboarding", "readiness", "capacity", "finops", "costi"], risks: ["rischi", "risk"], export: ["pdf", "docx", "markdown", "esporta"],
 };
 const CREATABLE: [EditableKind, string][] = [["procedure", "Nuova procedura"], ["term", "Nuovo termine del glossario"], ["asset", "Nuovo asset"], ["risk", "Nuovo rischio"], ["adr", "Nuovo ADR"]];
 
@@ -237,6 +238,7 @@ export default function App() {
         {area === "governance" && <Governance status={status} selected={selected} onSelect={setSelected} onOpen={openDoc} onEdit={props.onEdit} onStatus={setStatus} />}
         {area === "issues" && <Issues issues={status.issues} />}
         {area === "discovery" && <Discovery onStatus={setStatus} />}
+        {area === "drift" && <DriftStudio onOpen={openDoc} onNavigateDr={() => go("backup")} refresh={status} />}
         {area === "quality" && <Quality onOpen={openDoc} />}
         {labVisited && (
           <div className="h-full" hidden={area !== "lab"}>

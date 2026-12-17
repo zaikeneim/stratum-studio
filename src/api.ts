@@ -1,6 +1,9 @@
 import type { EnvironmentReport } from "./components/EnvironmentDoctor";
 import type { ImportTemplateSpec } from "./components/ImportDialog";
 import type { Assessment, DrDoctor } from "./lib/dr";
+import type { DriftReport } from "./lib/drift";
+import type { CapacityFinopsPlan, PlanEvaluation, WorkloadCapacity } from "./lib/finops";
+import type { DrPlan, RecoveryGraph } from "./lib/recovery";
 import type { BundleRequest, BundleResult, CoverageRow, MigrationAssessment, ReadinessEvaluation, SloAssessment } from "./lib/v17";
 import type { ValidationSummary, VlabDoctor, VlabRequest, VlabScenario, VlabTargets } from "./lib/vlab";
 import type { ComposeCheck, ConfigOptions, DivergenceReport, DraftFile, Generation, GitInfo, ImportDraft, ImportKind, LayoutSpec, ValidationResult, WorkbenchPreview, WriteDraftResult } from "./lib/config";
@@ -123,6 +126,19 @@ export const api = {
   packsRollback: (id: string, snapshotId: string) => invoke<[PackSummary, Status]>("packs_rollback", { id, snapshotId }),
   packsRemoveWorkspace: (id: string) => invoke<Status>("packs_remove_workspace", { id }),
   packsCreate: (request: PackBuilderRequest) => invoke<[PackSummary, Status]>("packs_create", { request }),
+  drPlansList: () => invoke<DrPlan[]>("dr_plans_list"),
+  drPlanDefault: (title: string) => invoke<DrPlan>("dr_plan_default", { title }),
+  drPlanSave: (plan: DrPlan) => invoke<DrPlan>("dr_plan_save", { plan }),
+  drPlanDelete: (id: string) => invoke<void>("dr_plan_delete", { id }),
+  drRecoveryGraph: (architectureId: string, customOrder: string[], emergencyAccessDocumented: boolean, today: string) =>
+    invoke<RecoveryGraph>("dr_recovery_graph", { architectureId, customOrder, emergencyAccessDocumented, today }),
+  driftAnalyze: (architectureId: string) => invoke<DriftReport>("drift_analyze", { architectureId }),
+  finopsPlansList: () => invoke<CapacityFinopsPlan[]>("finops_plans_list"),
+  finopsPlanDefault: (title: string) => invoke<CapacityFinopsPlan>("finops_plan_default", { title }),
+  finopsPlanSave: (plan: CapacityFinopsPlan) => invoke<CapacityFinopsPlan>("finops_plan_save", { plan }),
+  finopsPlanDelete: (id: string) => invoke<void>("finops_plan_delete", { id }),
+  finopsPlanEvaluate: (plan: CapacityFinopsPlan, today: string) => invoke<PlanEvaluation>("finops_plan_evaluate", { plan, today }),
+  finopsImportArchitecture: (architectureId: string) => invoke<WorkloadCapacity[]>("finops_import_architecture", { architectureId }),
 };
 
 /** Tauri rejects with the Rust error string. */

@@ -1,11 +1,12 @@
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../api";
-import { comparable, DR_STATUS_LABEL, minutes, OUTCOME_LABEL, residualRisk, SCENARIO_LABEL, seconds, SEVERITY_ORDER, type Assessment, type DrDoctor } from "../lib/dr";
-import { BACKUP_METHODS, localToday, type EditableKind } from "../lib/editor";
+import { comparable, CONSISTENCY_LABEL, DR_STATUS_LABEL, GRANULARITY_LABEL, minutes, OUTCOME_LABEL, residualRisk, SCENARIO_LABEL, seconds, SEVERITY_ORDER, STORAGE_CLASS_LABEL, type Assessment, type DrDoctor } from "../lib/dr";
+import { BACKUP_METHODS, BACKUP_TECHNOLOGY_LABEL, localToday, type EditableKind } from "../lib/editor";
 import { appendLog } from "../lib/lab";
 import type { Doc, Status, Summary } from "../types";
 import { DocView } from "./DocView";
+import { DrPlanPanel } from "./DrPlanPanel";
 
 interface Props {
   selected: string | null;
@@ -40,7 +41,7 @@ export function BackupStudio({ selected, onSelect, onOpen, onEdit, onStatus, ref
   const [strategies, setStrategies] = useState<Summary[]>([]);
   const [reports, setReports] = useState<Summary[]>([]);
   const [assessments, setAssessments] = useState<Record<string, Assessment>>({});
-  const [tab, setTab] = useState<"strategies" | "compare">("strategies");
+  const [tab, setTab] = useState<"strategies" | "compare" | "drplan">("strategies");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -63,9 +64,15 @@ export function BackupStudio({ selected, onSelect, onOpen, onEdit, onStatus, ref
         </div>
         <div className="flex items-center gap-2">
           <div role="tablist" className="flex rounded border border-stone-300 text-sm">
-            {(["strategies", "compare"] as const).map((t) => (
+            {(
+              [
+                ["strategies", "Strategie"],
+                ["compare", "Confronto"],
+                ["drplan", "DR Plan & Recovery Graph"],
+              ] as const
+            ).map(([t, label]) => (
               <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`px-3 py-1.5 ${tab === t ? "bg-teal-700 text-white" : "hover:bg-stone-100"}`}>
-                {t === "strategies" ? "Strategie" : "Confronto"}
+                {label}
               </button>
             ))}
           </div>
@@ -75,6 +82,8 @@ export function BackupStudio({ selected, onSelect, onOpen, onEdit, onStatus, ref
       {error && <p role="alert" className="bg-red-50 px-6 py-2 text-sm text-red-800">{error}</p>}
       {tab === "compare" ? (
         <Compare strategies={strategies} assessments={assessments} focus={strategy} onSelect={(id) => { onSelect(id); setTab("strategies"); }} />
+      ) : tab === "drplan" ? (
+        <DrPlanPanel onOpen={onOpen} refresh={refresh} />
       ) : (
         <div className="flex min-h-0 flex-1">
           <aside aria-label="Strategie di backup" className="w-80 shrink-0 overflow-y-auto border-r border-stone-200 bg-white">
@@ -146,14 +155,27 @@ function AssessmentPanel({ a, meta }: { a?: Assessment; meta: Summary["meta"] })
         <tbody>
           <Row label="RPO richiesto / teorico / osservato">
             {minutes(rpo)} / <span className={a.theoretical_rpo_minutes > rpo ? "font-semibold text-red-800" : ""}>{minutes(a.theoretical_rpo_minutes)}</span> / {seconds(a.observed_rpo_seconds)}
+            {a.rpo_estimate_minutes !== null && <span className="ml-2 text-xs text-stone-600">(stima dichiarata: {minutes(a.rpo_estimate_minutes)})</span>}
           </Row>
           <Row label="RTO richiesto / stimato / misurato">
             {minutes(rto)} / {minutes(a.rto_estimate_minutes)} / {seconds(a.measured_rto_seconds)}
           </Row>
           <Row label="Copie conservate dalla retention">{a.copies_kept}</Row>
           <Row label="Storage stimato">{a.storage_gb === null ? "dati non dichiarati" : `${a.storage_gb} GB (copie complete, senza compressione né deduplica)`}</Row>
+          {a.storage_class && (
+            <Row label="Classe storage / recupero">
+              {STORAGE_CLASS_LABEL[a.storage_class] ?? a.storage_class}
+              {a.storage_retrieval_minutes && ` · recupero stimato ${a.storage_retrieval_minutes[0]}–${a.storage_retrieval_minutes[1]} min`}
+            </Row>
+          )}
+          {(a.granularity || a.consistency) && (
+            <Row label="Granularità / consistenza">
+              {a.granularity ? (GRANULARITY_LABEL[a.granularity] ?? a.granularity) : "—"} / {a.consistency ? (CONSISTENCY_LABEL[a.consistency] ?? a.consistency) : "—"}
+            </Row>
+          )}
           <Row label="Regola 3-2-1">
             {a.rule_321.ok ? "soddisfatta" : "non soddisfatta"} · copie {a.rule_321.copies ?? "?"}, supporti {a.rule_321.media_types ?? "?"}, fuori sede {yes(a.rule_321.offsite)}, immutabile {yes(a.rule_321.immutable)}
+            {(a.cross_region !== null || a.cross_account !== null) && ` · cross-region ${yes(a.cross_region)}, cross-account ${yes(a.cross_account)}`}
           </Row>
         </tbody>
       </table>
@@ -218,7 +240,7 @@ function LabPanel({ strategy, scenario, onStatus, onOpenReport }: { strategy: Su
             {ROWS.map((r) => <option key={r} value={r}>{r.toLocaleString("it-IT")} righe</option>)}
           </select>
         </label>
-        <button onClick={run} disabled={running || !doctor?.daemon} className="rounded bg-teal-700 px-4 py-1.5 font-medium text-white disabled:opacity-40">
+        <button onClick={run} disabled={running || (scenario !== "k8s-reconstruct" && !doctor?.daemon)} className="rounded bg-teal-700 px-4 py-1.5 font-medium text-white disabled:opacity-40">
           {running ? "Validazione in corso…" : "Esegui validazione"}
         </button>
         {!doctor && <span className="text-stone-500">Controllo di Docker…</span>}
@@ -271,14 +293,16 @@ function Compare({ strategies, assessments, focus, onSelect }: { strategies: Sum
   const num = (v: unknown) => (typeof v === "number" ? v : null);
   const rows: [string, (s: Summary, a?: Assessment) => React.ReactNode][] = [
     ["Metodo", (s) => METHOD_LABEL[String(m(s, "method"))] ?? String(m(s, "method"))],
-    ["Tecnologia", (s) => String(m(s, "technology"))],
+    ["Tecnologia", (s) => BACKUP_TECHNOLOGY_LABEL[String(m(s, "technology"))] ?? String(m(s, "technology"))],
     ["Stato di verifica", (_, a) => <StatusBadge status={a?.status} />],
     ["RPO richiesto", (s) => minutes(num(m(s, "rpo_minutes")))],
     ["RPO teorico", (_, a) => minutes(a?.theoretical_rpo_minutes)],
-    ["RPO osservato", (_, a) => seconds(a?.observed_rpo_seconds)],
+    ["RPO stimato (stima)", (_, a) => minutes(a?.rpo_estimate_minutes)],
+    ["RPO osservato (misurato)", (_, a) => seconds(a?.observed_rpo_seconds)],
     ["RTO richiesto", (s) => minutes(num(m(s, "rto_minutes")))],
-    ["RTO stimato", (_, a) => minutes(a?.rto_estimate_minutes)],
-    ["RTO misurato", (_, a) => seconds(a?.measured_rto_seconds)],
+    ["RTO stimato (stima)", (_, a) => minutes(a?.rto_estimate_minutes)],
+    ["RTO misurato (misurato)", (_, a) => seconds(a?.measured_rto_seconds)],
+    ["Classe storage", (_, a) => (a?.storage_class ? (STORAGE_CLASS_LABEL[a.storage_class] ?? a.storage_class) : "—")],
     ["Costo stimato", (s) => (num(m(s, "cost_month")) === null ? "—" : `${m(s, "cost_month")} €/mese`)],
     ["Storage stimato", (_, a) => (a?.storage_gb == null ? "—" : `${a.storage_gb} GB`)],
     ["Complessità operativa", (s) => ({ low: "bassa", medium: "media", high: "alta" } as Record<string, string>)[String(m(s, "complexity"))] ?? "—"],
