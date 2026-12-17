@@ -1,0 +1,30 @@
+category: identity-and-access
+title: Identity & Access
+version: 1
+components:
+  - {id: keycloak-server, title: Keycloak Server, element_type: container, asset_type: service, technology: Keycloak, commands: [keycloak, kubernetes, docker],
+     properties: [{key: version, label: Versione Keycloak, type: text}, {key: hostname, label: Hostname pubblico, type: text},
+       {key: optimized_build, label: Build ottimizzata (--optimized), type: bool}, {key: management_port, label: Porta management, type: number, min: 1, max: 65535}]}
+  - {id: keycloak-realm, title: Keycloak Realm, element_type: component, asset_type: other, technology: Keycloak, commands: [keycloak],
+     properties: [{key: realm, label: Nome realm, type: text}, {key: mfa_required, label: MFA obbligatoria, type: bool}]}
+  - {id: keycloak-client, title: Keycloak Client, element_type: component, asset_type: other, technology: Keycloak, commands: [keycloak],
+     properties: [{key: client_id, label: Client ID, type: text}, {key: protocol, label: Protocollo, type: enum, options: [openid-connect, saml]},
+       {key: access_type, label: Tipo client, type: enum, options: [public, confidential, bearer-only]}, {key: pkce, label: PKCE S256, type: bool}]}
+  - {id: keycloak-user-federation, title: User Federation, element_type: component, asset_type: external, technology: Keycloak LDAP/Kerberos, commands: [keycloak],
+     properties: [{key: provider, label: Provider, type: enum, options: [ldap, kerberos, custom-spi]}, {key: sync_enabled, label: Sincronizzazione attiva, type: bool}]}
+  - {id: keycloak-idp, title: External Identity Provider, element_type: system, asset_type: external, technology: OIDC/SAML IdP,
+     properties: [{key: protocol, label: Protocollo, type: enum, options: [oidc, saml]}, {key: issuer, label: Issuer URL, type: text}]}
+  - {id: keycloak-broker, title: Identity Broker, element_type: component, asset_type: service, technology: Keycloak Broker, commands: [keycloak],
+     properties: [{key: first_login_flow, label: First broker login flow, type: text}, {key: store_tokens, label: Memorizza token esterni, type: bool}]}
+  - {id: keycloak-database, title: Keycloak Database, element_type: container, asset_type: database, technology: PostgreSQL, commands: [postgresql, keycloak],
+     properties: [{key: version, label: Versione PostgreSQL, type: text}, {key: tls, label: Connessione TLS, type: bool}, {key: pitr, label: PITR configurato, type: bool}]}
+  - {id: keycloak-cache-cluster, title: Keycloak Cache / Cluster, element_type: component, asset_type: cache, technology: Infinispan, commands: [keycloak, kubernetes],
+     properties: [{key: stack, label: Stack discovery, type: enum, options: [kubernetes, jdbc-ping, local, external-infinispan]}, {key: owners, label: Numero owners sessioni, type: number, min: 1, max: 5}]}
+  - {id: keycloak-reverse-proxy, title: Keycloak Reverse Proxy, element_type: container, asset_type: gateway, technology: Reverse Proxy, commands: [keycloak, kubernetes],
+     properties: [{key: proxy_headers, label: Modalità proxy headers, type: enum, options: [xforwarded, forwarded, none]}, {key: tls_termination, label: Terminazione TLS, type: bool}]}
+  - {id: keycloak-tls, title: Keycloak TLS / Certificates, element_type: component, asset_type: other, technology: TLS/PKI, commands: [keycloak, kubernetes],
+     properties: [{key: issuer, label: CA / cert-manager Issuer, type: text}, {key: mtls, label: mTLS attivo, type: bool}]}
+  - {id: keycloak-oidc-integration, title: OIDC Integration, element_type: component, asset_type: service, technology: OpenID Connect, commands: [keycloak],
+     properties: [{key: flow, label: Grant flow, type: enum, options: [authorization-code-pkce, client-credentials, token-exchange]}, {key: audience, label: Audience attesa, type: text}]}
+  - {id: keycloak-saml-integration, title: SAML Integration, element_type: component, asset_type: service, technology: SAML 2.0, commands: [keycloak],
+     properties: [{key: signed_assertions, label: Asserzioni firmate, type: bool}, {key: encrypted_assertions, label: Asserzioni cifrate, type: bool}]}

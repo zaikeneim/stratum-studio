@@ -7,6 +7,7 @@ import type { ComposeCheck, ConfigOptions, DivergenceReport, DraftFile, Generati
 import { invoke } from "@tauri-apps/api/core";
 import type { ArchitectureMeta, Comparison, Finding, PaletteCategory, Promotion } from "./lib/architecture";
 import type { Analysis, Listing, TemplateInfo } from "./lib/infra";
+import type { CatalogResponse, ExportPackResult, PackBuilderRequest, PackDetail, PackSummary, TechnologyDashboard } from "./lib/packs";
 import type { Doctor, Lab, StageResult } from "./lib/lab";
 import type { AssetParams, Rendered, ScriptFormat, Tech } from "./lib/commands";
 import type { Connection, ConnectionView, Snapshot } from "./lib/discovery";
@@ -109,6 +110,16 @@ export const api = {
   infraAnalyze: (path: string, overrides: Record<string, string>) => invoke<Analysis>("infra_analyze", { path, overrides }),
   infraTemplates: () => invoke<TemplateInfo[]>("infra_templates"),
   infraTemplateCreate: (id: string, name: string) => invoke<string[]>("infra_template_create", { id, name }),
+  packsCatalog: () => invoke<CatalogResponse>("packs_catalog"),
+  packsPreview: (id: string) => invoke<PackDetail>("packs_preview", { id }),
+  packsDashboard: (id: string) => invoke<TechnologyDashboard>("packs_dashboard", { id }),
+  packsSetActive: (id: string, active: boolean, withDependencies = false) =>
+    invoke<[string[], Status]>("packs_set_active", { id, active, withDependencies }),
+  packsImport: (path: string) => invoke<[PackSummary, Status]>("packs_import", { path }),
+  packsExport: (id: string, path: string) => invoke<ExportPackResult>("packs_export", { id, path }),
+  packsRollback: (id: string, snapshotId: string) => invoke<[PackSummary, Status]>("packs_rollback", { id, snapshotId }),
+  packsRemoveWorkspace: (id: string) => invoke<Status>("packs_remove_workspace", { id }),
+  packsCreate: (request: PackBuilderRequest) => invoke<[PackSummary, Status]>("packs_create", { request }),
 };
 
 /** Tauri rejects with the Rust error string. */

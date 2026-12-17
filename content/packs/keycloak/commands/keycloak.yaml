@@ -1,0 +1,202 @@
+tech: keycloak
+title: Keycloak (kc.sh / kcadm.sh / OIDC)
+commands:
+  - id: kc-health-check
+    operation: health
+    title: Verifica health e readiness su porta management
+    purpose: Controllare liveness e readiness di Keycloak sulla Management Interface (porta 9000 in Keycloak 25+).
+    explanation: Da Keycloak 25 gli endpoint /health/live, /health/ready e /health/started sono esposti sulla porta di management separata (9000), non sulla porta applicativa 8080.
+    risk: read-only
+    privileges: Accesso di rete interno verso la porta management di Keycloak (non esporre pubblicamente su Internet)
+    impact: Nessuno; solo richieste HTTP GET di controllo.
+    versions: Keycloak 25.0+ (porta management 9000; in 24.x gli endpoint erano sulla porta HTTP principale)
+    prerequisites: [KC_HEALTH_ENABLED=true abilitato a build-time]
+    expected: HTTP 200 con stato JSON UP per entrambi gli endpoint.
+    interpretation: /health/live UP ma /health/ready DOWN indica tipicamente database irraggiungibile o pool connessioni esaurito; entrambi DOWN indica processo non avviato o porta errata.
+    errors:
+      - 'Connection refused: verificare KC_HEALTH_ENABLED=true a build-time e la porta management (default 9000).'
+      - 'HTTP 503 su /health/ready: controllare la connettività verso PostgreSQL nei log del container.'
+    next: [kc-metrics-scrape, kc-container-logs]
+    references:
+      - {title: Keycloak — Configuring Health, url: 'https://www.keycloak.org/observability/health'}
+    steps:
+      - argv: [curl, -fsS, 'http://{host}:{port}/health/live']
+      - argv: [curl, -fsS, 'http://{host}:{port}/health/ready']
+
+  - id: kc-metrics-scrape
+    operation: diagnostics
+    title: Lettura endpoint Prometheus /metrics
+    purpose: Verificare che Keycloak esponga le metriche Micrometer/Prometheus su porta management.
+    explanation: Controlla la disponibilità delle metriche JVM, pool connessioni DB, cache Infinispan ed eventi applicativi sulla porta management 9000.
+    risk: read-only
+    privileges: Accesso di rete interno alla porta management
+    impact: Minimo (snapshot delle metriche in memoria).
+    versions: Keycloak 25.0+ (KC_METRICS_ENABLED=true a build-time)
+    prerequisites: [KC_METRICS_ENABLED=true compilato nell'immagine]
+    expected: Output Prometheus text format con serie jvm_*, agroal_* / hikaricp_* e keycloak_*.
+    interpretation: Endpoint 404 significa che KC_METRICS_ENABLED non era attivo durante kc.sh build; assenza di metriche login/errori indica eventi metriche non abilitati.
+    errors:
+      - 'HTTP 404: ricompilare l''immagine con KC_METRICS_ENABLED=true durante kc.sh build.'
+    next: [kc-health-check]
+    references:
+      - {title: Keycloak — Configuring Metrics, url: 'https://www.keycloak.org/observability/configuration-metrics'}
+    steps:
+      - argv: [curl, -fsS, 'http://{host}:{port}/metrics']
+
+  - id: kc-oidc-discovery
+    operation: discovery
+    title: Ispezione OIDC Discovery (.well-known)
+    purpose: Verificare issuer, endpoint OIDC, grant supportati e URL esposti dal realm dietro reverse proxy.
+    explanation: Il documento /.well-known/openid-configuration rivela immediatamente discrepanze di schema (http vs https) o hostname causate da KC_HOSTNAME / KC_PROXY_HEADERS.
+    risk: read-only
+    privileges: Accesso HTTP al realm pubblico o interno
+    impact: Nessuno.
+    versions: Keycloak 20+ (OpenID Connect Discovery 1.0)
+    expected: JSON con campo issuer coerente con l'URL pubblico HTTPS e endpoint authorization/token/jwks_uri corretti.
+    interpretation: Se issuer inizia con http:// o mostra un host interno del cluster invece del dominio pubblico, i Resource Server rifiuteranno i token con invalid_token (issuer mismatch).
+    errors:
+      - 'HTTP 404: nome del realm errato o path relativo (KC_HTTP_RELATIVE_PATH) diverso.'
+      - 'TLS error: certificato scaduto o catena intermedia incompleta sul reverse proxy.'
+    next: [kc-jwks-check, kc-show-config]
+    references:
+      - {title: Keycloak — Configuring the Hostname (v2), url: 'https://www.keycloak.org/server/hostname'}
+    steps:
+      - argv: [curl, -fsS, '{keycloak_url}/realms/{realm}/.well-known/openid-configuration']
+
+  - id: kc-jwks-check
+    operation: security
+    title: Verifica chiavi pubbliche JWKS del realm
+    purpose: Controllare le chiavi attive (kid, alg, use) usate da Keycloak per firmare i JWT.
+    explanation: I microservizi validano la firma dei JWT scaricando il set JWKS; verificare i kid attivi aiuta a diagnosticare fallimenti dopo rotazione chiavi o deploy.
+    risk: read-only
+    privileges: Accesso HTTP all'endpoint OIDC del realm
+    impact: Nessuno (espone solo chiavi pubbliche).
+    versions: Keycloak 20+
+    expected: JSON con array keys contenente almeno una chiave RSA/EC con use=sig e kid coerente con l'header dei token emessi.
+    interpretation: Se il kid presente nel JWT non compare in keys, la chiave è stata revocata/ruotata oppure il client sta puntando a un realm/ambiente errato.
+    errors:
+      - 'Timeout o 502: Keycloak o il proxy non rispondono.'
+    next: [kc-oidc-discovery]
+    references:
+      - {title: Keycloak — Realm Keys, url: 'https://www.keycloak.org/docs/latest/server_admin/#_realm_keys'}
+    steps:
+      - argv: [curl, -fsS, '{keycloak_url}/realms/{realm}/protocol/openid-connect/certs']
+
+  - id: kc-show-config
+    operation: config
+    title: Mostra configurazione effettiva (kc.sh show-config)
+    purpose: Verificare i parametri effettivi risolti da Keycloak tra build-time e runtime senza stampare segreti in chiaro.
+    explanation: Esegue kc.sh show-config nel Pod o container per distinguere le opzioni fissate in build (db, health, metrics) da quelle applicate a runtime.
+    risk: read-only
+    privileges: exec sul Pod Keycloak nel namespace autorizzato
+    impact: Minimo; avvia un comando CLI effimero nel container.
+    versions: Keycloak 22+ (Quarkus)
+    expected: Elenco dei parametri kc.* con la loro sorgente (EnvVar, PersistedConfigSource, default). I campi marcati secret sono offuscati.
+    interpretation: Controllare che kc.hostname, kc.proxy-headers e kc.db-url riflettano l'ambiente desiderato e non valori di sviluppo.
+    errors:
+      - 'No such file: path di kc.sh diverso in immagini personalizzate.'
+    next: [kc-oidc-discovery, kc-health-check]
+    references:
+      - {title: Keycloak — All Configuration, url: 'https://www.keycloak.org/server/all-config'}
+    steps:
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', exec, '{pod}', --, /opt/keycloak/bin/kc.sh, show-config]
+
+  - id: kc-kcadm-login
+    operation: security
+    title: Autenticazione interattiva kcadm.sh (senza password in CLI)
+    purpose: Aprire una sessione amministrativa temporanea con kcadm.sh facendo chiedere la password in modo interattivo.
+    explanation: Omettere --password impedisce che la credenziale finisca nella cronologia della shell o nella lista processi; il token viene salvato nel file configurazione locale dell'operatore.
+    risk: read-only
+    privileges: Account amministrativo nel realm di amministrazione (es. master)
+    impact: Crea una sessione admin temporanea; revocare/cancellare ~/.keycloak/kcadm.config al termine.
+    versions: Keycloak 20+
+    prerequisites: [kcadm.sh disponibile localmente o nel container]
+    expected: Prompt interattivo della password e conferma "Logging into ... as user ... of realm ...".
+    interpretation: 401 Unauthorized indica credenziali errate, realm di amministrazione sbagliato o account bloccato da brute-force protection.
+    errors:
+      - 'SSLHandshakeException: certificato TLS non presente nel truststore Java locale.'
+    next: [kc-kcadm-list-clients, kc-kcadm-get-realm]
+    references:
+      - {title: Keycloak — Admin CLI (kcadm.sh), url: 'https://www.keycloak.org/docs/latest/server_admin/#the-admin-cli'}
+    steps:
+      - argv: [kcadm.sh, config, credentials, --server, '{keycloak_url}', --realm, '{admin_realm}', --user, '{user}']
+
+  - id: kc-kcadm-get-realm
+    operation: status
+    title: Ispezione configurazione del realm (kcadm.sh)
+    purpose: Leggere stato del realm, impostazioni token, SSL required e policy di sicurezza.
+    explanation: Legge la rappresentazione JSON del realm tramite Admin REST API usando la sessione kcadm attiva.
+    risk: read-only
+    privileges: Ruolo view-realm o admin sul realm target
+    impact: Nessuno.
+    versions: Keycloak 20+
+    prerequisites: [Sessione attiva con kc-kcadm-login]
+    expected: JSON del realm con enabled=true, sslRequired=external o all, lifespan dei token.
+    interpretation: Verificare sslRequired, accessTokenLifespan e bruteForceProtected rispetto alla baseline di sicurezza.
+    errors:
+      - '403 Forbidden: token kcadm scaduto o privo di permessi sul realm.'
+    next: [kc-kcadm-list-clients]
+    references:
+      - {title: Keycloak — Admin CLI (kcadm.sh), url: 'https://www.keycloak.org/docs/latest/server_admin/#the-admin-cli'}
+    steps:
+      - argv: [kcadm.sh, get, 'realms/{realm}', --fields, 'realm,enabled,sslRequired,accessTokenLifespan,ssoSessionIdleTimeout,bruteForceProtected']
+
+  - id: kc-kcadm-list-clients
+    operation: discovery
+    title: Ispezione di un client OIDC/SAML (kcadm.sh)
+    purpose: Verificare redirectUris, webOrigins, protocol, standardFlowEnabled e attributi PKCE di un client.
+    explanation: Filtra per clientId e restituisce solo campi non sensibili, escludendo il client secret.
+    risk: read-only
+    privileges: Ruolo view-clients sul realm
+    impact: Nessuno.
+    versions: Keycloak 20+
+    prerequisites: [Sessione attiva con kc-kcadm-login]
+    expected: Oggetto JSON del client con redirectUris e webOrigins esattamente allineati all'applicazione.
+    interpretation: 'Redirect URI con wildcard troppo ampie (*) sono un rischio di sicurezza; URI mancanti causano errore "Invalid parameter: redirect_uri" al login.'
+    errors:
+      - 'Lista vuota: clientId inesistente o realm errato.'
+    next: [kc-oidc-discovery]
+    references:
+      - {title: Keycloak — Managing Clients with Admin CLI, url: 'https://www.keycloak.org/docs/latest/server_admin/#_client_operations'}
+    steps:
+      - argv: [kcadm.sh, get, 'clients', -r, '{realm}', -q, 'clientId={client_id}', --fields, 'id,clientId,enabled,protocol,publicClient,redirectUris,webOrigins,attributes']
+
+  - id: kc-realm-export
+    operation: backup
+    title: Export configurazione del realm (parziale, NON backup completo)
+    purpose: Esportare la configurazione del realm in JSON per audit, versionamento o migrazione controllata.
+    explanation: kc.sh export esporta la configurazione logica del realm; NON sostituisce un backup consistente del database PostgreSQL (non include sessioni, stato cluster, provider JAR, temi o certificati esterni).
+    risk: reversible
+    privileges: Accesso al container Keycloak e cartella di export locale/dedicata
+    impact: Carico temporaneo su Keycloak/DB durante la lettura; non modifica il database ma genera file con metadati sensibili (proteggere la cartella di output).
+    versions: Keycloak 22+ (Quarkus)
+    prerequisites: [Cartella export_dir protetta e fuori dal repository Git]
+    expected: File JSON del realm scritto in {export_dir} senza utenti (--users skip) per ridurre l'esposizione di dati personali.
+    interpretation: Usare questo export come complemento dichiarativo insieme al backup fisico/logico di PostgreSQL (pg_dump / pg_basebackup + WAL).
+    errors:
+      - 'Permission denied su export_dir: verificare UID 1000 del container Keycloak.'
+    rollback: Rimuovere i file JSON esportati da {export_dir} al termine della verifica; il database non viene modificato.
+    next: [pg-dump, pg-basebackup]
+    references:
+      - {title: Keycloak — Importing and Exporting Realms, url: 'https://www.keycloak.org/server/importExport'}
+    steps:
+      - argv: [kubectl, --context, '{context}', -n, '{namespace}', exec, '{pod}', --, /opt/keycloak/bin/kc.sh, export, --dir, '{export_dir}', --realm, '{realm}', --users, skip]
+
+  - id: kc-container-logs
+    operation: logs
+    title: Log del container Keycloak (Docker)
+    purpose: Ispezionare avvio Quarkus, errori di connessione DB, errori di hostname/proxy ed eccezioni SPI.
+    explanation: Legge gli ultimi log del container Docker locale o di laboratorio senza riavviarlo.
+    risk: read-only
+    privileges: Accesso al daemon Docker dell'ambiente di riferimento
+    impact: Nessuno.
+    versions: Docker Engine 20+, Keycloak 22+
+    expected: Messaggio "Keycloak ... on JVM ... started in ..." senza stacktrace ripetuti.
+    interpretation: Cercare errori Agroal/PostgreSQL, Infinispan split-brain, "Strict hostname resolution" o errori di parsing SPI/theme.
+    errors:
+      - 'No such container: verificare il nome con docker-status.'
+    next: [kc-health-check, kc-oidc-discovery]
+    references:
+      - {title: Keycloak — Configuring Logging, url: 'https://www.keycloak.org/server/logging'}
+    steps:
+      - argv: [docker, logs, --tail, '200', '{container}']

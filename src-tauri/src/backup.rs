@@ -322,7 +322,7 @@ mod tests {
             zip.start_file(*name, options).unwrap();
             zip.write_all(data).unwrap();
         }
-        let m = BackupManifest { format: FORMAT, app_version: "1.0.0".into(), created_at: String::new(), workspace: Manifest { name: "x".into(), kind: WorkspaceKind::Personal, schema_version: 1 }, files: manifest_files };
+        let m = BackupManifest { format: FORMAT, app_version: "1.0.0".into(), created_at: String::new(), workspace: Manifest { name: "x".into(), kind: WorkspaceKind::Personal, schema_version: 1, packs: None }, files: manifest_files };
         zip.start_file(BACKUP_MANIFEST, options).unwrap();
         zip.write_all(serde_json::to_string(&m).unwrap().as_bytes()).unwrap();
         zip.finish().unwrap();

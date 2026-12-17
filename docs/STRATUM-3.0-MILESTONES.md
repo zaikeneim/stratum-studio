@@ -81,6 +81,7 @@ Più agenti possono lavorare in parallelo. Regole:
 
 - **M4 diviso per dipendenza:** M3 sposta `content/` in `content/packs/` e modifica `knowledge.rs`, `palette.rs`, `commands.rs`. Finché M3 non è su `main`, M4 non tocca né `content/` né quei moduli: WP-4.1 lavora sullo stato di avanzamento salvato nel workspace (modulo e componenti nuovi), WP-4.7 sopra di esso. WP-4.2–4.6 (contenuti, glossario contestuale, Quick Reference, Documentation Hub, validation pipeline) partono dopo il merge di M3, sulla nuova struttura dei pack.
 - **M1.1 allineata a `main`:** `feature/architecture-hierarchy` contiene il merge di `main` (v2.3.0) con i conflitti risolti; l'ADR dei gruppi è **AD-026** (AD-024 è di M2, AD-025 di M3).
+| 2026-12-17 | M1.1 allineata a M3 + correzioni (`d69ef48`); palette da 99 a 101 componenti (ReplicaSet, EndpointSlice nel pack kubernetes) | Committato su `feature/architecture-hierarchy` | Vitest 97/97, `clippy -D warnings` 0, `cargo test --lib` 149/149 (6 ignorati), suite desktop 78/78 |
 
 - **Suite desktop condivisa:** usa la porta CDP 9228; lo script si rifiuta di partire se è occupata. Se è occupata, aspettare che l'altra esecuzione finisca, non terminarla.
 - **File ad alto rischio di conflitto** (toccati da quasi ogni milestone): `CHANGELOG.md`, `docs/FEATURE_MATRIX.md`, questo piano, `src/App.tsx`, `src/components/Sidebar.tsx`, `src/index.css`, file di versione. Modifiche piccole e localizzate; al merge si risolvono a mano.
@@ -151,7 +152,7 @@ Le release della SPEC (§35) sono rinumerate di una minor perché la 2.1.0 è gi
 | **M1** UX & Architecture Foundation | 2.1 | 2.2.0 | `feature/architecture-canvas-ux` | — | Done (WP-1.1–1.6; WP-1.7–1.9 in M1.1) |
 | **M1.1** Gerarchie, relazioni, Command Palette | 2.1 | nessun bump: confluisce nella prossima release (vedi §1.7) | `feature/architecture-hierarchy` | M1 | Done (WP-1.7–1.9) |
 | **M2** Configuration Workbench | 2.2 | 2.3.0 | `feature/configuration-workbench` | M1 (WP-1.1) | Done |
-| **M3** Technology Pack Foundation | 2.3 | 2.4.0 | `feature/technology-packs` | — | Not started |
+| **M3** Technology Pack Foundation | 2.3 | 2.4.0 | `feature/technology-packs` | — | Done |
 | **M4** Operational Knowledge | 2.4 | 2.5.0 | `feature/knowledge-center` | M3 | Not started |
 | **M5** Container & Delivery Engineering | 2.5 | 2.6.0 | `feature/docker-image-studio` | M2, M3 | Not started |
 | **M6** Observability & Incident Engineering | 2.6 | 2.7.0 | `feature/incident-studio` | M3, M4 | Not started |
@@ -256,28 +257,31 @@ Test di milestone: E2E-007, E2E-008, E2E-009, E2E-010 (`tests/desktop/m2-workben
 
 ### M3 — Technology Pack Foundation
 
-**WP-3.1 · Schema e loader dei pack** — P1 — §6.2, §6.3, §6.8 — Not started
-- `apiVersion: stratum.io/v1`, `kind: TechnologyPack`; distinguere versione pack, tecnologia, schema, minima di Stratum, contenuti, stato di validazione. Nessun `supportedVersions` inventato.
-- Loader Rust dichiarativo, mai esecuzione di script; validazione di manifest, path traversal, symlink, dimensioni, file ammessi, id duplicati, riferimenti, hash.
-- Estende `knowledge.rs` (stesso meccanismo `include_dir!` + override da workspace, AD-020): non creare un secondo sistema di contenuti.
+**WP-3.1 · Schema e loader dei pack** — P1 — §6.2, §6.3, §6.8 — **Done**
+- Fatto: AD-025 + `src-tauri/src/packs.rs` con schema `apiVersion: stratum.io/v1`, `kind: TechnologyPack`, distinzione esplicita tra `packVersion`, `schemaVersion`, `minStratumVersion`, `contentVersion`, `validationStatus` e `supportedVersions` (mai inventate); estende AD-020 con un solo `include_dir!("../content/packs")` e override da `<workspace>/packs/<id>/`; validazione puramente dichiarativa anti path-traversal, symlink/junction, zip-bomb, eseguibili/script, segreti (`secrets::scan`), URL `https://`, ID duplicati, riferimenti e SHA-256.
+- Test: Rust `packs::tests::sha256_matches_nist_test_vector`, `packs::tests::security_rejects_malicious_packs_scripts_traversal_secrets_and_tampered_checksums`.
 
-**WP-3.2 · Migrazione dei contenuti esistenti in pack** — P1 — §6.1, §6.6 — Not started
-- Spostare palette, comandi, libreria, academy, glossario, template, lab per tecnologia nei pack (Kubernetes, Docker, Helm, PostgreSQL, MongoDB, AWS/EKS, Terraform, RabbitMQ, Redis, Linux, Rancher). Gli id restano invariati (riferimenti nei workspace esistenti).
-- Accettazione: test che confronta l'insieme di id prima/dopo la migrazione (nessuno perso).
+**WP-3.2 · Migrazione dei contenuti esistenti in pack** — P1 — §6.1, §6.6 — **Done**
+- Fatto: migrati tutti i contenuti integrati in 12 pack core (`kubernetes`, `docker`, `helm`, `postgresql`, `mongodb`, `aws`, `terraform`, `rabbitmq`, `redis`, `linux`, `rancher`, `core-platform`) e rimosse le 6 cartelle duplicate `content/{components,commands,knowledge,library,templates,labs}` (preservata `content/starter/`).
+- Test: Rust `packs::tests::migrated_pack_ids_preserve_pre_migration_baseline` verifica tutti i 259 ID pre-migrazione senza perdite.
 
-**WP-3.3 · Technology Catalog** — P1 — §6.4, §6.5 — Not started
-- Elenco, attivazione per workspace (manifest del workspace), disattivazione senza perdita di personalizzazioni, anteprima capability, controllo dipendenze, import/export locale, rollback di versione.
+**WP-3.3 · Technology Catalog** — P1 — §6.4, §6.5 — **Done**
+- Fatto: `src/components/TechnologyCatalog.tsx` + `src/lib/packs.ts` + 9 comandi IPC `packs_*`: ricerca, filtro categoria/stato, anteprima capability e integrità SHA-256, attivazione/disattivazione salvata in `stratum.yaml` (`packs: [...]`) con controllo dipendenze, preservazione automatica di personalizzazioni e architetture esistenti, import/export `.zip` o cartella e rollback da `.stratum/pack-history/<id>/`.
+- Test: Vitest `packs.test.ts`; desktop `m3-technology-packs.spec.ts` (E2E-002), `m1-ux-accessibility.spec.ts` (WCAG 2.2 AA su 19 aree).
 
-**WP-3.4 · Technology Dashboard** — P1 — §7.2 — Not started
-- Pagina per tecnologia con conteggi **calcolati dal workspace e dal pack** (nessuna metrica decorativa); copertura con denominatore dichiarato.
+**WP-3.4 · Technology Dashboard** — P1 — §7.2 — **Done**
+- Fatto: `packs::pack_dashboard` + tab *Technology Dashboard* con copertura a denominatore dichiarato (`X / 8 dimensioni coperte`) ed evidenze calcolate solo dal workspace (asset, versioni, architetture, runbook, rischi, backup/restore test, SLO, personalizzazioni locali).
+- Test: Rust `packs::tests::keycloak_pack_end_to_end_activation_dashboard_and_safe_deactivation`; desktop `m3-technology-packs.spec.ts`.
 
-**WP-3.5 · Keycloak Pack (pack modello)** — P1 — §23 — Not started
-- Prima tecnologia nuova completa end-to-end: componenti, glossario (§23.2), academy (§23.3), comandi `kc.sh`/`kcadm.sh`, template Docker build-time vs runtime, Kubernetes/Operator, osservabilità, 8 incidenti, Backup & DR (il realm export non è un backup completo). Funzionalità per versione verificate (Token Exchange).
+**WP-3.5 · Keycloak Pack (pack modello)** — P1 — §23 — **Done**
+- Fatto: `content/packs/keycloak/` completo end-to-end (12 componenti `Identity & Access`, 10 comandi `kc.sh`/`kcadm.sh`/OIDC/JWKS/health/metrics senza segreti, `track-keycloak` con 6 lezioni, 28 termini di glossario con distinzione per versione su Standard Token Exchange V2 in 26.2+ vs Legacy V1, 10 runbook `UNI-KC-001..010` con 8 incidenti + Backup/DR distinto dal realm export + Observability, 2 template `keycloak-docker` e `keycloak-k8s` validati puliti).
+- Test: Rust `packs::tests::keycloak_pack_end_to_end_activation_dashboard_and_safe_deactivation`; desktop `m3-technology-packs.spec.ts` (E2E-002).
 
-**WP-3.6 · Technology Pack Builder** — P2 — §6.7 — Not started
-- Wizard di creazione; contenuti generati marcati *bozza* fino a revisione; nessuna fonte inventata.
+**WP-3.6 · Technology Pack Builder** — P2 — §6.7 — **Done**
+- Fatto: wizard *Pack Builder* in `TechnologyCatalog.tsx` + `packs::create_pack` con stato obbligatorio `draft` (bozza), nessuna fonte inventata e validazione attraverso la pipeline di sicurezza.
+- Test: Rust `packs::tests::security_rejects_malicious_packs_scripts_traversal_secrets_and_tampered_checksums`; desktop `m3-technology-packs.spec.ts`.
 
-Test di milestone: E2E-002; security test su manifest e contenuti malevoli (§32.5).
+Test di milestone: E2E-002 e security test §32.5 (`tests/desktop/m3-technology-packs.spec.ts`, 2/2; Rust `packs::tests`, 4/4).
 
 ### M4 — Operational Knowledge
 
@@ -404,8 +408,8 @@ Test di milestone: E2E-001, E2E-014, E2E-018, E2E-019, E2E-020 e intera §38 SPE
 | §5.2–5.3 | Design system, WCAG 2.2 AA | P0 | WP-1.6, WP-1.1 | Done |
 | §5.4 | Personalizzazione | P2 | WP-1.5 | Done |
 | §5.5 | Command Palette | P1 | WP-1.9 | Done (M1.1); tecnologie/comandi/sintomi con M3/M4 |
-| §6 | Technology Pack, Catalog, Builder, sicurezza | P1/P2 | WP-3.1–3.6 | Not started |
-| §7 | Knowledge Center, Technology Dashboard, accesso contestuale | P1 | WP-4.1, WP-3.4, WP-1.3 | Not started |
+| §6 | Technology Pack, Catalog, Builder, sicurezza | P1/P2 | WP-3.1–3.6 | Done |
+| §7 | Knowledge Center, Technology Dashboard, accesso contestuale | P1 | WP-4.1, WP-3.4, WP-1.3 | Partial (Technology Dashboard Done; accesso contestuale/Diátaxis in M4) |
 | §8 | Academy 3.0 | P1 | WP-4.1, WP-4.2, WP-4.7 | Partial (Academy integrata, 33 lezioni) |
 | §9 | Glossario | P1 | WP-4.2, WP-4.3 | Partial (31 termini) |
 | §10 | Quick Reference, Documentation Hub | P1 | WP-4.4, WP-4.5 | Not started |
@@ -424,7 +428,7 @@ Test di milestone: E2E-001, E2E-014, E2E-018, E2E-019, E2E-020 e intera §38 SPE
 | §20 | Troubleshooting Studio | P1 | WP-6.3 | Not started |
 | §21 | Incident Studio | P1 | WP-6.4 | Not started |
 | §22 | Backup & DR Studio | P1 | WP-7.1–7.3 | Partial (PG/Mongo) |
-| §23 | Keycloak Pack | P1 | WP-3.5 | Not started |
+| §23 | Keycloak Pack | P1 | WP-3.5 | Done |
 | §24 | Engineering Lab 3.0, LAB-001…012 | P1 | WP-8.1, WP-8.4 | Partial (2 lab) |
 | §25 | Discovery, drift | P2 | WP-7.4 | Partial (discovery read-only) |
 | §26 | Governance, PRR, capacity, FinOps | P1/P2 | esistente; WP-7.5 | Partial |
@@ -442,7 +446,7 @@ Test di milestone: E2E-001, E2E-014, E2E-018, E2E-019, E2E-020 e intera §38 SPE
 | E2E | Scenario | Milestone | Stato / spec |
 |---|---|---|---|
 | 001 | Creare e riaprire un workspace | M8 (già coperto) | `architecture.spec.ts` e altri |
-| 002 | Attivare un pack | M3 | — |
+| 002 | Attivare un pack | M3 | `m3-technology-packs.spec.ts` |
 | 003 | Rinominare un nodo e verificare persistenza | M1 | `m1-canvas-nodes.spec.ts` |
 | 004 | Invertire una relazione e verificare persistenza | M1 | `v21-relations-knowledge.spec.ts` |
 | 005 | Cancellare una relazione e ripristinarla con Undo | M1 | `v21-relations-knowledge.spec.ts` (undo su destinazione), `m1-canvas-nodes.spec.ts` (undo su nodo) |
@@ -467,6 +471,8 @@ Aggiungere una riga a ogni chiusura di WP o milestone. Evidenze verificabili (co
 | 2026-12-17 | v2.1.0 — Academy e glossario integrati, editing relazioni | Pubblicato su `main` | `7a8bd39`; suite desktop 63/63, cargo 133, Vitest 76 |
 | 2026-12-17 | WP-1.1, WP-1.2 (parz.), WP-1.3 (parz.), WP-1.5 (parz.) | In branch `feature/architecture-canvas-ux` | Vitest 78; suite desktop 66/66 (prima delle icone); `m1-canvas-nodes.spec.ts` 3/3 con le icone |
 | 2026-12-17 | **M1 chiuso (v2.2.0)** — WP-1.1..WP-1.6 Done; WP-1.7..WP-1.9 → M1.1 | Committato su `feature/architecture-canvas-ux` | `090575f`; `tsc` 0, Vitest 84/84, `clippy -D warnings` 0, `cargo test --lib` 134/134, suite desktop 69/69 (`docs/VERIFICATION-v2.2.0.md`) |
-| 2026-12-17 | **M2 chiuso (v2.3.0)** — WP-2.1..WP-2.6 Done | Committato su `feature/configuration-workbench` | `tsc` 0, Vitest 85/85, `clippy -D warnings` 0, `cargo test --lib` 139/139, suite desktop 72/72 (`docs/VERIFICATION-v2.3.0.md`) |
+| 2026-12-17 | **M2 chiuso (v2.3.0)** — WP-2.1..WP-2.6 Done | Integrato su `main` + tag `v2.3.0` | `6ea18e5`; `tsc` 0, Vitest 85/85, `clippy -D warnings` 0, `cargo test --lib` 139/139, suite desktop 72/72 (`docs/VERIFICATION-v2.3.0.md`) |
+| 2026-12-17 | **M3 chiuso (v2.4.0)** — WP-3.1..WP-3.6 Done | Committato su `feature/technology-packs` | `tsc` 0, Vitest 87/87, `clippy -D warnings` 0, `cargo test --lib` 143/143, suite desktop 74/74 (`docs/VERIFICATION-v2.4.0.md`) |
+| 2026-12-17 | Revisione di M3: correzioni (integrità onesta, cronologia nei backup, registro in cache, componenti dei soli pack attivi, SHA-256, export) | Committato su `feature/technology-packs-hardening` (base `adf509a`) | Vitest 87/87, `clippy -D warnings` 0, `cargo test --lib` 144/144 (6 ignorati), suite desktop 74/74 |
 | 2026-12-17 | **M1.1 chiuso** — WP-1.7, WP-1.8, WP-1.9 Done (nessun bump) | Committato su `feature/architecture-hierarchy` | `tsc` 0, Vitest 94/94, `clippy -D warnings` 0, `cargo test --lib` 139/139 (6 ignorati), suite desktop 73/73 (`docs/VERIFICATION-M1.1.md`) |
 | 2026-12-17 | M1.1 allineata a `main` (v2.3.0, merge di `6ea18e5`) | Committato su `feature/architecture-hierarchy` | Vitest 95/95, `clippy -D warnings` 0, `cargo test --lib` 144/144 (6 ignorati), suite desktop 76/76 |

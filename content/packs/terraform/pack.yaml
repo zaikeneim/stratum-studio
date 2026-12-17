@@ -1,0 +1,46 @@
+apiVersion: stratum.io/v1
+kind: TechnologyPack
+metadata:
+  id: terraform
+  name: Terraform
+  description: Infrastructure as Code, state remoto, locking, drift detection e moduli EKS.
+  category: infrastructure-as-code
+  packVersion: 1.0.0
+  schemaVersion: 1
+  minStratumVersion: 2.4.0
+  contentVersion: 1.0.0
+  author: Stratum Studio
+  license: Proprietary
+  validationStatus: documentation-verified
+  defaultActive: true
+spec:
+  documentation:
+    homepage: https://www.terraform.io/
+    official: https://developer.hashicorp.com/terraform/docs
+    sections:
+      - {title: Language Documentation, url: https://developer.hashicorp.com/terraform/language}
+      - {title: State Management, url: https://developer.hashicorp.com/terraform/language/state}
+  supportedVersions: []
+  capabilities:
+    architecture: true
+    academy: true
+    glossary: true
+    commands: true
+    runbooks: false
+    troubleshooting: false
+    incidents: false
+    docker: false
+    kubernetes: false
+    helm: false
+    observability: false
+    backup: false
+    disasterRecovery: false
+    labs: false
+  integrations: [aws, kubernetes]
+  dependencies: []
+  content:
+    components: components/
+    commands: commands/
+    academy: academy/
+    glossary: glossary/
+    templates: templates/

@@ -7,13 +7,9 @@
 //! visible `<param>` placeholder, and an exported script stops before its first command until it is
 //! filled. Commands that change something ask for confirmation in the exported script.
 
-use include_dir::{include_dir, Dir};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::sync::LazyLock;
-
-static CATALOG_FILES: Dir = include_dir!("$CARGO_MANIFEST_DIR/../content/commands");
 
 /// Parameters a template may use: name and label. Fixed, so templates cannot invent inputs.
 pub const PARAMS: &[(&str, &str)] = &[
@@ -41,6 +37,11 @@ pub const PARAMS: &[(&str, &str)] = &[
     ("target_instance", "Nuova istanza RDS"),
     ("restore_time", "Istante di ripristino (UTC, ISO 8601)"),
     ("tf_dir", "Cartella Terraform"),
+    ("keycloak_url", "URL base Keycloak"),
+    ("realm", "Realm Keycloak"),
+    ("client_id", "Client ID OIDC/SAML"),
+    ("admin_realm", "Realm amministrativo Keycloak"),
+    ("export_dir", "Cartella export configurazione"),
 ];
 
 const OPERATIONS: &[&str] = &[
@@ -123,32 +124,21 @@ pub struct Tech {
     pub commands: Vec<Template>,
 }
 
-/// The bundled catalog, checked once; a broken file is a build-time bug caught by the tests.
-static CATALOG: LazyLock<Result<Vec<Tech>, String>> = LazyLock::new(load);
-
-fn load() -> Result<Vec<Tech>, String> {
-    let mut techs = vec![];
-    let mut files: Vec<_> = CATALOG_FILES.files().filter(|f| f.path().extension().is_some_and(|e| e == "yaml")).collect();
-    files.sort_by_key(|f| f.path());
-    for f in files {
-        let name = f.path().display().to_string();
-        let text = f.contents_utf8().ok_or_else(|| format!("{name}: non UTF-8"))?;
-        let mut tech: Tech = serde_norway::from_str(text).map_err(|e| format!("{name}: {e}"))?;
-        for t in &mut tech.commands {
-            t.tech = tech.tech.clone();
-        }
-        techs.push(tech);
-    }
-    validate(&techs)?;
-    Ok(techs)
-}
-
 pub fn catalog() -> Result<&'static [Tech], String> {
-    CATALOG.as_deref().map_err(Clone::clone)
+    crate::packs::default_bundled_commands()
 }
 
+fn template_in<'a>(techs: &'a [Tech], id: &str) -> Result<&'a Template, String> {
+    techs
+        .iter()
+        .flat_map(|t| &t.commands)
+        .find(|t| t.id == id)
+        .ok_or_else(|| format!("comando sconosciuto: {id}"))
+}
+
+#[cfg(test)]
 fn template(id: &str) -> Result<&'static Template, String> {
-    catalog()?.iter().flat_map(|t| &t.commands).find(|t| t.id == id).ok_or_else(|| format!("comando sconosciuto: {id}"))
+    template_in(crate::packs::all_bundled_commands()?, id)
 }
 
 /// Placeholder names in a token, in order.
@@ -166,6 +156,10 @@ fn placeholders(token: &str) -> Vec<&str> {
         }
     }
     out
+}
+
+pub(crate) fn validate_techs(techs: &[Tech]) -> Result<(), String> {
+    validate(techs)
 }
 
 fn validate(techs: &[Tech]) -> Result<(), String> {
@@ -365,8 +359,16 @@ fn line(step: &Step, params: &BTreeMap<String, String>, quote: fn(&str) -> Strin
     l
 }
 
+#[cfg(test)]
 pub fn render(id: &str, params: &BTreeMap<String, String>) -> Result<Rendered, String> {
-    let t = template(id)?;
+    render_template(template(id)?, params)
+}
+
+pub(crate) fn render_from(techs: &[Tech], id: &str, params: &BTreeMap<String, String>) -> Result<Rendered, String> {
+    render_template(template_in(techs, id)?, params)
+}
+
+fn render_template(t: &Template, params: &BTreeMap<String, String>) -> Result<Rendered, String> {
     for (k, v) in params {
         check_value(k, v)?;
     }
@@ -434,11 +436,16 @@ fn target(params: &BTreeMap<String, String>, environments: &[String]) -> String 
 }
 
 /// A whole script or Markdown document for the selected commands, in catalog order of selection.
+#[cfg(test)]
 pub fn script(format: ScriptFormat, req: &ScriptRequest) -> Result<String, String> {
+    script_from(crate::packs::all_bundled_commands()?, format, req)
+}
+
+pub(crate) fn script_from(techs: &[Tech], format: ScriptFormat, req: &ScriptRequest) -> Result<String, String> {
     if req.ids.is_empty() {
         return Err("nessun comando selezionato".into());
     }
-    let items: Vec<(&Template, Rendered)> = req.ids.iter().map(|id| Ok((template(id)?, render(id, req.params)?))).collect::<Result<_, String>>()?;
+    let items: Vec<(&Template, Rendered)> = req.ids.iter().map(|id| Ok((template_in(techs, id)?, render_from(techs, id, req.params)?))).collect::<Result<_, String>>()?;
     let mut missing: Vec<String> = items.iter().flat_map(|(_, r)| r.missing.clone()).collect();
     let mut seen = std::collections::HashSet::new();
     missing.retain(|m| seen.insert(m.clone()));

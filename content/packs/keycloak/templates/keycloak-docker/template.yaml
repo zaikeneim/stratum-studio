@@ -1,0 +1,6 @@
+title: Keycloak · Dockerfile produzione ottimizzato
+description: Build multi-stage Quarkus con separazione build-time (kc.sh build) e runtime (kc.sh start --optimized), utente non-root, provider e temi custom. Mai start-dev in produzione.
+target: docker
+sources:
+  - https://www.keycloak.org/server/containers
+  - https://www.keycloak.org/server/configuration

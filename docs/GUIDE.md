@@ -20,6 +20,7 @@ Il workspace contiene `stratum.yaml` e una cartella per area. `.stratum/` è l'i
 
 | Area | A cosa serve |
 |---|---|
+| Technology Catalog | Catalogo dei Technology Pack (`stratum.io/v1`): attivazione per workspace, Technology Dashboard con evidenze reali, import/export `.zip` con SHA-256, rollback e Pack Builder |
 | Academy, Glossario | Percorsi formativi e termini, con fonti e data di verifica |
 | Runbook Studio | Procedure del workspace e libreria universale inclusa (offline), alberi decisionali interattivi, tipologie e stati di approvazione; export PDF A5, A4 2-up, booklet A4, A4, HTML offline, Markdown |
 | Asset Inventory, Registro rischi | Censimento con ownership, dipendenze ed evidenze; rischi in matrice 5×5; import/export CSV |
@@ -34,6 +35,17 @@ Il workspace contiene `stratum.yaml` e una cartella per area. `.stratum/` è l'i
 | Quality & Reliability | Per asset: qualità, rilievi live e rischi, in ordine di attenzione |
 
 `Ctrl K` apre la Command Palette: cerca nei documenti del workspace (anche per acronimo: `k8s`, `pg`, `DR`, `HA`…) e tra le azioni (*Vai a …*, *Nuovo rischio*, *Importa documenti*, *Backup del workspace*, *Tema scuro*…). A query vuota mostra i recenti; i pulsanti sotto il campo filtrano per tipo. Frecce e `Invio` scelgono, `Esc` chiude.
+
+## Technology Catalog e Technology Pack
+
+> Note: «verificato» accanto a un pack importato significa che il pacchetto conteneva un checksum SHA-256 e coincide con il contenuto: rileva file alterati o corrotti, non garantisce chi ha creato il pack. Le versioni precedenti di un pack aggiornato stanno in `packs/.history/` e viaggiano nei backup. Dopo la prima attivazione o disattivazione la lista dei pack attivi è fissata nel workspace: i pack attivi di default delle versioni future vanno attivati a mano.
+
+In **Knowledge Center → Technology Catalog** (v2.4) gestisci i **Technology Pack** attivi nel workspace:
+- I 12 pack core migrati (`kubernetes`, `docker`, `helm`, `postgresql`, `mongodb`, `aws`, `terraform`, `rabbitmq`, `redis`, `linux`, `rancher`, `core-platform`) sono attivi di default, preservando integralmente tutti i riferimenti dei workspace esistenti.
+- I pack opzionali come **Keycloak** (`keycloak`) si attivano con un clic previa verifica delle dipendenze (`kubernetes`, `postgresql`), popolando automaticamente palette architetturale, Academy, glossario, Command Studio, Runbook Studio, template di infrastruttura e ricerca `Ctrl K`.
+- **Disattivazione sicura**: disattivare un pack non cancella mai i documenti o le personalizzazioni del workspace né invalida le architetture esistenti.
+- **Technology Dashboard**: mostra la copertura del pack con denominatore esplicito (`X / 8`) e solo evidenze reali presenti nel workspace (asset, versioni, architetture, runbook, rischi, backup/restore, SLO e personalizzazioni).
+- **Import/Export, Rollback e Pack Builder**: esporta e importa pack in `.zip` o cartella con verifica SHA-256 e controlli di sicurezza dichiarativi (nessuna esecuzione di script, blocco path traversal, symlink, file eseguibili e segreti); crea nuovi pack locali in `packs/<id>/` in stato `draft` (bozza) e ripristina versioni precedenti dalla cronologia locale.
 
 ## Modificare il diagramma
 

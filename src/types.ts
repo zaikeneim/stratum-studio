@@ -6,6 +6,7 @@ export interface Manifest {
   name: string;
   kind: WorkspaceKind;
   schema_version: number;
+  packs?: string[];
 }
 
 export interface Issue {

@@ -1,0 +1,7 @@
+title: Keycloak · Kubernetes Deployment, Service, Ingress e NetworkPolicy
+description: Manifest Kubernetes production-oriented con kc.sh start --optimized, probe su porta management 9000, riferimenti Secret, NetworkPolicy e nota Keycloak Operator.
+target: kubernetes
+sources:
+  - https://www.keycloak.org/getting-started/getting-started-kube
+  - https://www.keycloak.org/operator/installation
+  - https://www.keycloak.org/server/hostname

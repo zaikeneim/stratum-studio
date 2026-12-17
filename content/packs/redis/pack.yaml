@@ -1,0 +1,43 @@
+apiVersion: stratum.io/v1
+kind: TechnologyPack
+metadata:
+  id: redis
+  name: Redis
+  description: Cache e datastore in-memory, persistenza RDB/AOF, slowlog e diagnostica operativa.
+  category: databases
+  packVersion: 1.0.0
+  schemaVersion: 1
+  minStratumVersion: 2.4.0
+  contentVersion: 1.0.0
+  author: Stratum Studio
+  license: Proprietary
+  validationStatus: documentation-verified
+  defaultActive: true
+spec:
+  documentation:
+    homepage: https://redis.io/
+    official: https://redis.io/docs/latest/
+    sections:
+      - {title: Persistence, url: https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/}
+      - {title: Commands, url: https://redis.io/docs/latest/commands/}
+  supportedVersions: []
+  capabilities:
+    architecture: true
+    academy: false
+    glossary: false
+    commands: true
+    runbooks: false
+    troubleshooting: false
+    incidents: false
+    docker: false
+    kubernetes: false
+    helm: false
+    observability: false
+    backup: true
+    disasterRecovery: false
+    labs: false
+  integrations: [kubernetes, core-platform]
+  dependencies: []
+  content:
+    components: components/
+    commands: commands/

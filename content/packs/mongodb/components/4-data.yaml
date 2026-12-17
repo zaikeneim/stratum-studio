@@ -1,0 +1,13 @@
+category: data
+title: Data & Messaging
+version: 1
+components:
+  - {id: mongodb, title: MongoDB, element_type: container, asset_type: database, technology: MongoDB, commands: [mongodb],
+     properties: &mongo [{key: version, label: Versione, type: text}, {key: host, label: Host, type: text}, {key: port, label: Porta, type: number, min: 1, max: 65535},
+       {key: topology, label: Topologia, type: enum, options: [standalone, replica-set, sharded]}]}
+  - {id: mongodb-replica-set, title: MongoDB replica set, element_type: container, asset_type: database, technology: MongoDB, commands: [mongodb],
+     properties: [{key: version, label: Versione, type: text}, {key: members, label: Membri con voto, type: number, min: 1, max: 7}, {key: arbiter, label: Arbiter presente, type: bool}, {key: write_concern, label: Write concern, type: text}]}
+  - {id: mongodb-sharded, title: MongoDB sharded cluster, element_type: system, asset_type: database, technology: MongoDB, commands: [mongodb],
+     properties: [{key: version, label: Versione, type: text}, {key: shards, label: Shard, type: number, min: 1}]}
+  - {id: mongos, title: Mongos, element_type: component, asset_type: database, technology: MongoDB, commands: [mongodb]}
+  - {id: mongodb-config-rs, title: Config Server Replica Set, element_type: component, asset_type: database, technology: MongoDB, commands: [mongodb]}

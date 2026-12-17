@@ -1,0 +1,44 @@
+apiVersion: stratum.io/v1
+kind: TechnologyPack
+metadata:
+  id: docker
+  name: Docker
+  description: Runtime container, container registry e diagnostica operativa Docker.
+  category: containers-and-orchestration
+  packVersion: 1.0.0
+  schemaVersion: 1
+  minStratumVersion: 2.4.0
+  contentVersion: 1.0.0
+  author: Stratum Studio
+  license: Proprietary
+  validationStatus: documentation-verified
+  defaultActive: true
+spec:
+  documentation:
+    homepage: https://www.docker.com/
+    official: https://docs.docker.com/
+    sections:
+      - {title: Engine CLI, url: https://docs.docker.com/reference/cli/docker/}
+      - {title: Dockerfile Reference, url: https://docs.docker.com/reference/dockerfile/}
+      - {title: Compose Specification, url: https://docs.docker.com/reference/compose-file/}
+  supportedVersions: []
+  capabilities:
+    architecture: true
+    academy: false
+    glossary: false
+    commands: true
+    runbooks: false
+    troubleshooting: false
+    incidents: false
+    docker: true
+    kubernetes: false
+    helm: false
+    observability: false
+    backup: false
+    disasterRecovery: false
+    labs: false
+  integrations: [kubernetes, helm]
+  dependencies: []
+  content:
+    components: components/
+    commands: commands/

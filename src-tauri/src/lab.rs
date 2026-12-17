@@ -9,14 +9,11 @@
 //! - manifests are namespaced, of an allowed kind, and applied only in the lab namespace;
 //! - every command is appended to the workspace audit log (`audit/lab-YYYY-MM.jsonl`).
 
-use include_dir::{include_dir, Dir};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use crate::exec::{self, last_lines, Output};
-
-static LABS: Dir = include_dir!("$CARGO_MANIFEST_DIR/../content/labs");
 
 pub const CLUSTER: &str = "stratum-lab";
 pub const CONTEXT: &str = "kind-stratum-lab";
@@ -155,25 +152,13 @@ impl Env<'_> {
 // ---- Definitions ---------------------------------------------------------------
 
 pub fn labs() -> Vec<Lab> {
-    let mut out: Vec<Lab> = LABS.dirs().filter_map(|d| load(d).ok()).collect();
-    out.sort_by(|a, b| a.id.cmp(&b.id));
-    out
+    crate::packs::default_bundled_labs()
 }
 
 pub fn get(id: &str) -> Result<Lab, String> {
-    let dir = LABS.dirs().find(|d| d.path().file_name().is_some_and(|n| n == id)).ok_or_else(|| format!("laboratorio sconosciuto: {id}"))?;
-    load(dir)
-}
-
-fn file<'a>(dir: &'a Dir, name: &str) -> Result<&'a str, String> {
-    dir.get_file(dir.path().join(name)).and_then(|f| f.contents_utf8()).ok_or_else(|| format!("{}: manca {name}", dir.path().display()))
-}
-
-fn load(dir: &Dir) -> Result<Lab, String> {
-    let mut lab: Lab = serde_norway::from_str(file(dir, "lab.yaml")?).map_err(|e| format!("{}: {e}", dir.path().display()))?;
-    lab.guide = file(dir, "guide.md").unwrap_or_default().to_string();
-    let errors = validate(&lab, |name| file(dir, name).ok().map(str::to_string));
-    if errors.is_empty() { Ok(lab) } else { Err(errors.join("; ")) }
+    crate::packs::find_bundled_lab(id)
+        .map(|(l, _)| l)
+        .ok_or_else(|| format!("laboratorio sconosciuto: {id}"))
 }
 
 /// Checks a definition against the gate; `manifest(name)` returns a manifest file.
@@ -268,8 +253,8 @@ pub fn check_manifest(text: &str) -> Vec<String> {
 }
 
 fn manifest_text(lab: &Lab, name: &str) -> Result<String, String> {
-    let dir = LABS.get_dir(&lab.id).ok_or("laboratorio senza file")?;
-    file(dir, name).map(str::to_string)
+    let (_, files) = crate::packs::find_bundled_lab(&lab.id).ok_or("laboratorio senza file")?;
+    files.get(name).cloned().ok_or_else(|| format!("{}: manca {name}", lab.id))
 }
 
 pub fn namespace(lab: &Lab) -> String {
@@ -505,8 +490,10 @@ mod tests {
     fn bundled_labs_pass_the_gate() {
         let all = labs();
         assert!(all.len() >= 2, "{:?}", all.iter().map(|l| &l.id).collect::<Vec<_>>());
-        for dir in LABS.dirs() {
-            load(dir).unwrap_or_else(|e| panic!("{e}"));
+        for lab in &all {
+            let (_, files) = crate::packs::find_bundled_lab(&lab.id).unwrap();
+            let errors = validate(lab, |name| files.get(name).cloned());
+            assert!(errors.is_empty(), "{}: {errors:?}", lab.id);
         }
         let l = get("http-503").unwrap();
         assert!(!l.guide.is_empty());

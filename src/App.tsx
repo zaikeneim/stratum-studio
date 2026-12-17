@@ -22,6 +22,7 @@ import { EnvironmentDoctor } from "./components/EnvironmentDoctor";
 import { ExportBuilder } from "./components/ExportBuilder";
 import { MigrationStudio } from "./components/MigrationStudio";
 import { ObservabilityStudio } from "./components/ObservabilityStudio";
+import { TechnologyCatalog } from "./components/TechnologyCatalog";
 import { areaInfo, GROUPS, Sidebar, type Area } from "./components/Sidebar";
 import { Breadcrumb, ResizeHandle } from "./components/Ui";
 import { Welcome } from "./components/Welcome";
@@ -51,7 +52,7 @@ const AREA_OF: Record<DocKind, Area> = {
 
 /** Extra words that find a section in the Command Palette: English names, acronyms, typical tasks. */
 const AREA_KEYWORDS: Partial<Record<Area, string[]>> = {
-  academy: ["corsi", "lezioni", "learning"], glossary: ["termini", "definizioni", "glossary"], runbook: ["procedure", "sop", "incident"],
+  packs: ["pack", "tecnologie", "catalogo", "technology pack", "keycloak"], academy: ["corsi", "lezioni", "learning"], glossary: ["termini", "definizioni", "glossary"], runbook: ["procedure", "sop", "incident"],
   inventory: ["asset", "cmdb", "inventario"], architecture: ["diagramma", "c4", "canvas", "gruppi"], migration: ["migrazione", "cutover"],
   decisions: ["adr", "decisioni"], infrastructure: ["terraform", "iac", "yaml", "helm", "manifest"], quality: ["sonarqube", "test", "slo"],
   commands: ["kubectl", "comandi", "cli", "psql"], observability: ["prometheus", "grafana", "metriche", "log"], backup: ["disaster recovery", "dr", "restore", "rpo", "rto"],
@@ -207,6 +208,16 @@ export default function App() {
             <span className="break-all">{notice}</span>
             <button onClick={() => setNotice(null)} aria-label="Chiudi avviso">✕</button>
           </div>
+        )}
+        {area === "packs" && (
+          <TechnologyCatalog
+            selected={selected}
+            onSelect={setSelected}
+            onOpen={openDoc}
+            onStatus={setStatus}
+            onNavigateArea={(a, id) => go(a, id ?? null)}
+            refresh={status}
+          />
         )}
         {area === "academy" && <Academy {...props} />}
         {area === "glossary" && <Glossary {...props} />}

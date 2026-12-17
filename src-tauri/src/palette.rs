@@ -1,13 +1,9 @@
 //! Architecture component palette (SPEC §4.13): declarative, versioned, bundled with the app.
 //! A diagram node may name a palette component; its typed properties are checked here.
 
-use include_dir::{include_dir, Dir};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::HashSet;
-use std::sync::LazyLock;
-
-static FILES: Dir = include_dir!("$CARGO_MANIFEST_DIR/../content/components");
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -18,7 +14,7 @@ pub enum PropertyType {
     Enum,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Property {
     pub key: String,
@@ -33,7 +29,7 @@ pub struct Property {
     pub max: Option<f64>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Component {
     pub id: String,
@@ -52,7 +48,7 @@ pub struct Component {
     pub properties: Vec<Property>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Category {
     pub category: String,
@@ -61,23 +57,7 @@ pub struct Category {
     pub components: Vec<Component>,
 }
 
-static PALETTE: LazyLock<Result<Vec<Category>, String>> = LazyLock::new(load);
-
-fn load() -> Result<Vec<Category>, String> {
-    let mut files: Vec<_> = FILES.files().filter(|f| f.path().extension().is_some_and(|e| e == "yaml")).collect();
-    files.sort_by_key(|f| f.path());
-    let mut out = vec![];
-    for f in files {
-        let name = f.path().display().to_string();
-        let text = f.contents_utf8().ok_or_else(|| format!("{name}: non UTF-8"))?;
-        out.push(serde_norway::from_str::<Category>(text).map_err(|e| format!("{name}: {e}"))?);
-    }
-    validate(&out)?;
-    Ok(out)
-}
-
-fn validate(categories: &[Category]) -> Result<(), String> {
-    let techs: HashSet<&str> = crate::commands::catalog()?.iter().map(|t| t.tech.as_str()).collect();
+pub(crate) fn validate_categories(categories: &[Category], techs: &HashSet<&str>) -> Result<(), String> {
     let mut cats = HashSet::new();
     let mut ids = HashSet::new();
     for c in categories {
@@ -116,11 +96,15 @@ fn validate(categories: &[Category]) -> Result<(), String> {
 }
 
 pub fn palette() -> Result<&'static [Category], String> {
-    PALETTE.as_deref().map_err(Clone::clone)
+    crate::packs::default_bundled_palette()
 }
 
 pub fn component(id: &str) -> Option<&'static Component> {
-    palette().ok()?.iter().flat_map(|c| &c.components).find(|c| c.id == id)
+    crate::packs::all_bundled_components().ok()?.iter().find(|c| c.id == id)
+}
+
+fn find_any_component(id: &str) -> Option<Component> {
+    component(id).cloned().or_else(|| crate::packs::find_workspace_component(id))
 }
 
 /// Errors for a node's `component` and `properties`. Without a component there are no typed properties.
@@ -137,7 +121,7 @@ pub fn check_node(prefix: &str, component: Option<&str>, properties: Option<&Val
         }
         return errors;
     };
-    let Some(comp) = self::component(id) else {
+    let Some(comp) = find_any_component(id) else {
         return vec![format!("{prefix}.component sconosciuto: {id}")];
     };
     for (key, value) in props {

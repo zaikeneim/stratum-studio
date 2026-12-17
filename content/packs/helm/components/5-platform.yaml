@@ -1,0 +1,8 @@
+category: platform
+title: Platform Engineering
+version: 1
+components:
+  - {id: helm, title: Helm, element_type: component, asset_type: pipeline, technology: Helm, commands: [helm],
+     properties: [{key: release, label: Release, type: text}, {key: chart, label: Chart, type: text}, {key: chart_version, label: Versione chart, type: text}]}
+  - {id: argocd, title: Argo CD, element_type: container, asset_type: pipeline, technology: Argo CD,
+     properties: [{key: auto_sync, label: Auto-sync, type: bool}, {key: self_heal, label: Self-heal, type: bool}]}

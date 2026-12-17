@@ -1,0 +1,12 @@
+category: data
+title: Data & Messaging
+version: 1
+components:
+  - {id: postgresql, title: PostgreSQL, element_type: container, asset_type: database, technology: PostgreSQL, commands: [postgresql],
+     properties: &pg [{key: version, label: Versione, type: text}, {key: host, label: Host, type: text}, {key: port, label: Porta, type: number, min: 1, max: 65535},
+       {key: wal_archiving, label: WAL archiving, type: bool}, {key: pitr, label: PITR disponibile, type: bool}, {key: backup_tool, label: Strumento di backup, type: enum, options: [pg_dump, pg_basebackup, pgbackrest, barman, snapshot, rds, nessuno]}]}
+  - {id: postgresql-primary, title: PostgreSQL primary, element_type: container, asset_type: database, technology: PostgreSQL, commands: [postgresql], properties: *pg}
+  - {id: postgresql-standby, title: PostgreSQL standby, element_type: container, asset_type: database, technology: PostgreSQL, commands: [postgresql],
+     properties: [{key: version, label: Versione, type: text}, {key: sync, label: Replica sincrona, type: bool}, {key: hot_standby, label: Hot standby (letture), type: bool}]}
+  - {id: postgresql-read-replica, title: PostgreSQL read replica, element_type: container, asset_type: database, technology: PostgreSQL, commands: [postgresql],
+     properties: [{key: version, label: Versione, type: text}, {key: max_lag_s, label: Lag massimo accettato (s), type: number, min: 0}]}

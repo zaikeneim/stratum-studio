@@ -4,9 +4,11 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 
 | Area (specifica) | Funzione | Stato | Note |
 |---|---|---|---|
+| Technology Catalog | Technology Pack unificati (`content/packs/<id>/` + override locale `packs/<id>/`) | **sì (v2.4)** | 13 pack integrati (12 core migrati preservando 259 ID + modello `keycloak`), manifest `stratum.io/v1`, attivazione per workspace senza perdita personalizzazioni, import/export `.zip` SHA-256, rollback da `.stratum/pack-history/` e sicurezza dichiarativa (§6.8) |
+| | Technology Dashboard e Pack Builder | **sì (v2.4)** | dashboard per tecnologia con evidenze reali dal workspace e copertura `X / 8`; Pack Builder con bozze `draft` senza fonti inventate |
 | Architecture Studio | Canvas, zoom/pan, drag, auto-layout ELK | sì | React Flow |
 | | Livelli L0–L5, drill-down | no | oggi C4 context/container/component |
-| | Palette tecnologica dichiarativa | **sì (v1.2)** | 101 componenti in 6 categorie (M1.1: ReplicaSet, EndpointSlice), proprietà tipizzate |
+| | Palette tecnologica dichiarativa | **sì (v2.4)** | 101 componenti core (M1.1: ReplicaSet, EndpointSlice) in 6 categorie + 12 componenti Keycloak (`Identity & Access`) quando attivato; estensibile via Technology Pack |
 | | Relazioni tipizzate con protocollo/porta/cifratura | **sì (v1.2)** | 28 tipi (v2.1: contenimento e gestione; M1.1: controlla, schedulato su, legge/scrive, pubblica/consuma, autorizzazione, telemetria, log, ripristina da, failover verso, si fida di), porta, autenticazione, cifratura, criticità, ambiente, provenienza, nota |
 | | Legenda e livelli nascondibili | **sì (M1.1)** | legenda nel canvas con i tipi presenti, conteggio e «non propaga»; nascondere un livello non modifica il modello |
 | | Editing delle relazioni sul canvas | **sì (v2.2)** | clic seleziona ed evidenzia, doppio clic modifica, tasto destro: menu completo (modifica relazione/protocollo/porta, inverti ⇄, tipo, origine, destinazione, mostra dipendenza, blast radius, elimina), Canc elimina, trascinamento delle estremità riconnette; ogni azione è un passo di undo |
@@ -61,5 +63,5 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | Portabilità | Installer Windows, CI 3 OS | sì | macOS/Linux non provati su macchina reale |
 | UX | Command Palette Ctrl K | **sì (M1.1)** | documenti e azioni (sezioni, crea, importa, backup, tema), fuzzy sulle azioni, recenti, filtri per tipo, acronimi e sinonimi nella ricerca full-text; tecnologie, comandi e sintomi arriveranno con l'indicizzazione di M3/M4 |
 | | Navigazione a gruppi comprimibili e personalizzazione | **sì (v2.2)** | 6 gruppi con icone, stato persistito, preferiti fissabili, nascondi/mostra sezioni, recenti, dimensione testo, modalità compatta, breadcrumb e pannelli ridimensionabili |
-| | Design token e accessibilità WCAG 2.2 AA | **sì (v2.2)** | token semantici `--st-*` condivisi in tutta l'UI e nel canvas, focus visibile, reduced-motion globale, audit automatico del contrasto su tutte le 18 aree in Light/Dark e zoom 125%/150% |
+| | Design token e accessibilità WCAG 2.2 AA | **sì (v2.4)** | token semantici `--st-*` condivisi in tutta l'UI e nel canvas, focus visibile, reduced-motion globale, audit automatico del contrasto su tutte le 19 aree in Light/Dark e zoom 125%/150% |
 | | Dark mode (Chiaro / Scuro / Sistema) | **sì (v2.0)** | persistito in localStorage, sincronizzato con Monaco e React Flow |

@@ -1,0 +1,43 @@
+apiVersion: stratum.io/v1
+kind: TechnologyPack
+metadata:
+  id: linux
+  name: Linux & Networking
+  description: Fondamentali infrastrutturali, sistemi operativi Linux, DNS, TLS, firewall, load balancing e VPN.
+  category: operating-systems-and-networking
+  packVersion: 1.0.0
+  schemaVersion: 1
+  minStratumVersion: 2.4.0
+  contentVersion: 1.0.0
+  author: Stratum Studio
+  license: Proprietary
+  validationStatus: documentation-verified
+  defaultActive: true
+spec:
+  documentation:
+    homepage: https://www.kernel.org/
+    official: https://www.kernel.org/doc/html/latest/
+    sections:
+      - {title: Linux man-pages, url: https://man7.org/linux/man-pages/}
+  supportedVersions: []
+  capabilities:
+    architecture: true
+    academy: true
+    glossary: false
+    commands: false
+    runbooks: true
+    troubleshooting: true
+    incidents: false
+    docker: false
+    kubernetes: false
+    helm: false
+    observability: false
+    backup: false
+    disasterRecovery: false
+    labs: false
+  integrations: [kubernetes, aws]
+  dependencies: []
+  content:
+    components: components/
+    academy: academy/
+    runbooks: runbooks/

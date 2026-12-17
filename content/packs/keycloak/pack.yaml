@@ -1,0 +1,60 @@
+apiVersion: stratum.io/v1
+kind: TechnologyPack
+metadata:
+  id: keycloak
+  name: Keycloak
+  description: Identity and Access Management (OIDC, OAuth 2.0, SAML 2.0) su distribuzione Quarkus. Pack modello end-to-end.
+  category: identity-and-access
+  packVersion: 1.0.0
+  schemaVersion: 1
+  minStratumVersion: 2.4.0
+  contentVersion: 1.0.0
+  author: Stratum Studio
+  license: Proprietary
+  validationStatus: documentation-verified
+  defaultActive: false
+spec:
+  documentation:
+    homepage: https://www.keycloak.org/
+    official: https://www.keycloak.org/documentation
+    sections:
+      - {title: Server Guides, url: https://www.keycloak.org/guides}
+      - {title: Configuration & Build, url: https://www.keycloak.org/server/configuration}
+      - {title: Hostname v2 & Reverse Proxy, url: https://www.keycloak.org/server/hostname}
+      - {title: Health & Metrics (Management Interface), url: https://www.keycloak.org/observability/configuration-metrics}
+      - {title: Securing Applications (Token Exchange), url: https://www.keycloak.org/securing-apps/token-exchange}
+      - {title: Keycloak Operator (Kubernetes), url: https://www.keycloak.org/operator/installation}
+      - {title: Upgrading Guide, url: https://www.keycloak.org/docs/latest/upgrading/}
+  supportedVersions:
+    - version: "26.2+"
+      note: "Quarkus, Hostname v2, Management Interface su porta 9000 (/health, /metrics) e Standard Token Exchange V2 (RFC 8693) distinto da Legacy Token Exchange V1."
+      verifiedAt: "2026-12-17"
+      source: "https://www.keycloak.org/documentation"
+    - version: "25.x – 26.1"
+      note: "Management Interface porta 9000 e Hostname v2 introdotti in 25.0; Token Exchange disponibile solo come feature preview V1."
+      verifiedAt: "2026-12-17"
+      source: "https://www.keycloak.org/docs/latest/upgrading/"
+  capabilities:
+    architecture: true
+    academy: true
+    glossary: true
+    commands: true
+    runbooks: true
+    troubleshooting: true
+    incidents: true
+    docker: true
+    kubernetes: true
+    helm: false
+    observability: true
+    backup: true
+    disasterRecovery: true
+    labs: false
+  integrations: [kubernetes, postgresql, docker, prometheus, grafana, core-platform]
+  dependencies: [kubernetes, postgresql]
+  content:
+    components: components/
+    commands: commands/
+    academy: academy/
+    glossary: glossary/
+    runbooks: runbooks/
+    templates: templates/

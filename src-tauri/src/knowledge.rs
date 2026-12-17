@@ -1,45 +1,23 @@
-//! Bundled knowledge (SPEC §17, §22): Academy tracks and lessons and the glossary ship with
-//! Stratum and are indexed in every workspace, read-only and available offline.
+//! Bundled knowledge (SPEC §17, §22, AD-020, AD-025): Academy tracks and lessons and the glossary
+//! are loaded from Technology Packs (`content/packs/<id>/` + workspace `packs/<id>/`) and indexed in
+//! every workspace, read-only and available offline.
 //!
-//! A workspace document with the same id replaces the bundled one: that is how a team adapts a
-//! term or a lesson. Saving a bundled document writes that copy; the bundled file never changes.
+//! A workspace document with the same id replaces the pack copy: that is how a team adapts a term or
+//! a lesson. Saving a bundled or pack term writes that copy into the workspace; the pack never changes.
 
-use crate::doc::{self, Doc};
-use include_dir::{include_dir, Dir};
-use std::sync::LazyLock;
+#[cfg(test)]
+use crate::doc::Doc;
 
-static FILES: Dir = include_dir!("$CARGO_MANIFEST_DIR/../content/knowledge");
-
-/// Path prefix of bundled documents: not a file of the workspace.
+/// Path prefix of bundled pack documents: not a file of the workspace.
 pub const PREFIX: &str = "bundled/";
 
-static DOCS: LazyLock<Result<Vec<Doc>, String>> = LazyLock::new(load);
-
-fn load() -> Result<Vec<Doc>, String> {
-    let mut out = vec![];
-    let mut stack = vec![&FILES];
-    while let Some(dir) = stack.pop() {
-        stack.extend(dir.dirs());
-        for f in dir.files().filter(|f| f.path().extension().is_some_and(|e| e == "md")) {
-            let path = format!("{PREFIX}{}", f.path().display()).replace('\\', "/");
-            let text = f.contents_utf8().ok_or_else(|| format!("{path}: non UTF-8"))?;
-            let d = doc::parse(&path, text).map_err(|e| format!("{path}: {}", e.join("; ")))?;
-            if !["track", "lesson", "term"].contains(&d.kind.as_str()) {
-                return Err(format!("{path}: kind {} non ammesso nei contenuti integrati", d.kind));
-            }
-            out.push(d);
-        }
-    }
-    out.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(out)
-}
-
+#[cfg(test)]
 pub fn docs() -> Result<&'static [Doc], String> {
-    DOCS.as_deref().map_err(Clone::clone)
+    crate::packs::default_bundled_docs()
 }
 
 pub fn is_bundled(path: &str) -> bool {
-    path.starts_with(PREFIX)
+    path.starts_with(PREFIX) || path.starts_with("packs/")
 }
 
 #[cfg(test)]

@@ -1,0 +1,46 @@
+apiVersion: stratum.io/v1
+kind: TechnologyPack
+metadata:
+  id: helm
+  name: Helm & GitOps
+  description: Packaging Kubernetes con chart Helm, release lifecycle, rollback e GitOps con Argo CD.
+  category: containers-and-orchestration
+  packVersion: 1.0.0
+  schemaVersion: 1
+  minStratumVersion: 2.4.0
+  contentVersion: 1.0.0
+  author: Stratum Studio
+  license: Proprietary
+  validationStatus: documentation-verified
+  defaultActive: true
+spec:
+  documentation:
+    homepage: https://helm.sh/
+    official: https://helm.sh/docs/
+    sections:
+      - {title: Chart Template Guide, url: https://helm.sh/docs/chart_template_guide/}
+      - {title: Best Practices, url: https://helm.sh/docs/chart_best_practices/}
+  supportedVersions: []
+  capabilities:
+    architecture: true
+    academy: true
+    glossary: false
+    commands: true
+    runbooks: true
+    troubleshooting: true
+    incidents: false
+    docker: false
+    kubernetes: true
+    helm: true
+    observability: false
+    backup: false
+    disasterRecovery: false
+    labs: false
+  integrations: [kubernetes, docker, rancher]
+  dependencies: [kubernetes]
+  content:
+    components: components/
+    commands: commands/
+    academy: academy/
+    runbooks: runbooks/
+    templates: templates/
