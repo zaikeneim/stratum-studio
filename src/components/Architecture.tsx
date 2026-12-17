@@ -2,7 +2,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useState } from "react";
 import { Crosshair, Maximize2, Network, Search } from "lucide-react";
 import { api, errorText } from "../api";
-import { blastRadius, BRANCH_LABEL, computeNodeSignals, demoArchitecture, freeId, ELEMENT_LABEL, isFrozen, LEVEL_LABEL, newArchitecture, propose, RELATION_LABEL, searchNodes, type ArchitectureMeta, type Comparison, type Finding, type PaletteComponent } from "../lib/architecture";
+import { blastRadius, BRANCH_LABEL, EVIDENCE_LABEL, GROUP_LABEL, groupBlastRadius, groupChain, nodesInGroup, computeNodeSignals, demoArchitecture, freeId, ELEMENT_LABEL, isFrozen, LEVEL_LABEL, newArchitecture, propose, RELATION_LABEL, searchNodes, type ArchitectureMeta, type Comparison, type Finding, type PaletteComponent } from "../lib/architecture";
 import { localToday, type EditableKind } from "../lib/editor";
 import { loadPreferences, savePreferences } from "../lib/preferences";
 import type { Doc, Status, Summary } from "../types";
@@ -18,7 +18,7 @@ const button = "rounded border border-stone-300 bg-white px-3 py-1.5 text-sm hov
 const SEVERITY: Record<string, string> = { critical: "Critica", high: "Alta", medium: "Media", low: "Bassa", info: "Da verificare" };
 const EVIDENCE: Record<string, string> = { declared: "Dichiarata", detected: "Rilevata", "to-verify": "Da verificare", missing: "Mancante" };
 const CHANGE = { added: "Aggiunto", removed: "Rimosso", changed: "Modificato" };
-const FIELD_LABEL: Record<string, string> = { name: "Nome", element_type: "Tipo C4", technology: "Tecnologia", description: "Descrizione", asset_id: "Asset", facts: "Fatti di progetto", source: "Origine", target: "Destinazione", label: "Etichetta", environment: "Ambiente", criticality: "Criticità", body: "Contesto", asset_type: "Tipo operativo", replicas: "Istanze", resource_limits: "Resource limits", exposure: "Esposizione", auth: "Autenticazione", owner_team: "Team", last_restore_test: "Restore test", quality_gate: "Quality Gate", component: "Componente", properties: "Proprietà", kind: "Tipo di relazione", protocol: "Protocollo", port: "Porta", encrypted: "Cifratura" };
+const FIELD_LABEL: Record<string, string> = { name: "Nome", element_type: "Tipo C4", technology: "Tecnologia", description: "Descrizione", asset_id: "Asset", facts: "Fatti di progetto", source: "Origine", target: "Destinazione", label: "Etichetta", environment: "Ambiente", criticality: "Criticità", body: "Contesto", asset_type: "Tipo operativo", replicas: "Istanze", resource_limits: "Resource limits", exposure: "Esposizione", auth: "Autenticazione", owner_team: "Team", last_restore_test: "Restore test", quality_gate: "Quality Gate", component: "Componente", properties: "Proprietà", kind: "Tipo", group: "Gruppo", parent: "Contenuto in", evidence: "Provenienza", note: "Nota", protocol: "Protocollo", port: "Porta", encrypted: "Cifratura" };
 function valueText(value: unknown): string {
   if (value === undefined || value === null || value === "") return "Non dichiarato";
   if (typeof value === "boolean") return value ? "Sì" : "No";
@@ -113,8 +113,13 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
   const meta = doc?.kind === "architecture" ? doc.meta as ArchitectureMeta : undefined;
   const highlighted = report ? String(report.meta.architecture) : id;
   const node = meta?.nodes.find((n) => n.id === nodeId);
+  const group = meta?.groups?.find((g) => g.id === nodeId);
   const ids = list.map((a) => a.id);
-  const impact = useMemo(() => meta && impactOf ? { source: impactOf, depth: blastRadius(meta, impactOf) } : undefined, [meta, impactOf]);
+  const impact = useMemo(() => {
+    if (!meta || !impactOf) return undefined;
+    if (meta.groups?.some((g) => g.id === impactOf)) return { source: impactOf, ...groupBlastRadius(meta, impactOf) };
+    return { source: impactOf, depth: blastRadius(meta, impactOf) };
+  }, [meta, impactOf]);
   const signals = useMemo(() => (meta ? computeNodeSignals(meta, findings ?? [], risks, slos) : undefined), [meta, findings, risks, slos]);
   const matches = useMemo(() => (meta ? searchNodes(meta, diagramQuery) : []), [meta, diagramQuery]);
   const matchedIds = useMemo(() => (diagramQuery.trim() ? new Set(matches.map((n) => n.id)) : undefined), [diagramQuery, matches]);
@@ -126,7 +131,8 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
     for (const c of comparison.changes) if (c.scope !== "architecture") marks[c.id] = c.change;
     const removedNodes = base.nodes.filter((n) => marks[n.id] === "removed");
     const removedEdges = base.relationships.filter((r) => marks[r.id] === "removed");
-    return { marks, meta: { ...meta, nodes: [...meta.nodes, ...removedNodes], relationships: [...meta.relationships, ...removedEdges] } };
+    const removedGroups = (base.groups ?? []).filter((g) => marks[g.id] === "removed");
+    return { marks, meta: { ...meta, groups: [...(meta.groups ?? []), ...removedGroups], nodes: [...meta.nodes, ...removedNodes], relationships: [...meta.relationships, ...removedEdges] } };
   }, [meta, comparison, baseline]);
 
   const run = async (action: () => Promise<void>) => {
@@ -255,7 +261,16 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
               </div>
               <div className="h-[460px] min-h-80 shrink-0 border-b border-stone-200"><ArchitectureCanvas key={doc.id + doc.revision} meta={meta} components={components} signals={signals} selected={nodeId} onPick={setNodeId} impact={impact} density={density} matchedIds={matchedIds} focusTarget={focusTarget} fitNonce={fitNonce} /></div>
               <div className="px-5 py-4">
-                <label className="text-sm">Dettaglio elemento <select aria-label="Dettaglio elemento" className="ml-2 rounded border border-stone-300 px-2 py-1" value={nodeId ?? ""} onChange={(e) => setNodeId(e.target.value)}><option value="">Seleziona dal canvas o dalla lista</option>{meta.nodes.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select></label>
+                <label className="text-sm">Dettaglio elemento <select aria-label="Dettaglio elemento" className="ml-2 rounded border border-stone-300 px-2 py-1" value={nodeId ?? ""} onChange={(e) => setNodeId(e.target.value)}><option value="">Seleziona dal canvas o dalla lista</option>{meta.nodes.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}{!!meta.groups?.length && <optgroup label="Gruppi">{meta.groups.map((g) => <option key={g.id} value={g.id}>{g.name} ({GROUP_LABEL[g.kind]})</option>)}</optgroup>}</select></label>
+                {group && <div className="mt-3 rounded border border-stone-200 bg-white p-3 text-sm" aria-label="Dettaglio gruppo selezionato">
+                  <strong>{group.name}</strong> · {GROUP_LABEL[group.kind]}{groupChain(meta, group.parent).length > 0 && <> · in {groupChain(meta, group.parent).map((g) => meta.groups!.find((x) => x.id === g)!.name).join(" › ")}</>}
+                  <p className="mt-1">{nodesInGroup(meta, group.id).length} elementi: {nodesInGroup(meta, group.id).map((n) => n.name).join(", ") || "nessuno"}.</p>
+                  <div className="mt-2"><button className={button} aria-pressed={impactOf === group.id} onClick={() => setImpactOf(impactOf === group.id ? null : group.id)}>{impactOf === group.id ? "Nascondi guasto del gruppo" : "Simula guasto del gruppo"}</button></div>
+                  {impactOf === group.id && impact && <div className="mt-3" aria-label="Blast radius">
+                    <p className="text-xs text-stone-600">Se «{group.name}» non è disponibile cadono i suoi elementi e, secondo le relazioni modellate, chi ne dipende. Monitoraggio, backup, deployment e gestione non propagano il guasto.</p>
+                    {impact.depth.size === 0 ? <p className="mt-1 text-sm">Nessun elemento esterno dipende dal gruppo.</p> : <ul className="mt-1 list-disc pl-5">{[...impact.depth].sort((a, b) => a[1] - b[1]).map(([nid, d]) => <li key={nid}>{meta.nodes.find((n) => n.id === nid)?.name ?? nid} · {d === 1 ? "diretto" : `livello ${d}`}</li>)}</ul>}
+                  </div>}
+                </div>}
                 {node && <div className="mt-3 rounded border border-stone-200 bg-white p-3 text-sm" aria-label="Dettaglio elemento selezionato">
                   <strong>{node.name}</strong> · {(node.component && components.get(node.component)?.title) || ELEMENT_LABEL[node.element_type]} · {node.technology || "Tecnologia non specificata"}
                   <p className="mt-1">{node.description}</p>
@@ -270,8 +285,8 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
                   </div>}
                   <dl className="mt-2 grid grid-cols-2 gap-1">{[...Object.entries(node.properties ?? {}).map(([k, v]) => [components.get(node.component ?? "")?.properties.find((p) => p.key === k)?.label ?? k, v] as const), ...Object.entries(node.facts ?? {}).map(([k, v]) => [FIELD_LABEL[k] ?? k, v] as const)].map(([k, v]) => <div key={k}><dt className="inline text-stone-500">{k}: </dt><dd className="inline">{valueText(v)}</dd></div>)}</dl>
                 </div>}
-                <p className="my-3 text-xs text-stone-500">Legenda: persona = attore; sistema = confine; container C4 = applicazione o archivio; componente = modulo. Frecce: «usa / dipende da». Tratteggio: messaging, streaming, replica, backup, monitoraggio. I fatti dichiarati non attestano un test riuscito in produzione.</p>
-                {meta.relationships.some((r) => r.kind) && <table className="mb-4 w-full text-left text-xs"><caption className="mb-1 text-left text-sm font-semibold">Relazioni</caption><thead><tr className="border-b border-stone-200"><th className="p-1">Da</th><th className="p-1">A</th><th className="p-1">Tipo</th><th className="p-1">Protocollo</th><th className="p-1">Cifratura</th><th className="p-1">Criticità</th></tr></thead><tbody>{meta.relationships.map((r) => <tr key={r.id} className="border-b border-stone-100"><td className="p-1">{meta.nodes.find((n) => n.id === r.source)?.name}</td><td className="p-1">{meta.nodes.find((n) => n.id === r.target)?.name}</td><td className="p-1">{r.kind ? RELATION_LABEL[r.kind] : "—"}</td><td className="p-1">{[r.protocol ?? r.technology, r.port].filter(Boolean).join(":") || "—"}</td><td className="p-1">{r.encrypted === undefined ? "Non dichiarata" : r.encrypted ? "TLS" : "Non cifrata"}</td><td className="p-1">{r.criticality ?? "—"}</td></tr>)}</tbody></table>}
+                <p className="my-3 text-xs text-stone-500">Legenda: persona = attore; sistema = confine; container C4 = applicazione o archivio; componente = modulo. Frecce: «usa / dipende da». Tratteggio: collegamenti asincroni o fuori banda (messaging, replica, backup, monitoraggio, telemetria, controllo). La legenda nel diagramma elenca i tipi presenti e permette di nasconderli. Riquadri tratteggiati: gruppi (cloud, cluster, namespace…). I fatti dichiarati non attestano un test riuscito in produzione.</p>
+                {meta.relationships.some((r) => r.kind) && <table className="mb-4 w-full text-left text-xs"><caption className="mb-1 text-left text-sm font-semibold">Relazioni</caption><thead><tr className="border-b border-stone-200"><th className="p-1">Da</th><th className="p-1">A</th><th className="p-1">Tipo</th><th className="p-1">Protocollo</th><th className="p-1">Cifratura</th><th className="p-1">Criticità</th><th className="p-1">Provenienza</th></tr></thead><tbody>{meta.relationships.map((r) => <tr key={r.id} className="border-b border-stone-100"><td className="p-1">{meta.nodes.find((n) => n.id === r.source)?.name}</td><td className="p-1">{meta.nodes.find((n) => n.id === r.target)?.name}</td><td className="p-1">{r.kind ? RELATION_LABEL[r.kind] : "—"}</td><td className="p-1">{[r.protocol ?? r.technology, r.port].filter(Boolean).join(":") || "—"}</td><td className="p-1">{r.encrypted === undefined ? "Non dichiarata" : r.encrypted ? "TLS" : "Non cifrata"}</td><td className="p-1">{r.criticality ?? "—"}</td><td className="p-1">{r.evidence ? EVIDENCE_LABEL[r.evidence] : "—"}{r.note ? ` · ${r.note}` : ""}</td></tr>)}</tbody></table>}
                 <Markdown text={doc.body} />
               </div>
             </>}
@@ -291,7 +306,7 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
                   <section aria-label="Rischi mitigati"><h3 className="mb-2 text-sm font-semibold">Rischi mitigati ({comparison.resolved.length})</h3>{comparison.resolved.length ? <div className="space-y-2">{comparison.resolved.map((f) => <FindingCard key={f.node_id + f.rule + (f.relationship_id ?? "")} f={f} meta={overlay?.meta ?? meta} onNode={(n) => { setNodeId(n); setTab("diagram"); }} />)}</div> : <p className="text-sm text-stone-500">Nessuno con le regole correnti.</p>}</section>
                 </div>}
                 {comparison?.changes.length === 0 && <p>Nessuna differenza semantica.</p>}
-                {comparison?.changes.map((c) => <div key={c.scope + c.id} className="rounded border border-stone-200 bg-white p-3 text-sm"><Badge>{CHANGE[c.change]}</Badge> <strong>{c.scope === "node" ? "Elemento" : c.scope === "relationship" ? "Relazione" : "Contesto"} {c.id}</strong>
+                {comparison?.changes.map((c) => <div key={c.scope + c.id} className="rounded border border-stone-200 bg-white p-3 text-sm"><Badge>{CHANGE[c.change]}</Badge> <strong>{c.scope === "node" ? "Elemento" : c.scope === "relationship" ? "Relazione" : c.scope === "group" ? "Gruppo" : "Contesto"} {c.id}</strong>
                   <table className="mt-3 w-full table-fixed text-left text-xs"><thead><tr className="border-b border-stone-200"><th className="w-1/4 p-2">Campo</th><th className="p-2">Baseline</th><th className="p-2">TO-BE</th></tr></thead><tbody>{(c.fields.length ? c.fields : Object.keys(c.after ?? c.before ?? {}).filter((k) => k !== "id")).map((field) => <tr key={field} className="border-b border-stone-100 align-top"><th className="p-2 font-medium">{FIELD_LABEL[field] ?? field}</th>{([c.before, c.after] as const).map((side, i) => <td key={i} className="p-2 break-words whitespace-pre-wrap">{side === null ? "—" : (field === "source" || field === "target") && typeof side[field] === "string" ? (overlay?.meta ?? meta).nodes.find((n) => n.id === side[field])?.name ?? String(side[field]) : valueText(side[field])}</td>)}</tr>)}</tbody></table>
                 </div>)}
               </>}

@@ -4,6 +4,14 @@ Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [Se
 
 ## [Unreleased]
 
+### Aggiunto
+- **Gruppi e contenitori sul canvas** (Stratum 3.0 M1.1, WP-1.7): Cloud, Region, Zona, VPC, Subnet, Cluster, Node group, Worker node, Namespace e Security boundary, annidabili secondo regole di compatibilità (un Cluster sta in un Cloud, non il contrario). *Aggiungi gruppo* racchiude la selezione; trascinare un elemento dentro o fuori da un riquadro ne cambia l'appartenenza; la freccia del titolo comprime il gruppo e riassume le relazioni verso l'esterno («N relazioni»); *Layout automatico* dispone i gruppi con ELK gerarchico; *Simula guasto del gruppo* calcola il blast radius di tutto il contenuto. I gruppi sono validati in Rust (tipo, genitore compatibile, nessun ciclo, profondità ≤ 8), esportati in SVG/PNG e confrontati nel diff semantico (spostare o comprimere è layout, cambiare appartenenza è una modifica).
+- **Relazioni semantiche estese e legenda** (WP-1.8): 12 nuovi tipi (*Controlla*, *Schedulato su*, *Legge da*, *Scrive su*, *Pubblica su*, *Consuma da*, *Autorizzazione*, *Invia telemetria*, *Invia log*, *Ripristina da*, *Failover verso*, *Si fida di*) con regole esplicite di propagazione del guasto; campi *Ambiente*, *Provenienza* (dichiarata, importata, rilevata, verificata) e *Nota* sulla relazione; legenda nel canvas con i tipi presenti e livelli nascondibili senza modificare il modello; modello *Workload Kubernetes* (Deployment → ReplicaSet → Pod, Service → EndpointSlice → Pod, Pod → Worker node, nel Namespace); componenti di palette *ReplicaSet* ed *EndpointSlice*.
+- **Command Palette** (WP-1.9): `Ctrl+K` cerca insieme documenti e azioni (vai a una sezione, crea procedura/termine/asset/rischio/ADR, importa, backup, tema), con ricerca fuzzy sulle azioni, recenti a query vuota, filtri per tipo e acronimi/sinonimi nella ricerca full-text (`k8s` ↔ Kubernetes, `pg` ↔ PostgreSQL, `DR` ↔ disaster recovery…).
+
+### Corretto
+- `Ctrl+Z`/`Ctrl+Y` nell'editor architettura funzionano anche dopo un clic sullo sfondo del canvas.
+
 ## [2.2.0] - 2026-12-17
 
 ### Aggiunto

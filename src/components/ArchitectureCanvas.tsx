@@ -1,8 +1,8 @@
-import { Background, Controls, Handle, MarkerType, MiniMap, NodeResizer, Position, ReactFlow, type Node, type NodeProps, type OnEdgesChange, type OnNodesChange, type ReactFlowInstance } from "@xyflow/react";
+import { Background, Controls, Handle, MarkerType, MiniMap, NodeResizer, Panel, Position, ReactFlow, type Node, type NodeProps, type OnEdgesChange, type OnNodesChange, type ReactFlowInstance } from "@xyflow/react";
 import { useEffect, useRef, useState } from "react";
 import "@xyflow/react/dist/style.css";
-import { Activity, Box, Boxes, Cloud, Database, Gauge, GitBranch, Globe, HardDrive, Inbox, Layers, Network, Puzzle, Router, Server, ShieldAlert, TriangleAlert, User, Workflow, Zap, type LucideIcon } from "lucide-react";
-import { DASHED_KINDS, DEFAULT_NODE_WIDTH, ELEMENT_LABEL, freeId, GRID_SIZE, reconnectRelationship, RELATION_LABEL, snapPosition, type ArchitectureMeta, type NodeSignals, type PaletteComponent } from "../lib/architecture";
+import { Activity, Box, Boxes, ChevronDown, ChevronRight, Cloud, Cpu, Database, FolderTree, Gauge, GitBranch, Globe, HardDrive, Inbox, Layers, MapPin, Network, Puzzle, Router, Server, Shield, ShieldAlert, TriangleAlert, User, Workflow, Zap, type LucideIcon } from "lucide-react";
+import { DASHED_KINDS, DEFAULT_NODE_WIDTH, EVIDENCE_LABEL, NON_PROPAGATING, ELEMENT_LABEL, freeId, GRID_SIZE, GROUP_COLLAPSED, GROUP_LABEL, groupsByDepth, groupTree, moveGroup, nodesInGroup, reconnectRelationship, regroupNode, RELATION_LABEL, resizeGroup, snapPosition, updateGroup, visibleItem, type ArchitectureMeta, type GroupKind, type NodeSignals, type PaletteComponent } from "../lib/architecture";
 
 export type Mark = "added" | "removed" | "changed";
 /** Text and line style, not colour alone, carry the meaning of every mark. */
@@ -100,7 +100,40 @@ function C4NodeView({ data, selected }: NodeProps<Node<C4NodeData>>) {
     <Handle type="source" position={Position.Right} />
   </>;
 }
-const NODE_TYPES = { c4: C4NodeView };
+const GROUP_ICON: Record<GroupKind, LucideIcon> = {
+  cloud: Cloud, region: Globe, zone: MapPin, vpc: Network, subnet: Network, cluster: Boxes,
+  node_group: Server, worker_node: Cpu, namespace: FolderTree, boundary: Shield,
+};
+type GroupData = {
+  name: string; kind: GroupKind; collapsed: boolean; count: number; badge?: string; badgeColor?: string;
+  onToggle?: () => void; onResize?: (width: number, height: number) => void;
+};
+
+/** A boundary: title bar with type and fold button; folded, it shows how many elements it hides. */
+function GroupView({ data, selected }: NodeProps<Node<GroupData>>) {
+  const Icon = GROUP_ICON[data.kind];
+  return <>
+    {data.onResize && !data.collapsed && <NodeResizer isVisible={selected} minWidth={200} minHeight={120}
+      lineStyle={{ borderColor: "var(--st-selected)" }}
+      handleStyle={{ width: 8, height: 8, background: "var(--st-selected)", borderRadius: 2, border: "none" }}
+      onResizeEnd={(_, p) => data.onResize?.(Math.round(p.width), Math.round(p.height))} />}
+    {/* Folded groups stand in for their content: relationships attach to them, never by the user. */}
+    <Handle type="target" position={Position.Left} isConnectable={false} style={{ opacity: 0 }} />
+    <div className="st-group-title flex items-center gap-1.5 px-2 py-1.5 text-xs font-semibold">
+      {data.onToggle && <button type="button" className="nodrag rounded p-0.5 hover:bg-black/10" aria-expanded={!data.collapsed}
+        aria-label={`${data.collapsed ? "Espandi" : "Comprimi"} ${data.name}`} onClick={(e) => { e.stopPropagation(); data.onToggle?.(); }}>
+        {data.collapsed ? <ChevronRight aria-hidden size={14} /> : <ChevronDown aria-hidden size={14} />}
+      </button>}
+      <Icon aria-hidden size={14} className="shrink-0" />
+      <span data-node-name className="truncate text-[13px]">{data.name}</span>
+      <span className="st-node-muted ml-auto shrink-0 text-[10px] font-medium uppercase tracking-wide">{GROUP_LABEL[data.kind].split(" (")[0]}</span>
+    </div>
+    {data.badge && <div className="px-2 text-[11px] font-semibold" style={{ color: data.badgeColor }}>{data.badge}</div>}
+    {data.collapsed && <div className="st-node-muted px-2 text-[11px]">{data.count} {data.count === 1 ? "elemento" : "elementi"} compressi</div>}
+    <Handle type="source" position={Position.Right} isConnectable={false} style={{ opacity: 0 }} />
+  </>;
+}
+const NODE_TYPES = { c4: C4NodeView, group: GroupView };
 
 /** Key facts shown on the node, from declared facts and palette properties. */
 function nodeDetails(n: ArchitectureMeta["nodes"][number], density: NodeDensity): string[] {
@@ -126,8 +159,8 @@ interface Props {
   signals?: Map<string, NodeSignals>;
   /** Diff overlay, by node and relationship id. */
   marks?: Record<string, Mark>;
-  /** Blast radius: failing node and the depth of every affected one. */
-  impact?: { source: string; depth: Map<string, number> };
+  /** Blast radius: failing node (or group, whose elements are `failed`) and the depth of every affected one. */
+  impact?: { source: string; depth: Map<string, number>; failed?: Set<string> };
   /** Selected relationship, highlighted; `onPickEdge(null)` when the pane is clicked. */
   selectedEdge?: string | null;
   onPickEdge?: (id: string | null) => void;
@@ -158,9 +191,13 @@ interface Props {
   /** Incrementing request to fit the entire diagram in the viewport. */
   fitNonce?: number;
   density?: NodeDensity;
+  /** Legend of the relationship kinds in the view, each one a layer that can be hidden. */
+  legend?: boolean;
 }
 
-export function ArchitectureCanvas({ meta, onChange, selected, selectedIds, onPick, onSelectionChange, components, signals, marks, impact, selectedEdge, onPickEdge, onEdgeMenu, onEdgeEdit, onNodeMenu, onRename, renaming, onRenameStart, onRenameEnd, onNodeEdit, onResize, onDropComponent, snapToGrid = false, matchedIds, focusTarget, fitNonce, density = "standard" }: Props) {
+export function ArchitectureCanvas({ meta, onChange, selected, selectedIds, onPick, onSelectionChange, components, signals, marks, impact, selectedEdge, onPickEdge, onEdgeMenu, onEdgeEdit, onNodeMenu, onRename, renaming, onRenameStart, onRenameEnd, onNodeEdit, onResize, onDropComponent, snapToGrid = false, matchedIds, focusTarget, fitNonce, density = "standard", legend = true }: Props) {
+  /** Relationship kinds hidden from the canvas ("" = untyped). View state only: the model is unchanged. */
+  const [hiddenKinds, setHiddenKinds] = useState<string[]>([]);
   // Nodes are rebuilt from the model on every render; without the sizes xyflow measured, it hides
   // each node until it measures it again, and a click landing in that frame hits the pane (lost
   // double clicks, lost second clicks). Keep the measured sizes and pass them back.
@@ -180,10 +217,39 @@ export function ArchitectureCanvas({ meta, onChange, selected, selectedIds, onPi
     rf.current.fitView({ padding: 0.2, duration: reducedMotion ? 0 : 220 });
   }, [fitNonce, reducedMotion]);
 
-  const nodes = meta.nodes.map((n) => {
+  const groups = groupsByDepth(meta);
+  const groupById = new Map(groups.map((g) => [g.id, g]));
+  // Everything under a folded group is hidden; the folded group itself stays, small.
+  const folded = new Set(groups.filter((g) => g.collapsed).flatMap((g) => [...groupTree(meta, g.id)].filter((id) => id !== g.id)));
+  const origin = (groupId?: string) => groupById.get(groupId ?? "")?.position ?? { x: 0, y: 0 };
+  const groupNodes = groups.map((g) => {
+    const mark = marks?.[g.id] ? MARK[marks[g.id]] : undefined;
+    const failing = impact?.source === g.id;
+    const parent = g.parent && groupById.has(g.parent) ? g.parent : undefined;
+    const at = origin(parent);
+    const size = g.collapsed ? GROUP_COLLAPSED : { width: g.width, height: g.height };
+    const data: GroupData = {
+      name: g.name, kind: g.kind, collapsed: !!g.collapsed, count: nodesInGroup(meta, g.id).length,
+      badge: failing ? "✕ Guasto simulato del gruppo" : mark?.text, badgeColor: failing ? "var(--st-fail)" : mark?.border,
+      onToggle: onChange ? () => onChange((m) => updateGroup(m, g.id, { collapsed: !g.collapsed })) : undefined,
+      onResize: onChange ? (w, h) => onChange((m) => resizeGroup(m, g.id, w, h), `resize:${g.id}`) : undefined,
+    };
+    return {
+      id: g.id, type: "group" as const, position: { x: g.position.x - at.x, y: g.position.y - at.y }, parentId: parent, hidden: folded.has(g.id),
+      selected: selectedSet.has(g.id), data, measured: measured.current.get(g.id), selectable: true,
+      ariaLabel: `${GROUP_LABEL[g.kind]}: ${g.name}${g.collapsed ? ` (compresso, ${data.count} elementi)` : ""}`,
+      className: "st-group",
+      style: {
+        ...size, borderColor: failing ? "var(--st-fail)" : mark?.border, borderStyle: mark?.dash ? "dashed" : undefined,
+        background: failing ? "var(--st-fail-bg)" : undefined, opacity: mark?.opacity,
+        boxShadow: selectedSet.has(g.id) ? "0 0 0 3px var(--st-selected)" : undefined,
+      },
+    };
+  });
+  const elementNodes = meta.nodes.map((n) => {
     const mark = marks?.[n.id] ? MARK[marks[n.id]] : undefined;
     const depth = impact?.depth.get(n.id);
-    const failing = impact?.source === n.id;
+    const failing = impact?.source === n.id || !!impact?.failed?.has(n.id);
     const isSelected = selectedSet.has(n.id);
     const dimmed = matchedIds && matchedIds.size > 0 && !matchedIds.has(n.id);
     const component = n.component ? components?.get(n.component) : undefined;
@@ -199,8 +265,12 @@ export function ArchitectureCanvas({ meta, onChange, selected, selectedIds, onPi
       onRename: onRename ? (name) => onRename(n.id, name) : undefined, renaming: renaming === n.id, onRenameEnd,
       onResize: onResize ? (w, h) => onResize(n.id, w, h) : undefined,
     };
+    const parent = n.group && groupById.has(n.group) ? n.group : undefined;
+    const at = origin(parent);
     return {
-      id: n.id, type: "c4", position: n.position, selected: isSelected, data, measured: measured.current.get(n.id),
+      id: n.id, type: "c4" as const, position: { x: n.position.x - at.x, y: n.position.y - at.y }, parentId: parent,
+      hidden: !!parent && (folded.has(parent) || !!groupById.get(parent)?.collapsed),
+      selected: isSelected, data, measured: measured.current.get(n.id),
       ariaLabel: `${kindLabel}: ${n.name}${badge ? ` (${badge})` : ""}`,
       className: "st-node",
       style: {
@@ -212,29 +282,50 @@ export function ArchitectureCanvas({ meta, onChange, selected, selectedIds, onPi
       },
     };
   });
-  const edges = meta.relationships.map((r) => {
+  const nodes = [...groupNodes, ...elementNodes] as Node[];
+  // A relationship with an end inside a folded group is drawn once, to the group, as a summary.
+  const summaries = new Map<string, { source: string; target: string; count: number }>();
+  for (const r of meta.relationships) {
+    const source = visibleItem(meta, r.source), target = visibleItem(meta, r.target);
+    if (source === r.source && target === r.target) continue;
+    if (source === target) continue;
+    const key = `${source}>${target}`;
+    const s = summaries.get(key) ?? { source, target, count: 0 };
+    s.count++;
+    summaries.set(key, s);
+  }
+  const name = (id: string) => meta.nodes.find((n) => n.id === id)?.name ?? groupById.get(id)?.name ?? id;
+  const summaryEdges = [...summaries.entries()].map(([key, s]) => ({
+    id: `fold:${key}`, source: s.source, target: s.target, label: `${s.count} ${s.count === 1 ? "relazione" : "relazioni"}`,
+    selectable: false, focusable: false, reconnectable: false,
+    markerEnd: { type: MarkerType.ArrowClosed, color: "var(--st-edge)" },
+    style: { strokeWidth: 1.5, stroke: "var(--st-edge)", strokeDasharray: "2 4" },
+    ariaLabel: `${s.count} relazioni riassunte da ${name(s.source)} a ${name(s.target)}`,
+  }));
+  const edges = meta.relationships.filter((r) => !hiddenKinds.includes(r.kind ?? "") && visibleItem(meta, r.source) === r.source && visibleItem(meta, r.target) === r.target).map((r) => {
     const mark = marks?.[r.id] ? MARK[marks[r.id]] : undefined;
     const detail = [r.protocol || r.technology, r.port ? `:${r.port}` : ""].join("");
     const secure = r.encrypted === true ? " · TLS" : r.encrypted === false ? " · non cifrato" : "";
     const label = `${mark ? `${mark.text.split(" ")[0]} ` : ""}${r.label}${detail ? ` [${detail}]` : ""}${secure}`;
-    const inImpact = impact && (impact.depth.has(r.source) || impact.source === r.source) && (impact.depth.has(r.target) || impact.source === r.target);
+    const hit = (id: string) => !!impact && (impact.depth.has(id) || impact.source === id || !!impact.failed?.has(id));
+    const inImpact = hit(r.source) && hit(r.target);
     const dashed = r.kind && DASHED_KINDS.includes(r.kind);
     const picked = r.id === selectedEdge;
-    const name = (id: string) => meta.nodes.find((n) => n.id === id)?.name ?? id;
     return {
       id: r.id, source: r.source, target: r.target, label: picked ? `● ${label}` : label, selected: picked,
       markerEnd: { type: MarkerType.ArrowClosed, color: picked ? "var(--st-selected)" : inImpact ? "var(--st-impact)" : "var(--st-edge)" },
       style: { strokeWidth: picked ? 3.5 : inImpact || mark ? 2.5 : 1.5, stroke: picked ? "var(--st-selected)" : inImpact ? "var(--st-impact)" : mark?.border ?? "var(--st-edge)", strokeDasharray: dashed ? "6 4" : mark?.dash },
       labelStyle: picked ? { fontWeight: 700 } : undefined,
-      ariaLabel: `Relazione ${r.kind ? RELATION_LABEL[r.kind] : "non tipizzata"} da ${name(r.source)} a ${name(r.target)}: ${r.label}${mark ? ` (${mark.text})` : ""}${picked ? " (selezionata)" : ""}`,
+      ariaLabel: `Relazione ${r.kind ? RELATION_LABEL[r.kind] : "non tipizzata"} da ${name(r.source)} a ${name(r.target)}: ${r.label}${r.evidence ? ` (${EVIDENCE_LABEL[r.evidence].toLowerCase()})` : ""}${mark ? ` (${mark.text})` : ""}${picked ? " (selezionata)" : ""}`,
     };
   });
-  const onEdgesChange: OnEdgesChange<(typeof edges)[number]> = (changes) => {
+  const allEdges = [...edges, ...summaryEdges];
+  const onEdgesChange: OnEdgesChange<(typeof allEdges)[number]> = (changes) => {
     // Keyboard selection (Tab to an edge, then Enter) arrives as a select change.
-    const selection = changes.getByType("select").find((c) => c.selected);
+    const selection = changes.getByType("select").find((c) => c.selected && !c.id.startsWith("fold:"));
     if (selection) onPickEdge?.(selection.id);
   };
-  const onNodesChange: OnNodesChange<(typeof nodes)[number]> = (changes) => {
+  const onNodesChange: OnNodesChange<Node> = (changes) => {
     for (const c of changes.getByType("dimensions")) if (c.dimensions) measured.current.set(c.id, c.dimensions);
     const selectChanges = changes.getByType("select");
     if (selectChanges.length) {
@@ -252,10 +343,20 @@ export function ArchitectureCanvas({ meta, onChange, selected, selectedIds, onPi
     if (!onChange) return;
     const positions = changes.getByType("position").filter((c) => c.position);
     if (!positions.length) return;
-    onChange((m) => ({ ...m, nodes: m.nodes.map((node) => {
-      const move = positions.find((c) => c.id === node.id);
-      return move?.type === "position" && move.position ? { ...node, position: { ...node.position, ...move.position } } : node;
-    }) }), `move:${positions.map((p) => p.id).join(",")}`);
+    // The canvas reports positions relative to the parent group; the model keeps them absolute.
+    onChange((m) => positions.reduce((acc, c) => {
+      const g = (acc.groups ?? []).find((x) => x.id === c.id);
+      const parentAt = (id?: string) => (acc.groups ?? []).find((x) => x.id === id)?.position ?? { x: 0, y: 0 };
+      if (g) {
+        const at = parentAt(g.parent);
+        return moveGroup(acc, g.id, { x: c.position!.x + at.x, y: c.position!.y + at.y });
+      }
+      return { ...acc, nodes: acc.nodes.map((node) => {
+        if (node.id !== c.id) return node;
+        const at = parentAt(node.group);
+        return { ...node, position: { x: c.position!.x + at.x, y: c.position!.y + at.y } };
+      }) };
+    }, m), `move:${positions.map((p) => p.id).join(",")}`);
   };
   return (
     <div
@@ -278,23 +379,28 @@ export function ArchitectureCanvas({ meta, onChange, selected, selectedIds, onPi
       <ReactFlow
         onInit={(inst) => { rf.current = inst as unknown as ReactFlowInstance; }}
         nodes={nodes}
-        edges={edges}
+        edges={allEdges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
+        onNodeDragStop={onChange ? (_, __, dragged) => {
+          // Dropping an element inside a group box (or out of every box) changes where it belongs.
+          const ids = dragged.filter((d) => d.type === "c4").map((d) => d.id);
+          if (ids.length) onChange((m) => ids.reduce(regroupNode, m), `move:${dragged.map((d) => d.id).join(",")}`);
+        } : undefined}
         onNodeClick={(_, node) => {
           onPick?.(node.id);
         }}
         onNodeContextMenu={onNodeMenu ? (event, node) => { event.preventDefault(); onPick?.(node.id); onNodeMenu(node.id, event.clientX, event.clientY); } : undefined}
         nodeTypes={NODE_TYPES}
         onNodeDoubleClick={(event, node) => {
-          if (onRename && (event.target as Element).closest("[data-node-name]")) onRenameStart?.(node.id);
+          if (onRename && node.type === "c4" && (event.target as Element).closest("[data-node-name]")) onRenameStart?.(node.id);
           else onNodeEdit?.(node.id);
         }}
         zoomOnDoubleClick={!onChange}
-        onEdgeClick={(_, edge) => onPickEdge?.(edge.id)}
-        onEdgeDoubleClick={(_, edge) => { onPickEdge?.(edge.id); onEdgeEdit?.(edge.id); }}
+        onEdgeClick={(_, edge) => { if (!edge.id.startsWith("fold:")) onPickEdge?.(edge.id); }}
+        onEdgeDoubleClick={(_, edge) => { if (edge.id.startsWith("fold:")) return; onPickEdge?.(edge.id); onEdgeEdit?.(edge.id); }}
         onEdgeContextMenu={(event, edge) => {
-          if (!onEdgeMenu) return;
+          if (!onEdgeMenu || edge.id.startsWith("fold:")) return;
           event.preventDefault();
           onPickEdge?.(edge.id);
           onEdgeMenu(edge.id, event.clientX, event.clientY);
@@ -307,6 +413,7 @@ export function ArchitectureCanvas({ meta, onChange, selected, selectedIds, onPi
         }}
         onConnect={(connection) => {
           if (!onChange || !connection.source || !connection.target || connection.source === connection.target) return;
+          if (!meta.nodes.some((n) => n.id === connection.source) || !meta.nodes.some((n) => n.id === connection.target)) return;
           onChange((m) => ({ ...m, relationships: [...m.relationships, { id: freeId("rel", m.relationships.map((r) => r.id)), source: connection.source, target: connection.target, label: "Usa", kind: "dependency" }] }));
         }}
         nodesDraggable={!!onChange}
@@ -324,8 +431,27 @@ export function ArchitectureCanvas({ meta, onChange, selected, selectedIds, onPi
         proOptions={{ hideAttribution: true }}
       >
         <Background gap={GRID_SIZE} />
+        {legend && meta.relationships.length > 0 && <Panel position="top-right">
+          <details className="st-legend max-w-64 rounded border p-2 text-xs shadow-sm">
+            <summary className="cursor-pointer font-semibold">Legenda e livelli</summary>
+            <ul className="mt-1.5 space-y-1" aria-label="Tipi di relazione nel diagramma">
+              {[...new Set(meta.relationships.map((r) => r.kind ?? ""))].sort((a, b) => (a ? RELATION_LABEL[a as keyof typeof RELATION_LABEL] : "~").localeCompare(b ? RELATION_LABEL[b as keyof typeof RELATION_LABEL] : "~")).map((k) => {
+                const label = k ? RELATION_LABEL[k as keyof typeof RELATION_LABEL] : "Non tipizzata";
+                const dashed = !!k && DASHED_KINDS.includes(k as never);
+                const count = meta.relationships.filter((r) => (r.kind ?? "") === k).length;
+                return <li key={k || "untyped"}><label className="flex items-center gap-2">
+                  <input type="checkbox" checked={!hiddenKinds.includes(k)} aria-label={`Mostra relazioni ${label}`}
+                    onChange={(e) => setHiddenKinds((h) => (e.target.checked ? h.filter((x) => x !== k) : [...h, k]))} />
+                  <svg aria-hidden width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="currentColor" strokeWidth="2" strokeDasharray={dashed ? "5 3" : undefined} /></svg>
+                  <span>{label} ({count}){k && NON_PROPAGATING.includes(k as never) ? " · non propaga" : ""}</span>
+                </label></li>;
+              })}
+            </ul>
+            <p className="st-node-muted mt-1.5">Tratteggio: asincrona o fuori banda. «Non propaga»: esclusa dal blast radius. Nascondere un livello non modifica il modello.</p>
+          </details>
+        </Panel>}
         <Controls showInteractive={false} />
-        <MiniMap pannable zoomable ariaLabel="Minimappa" nodeColor="#99f6e4" nodeStrokeColor="#0f766e" nodeStrokeWidth={3} maskColor="rgba(231, 229, 228, 0.6)" />
+        <MiniMap pannable zoomable ariaLabel="Minimappa" nodeColor={(n) => (n.type === "group" ? "transparent" : "#99f6e4")} nodeStrokeColor="#0f766e" nodeStrokeWidth={3} maskColor="rgba(231, 229, 228, 0.6)" />
       </ReactFlow>
     </div>
   );

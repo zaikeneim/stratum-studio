@@ -33,11 +33,19 @@ Il workspace contiene `stratum.yaml` e una cartella per area. `.stratum/` è l'i
 | Live Discovery | Letture in sola lettura da Kubernetes, SonarQube, PostgreSQL, MongoDB, RabbitMQ, Rancher, AWS |
 | Quality & Reliability | Per asset: qualità, rilievi live e rischi, in ordine di attenzione |
 
-`Ctrl K` apre la ricerca su tutto il workspace.
+`Ctrl K` apre la Command Palette: cerca nei documenti del workspace (anche per acronimo: `k8s`, `pg`, `DR`, `HA`…) e tra le azioni (*Vai a …*, *Nuovo rischio*, *Importa documenti*, *Backup del workspace*, *Tema scuro*…). A query vuota mostra i recenti; i pulsanti sotto il campo filtrano per tipo. Frecce e `Invio` scelgono, `Esc` chiude.
 
 ## Modificare il diagramma
 
 Nel canvas dell'editor: clic seleziona un elemento o una relazione; `Ctrl`/`Shift`+clic (o `Shift`+trascina) seleziona più elementi aprendo la barra di allineamento e distribuzione; doppio clic sul nome di un elemento lo rinomina sul posto (`Invio` conferma, `Esc` annulla), doppio clic altrove ne apre le proprietà; tasto destro apre il menu contestuale (inclusi *Collega componente*, *Mostra blast radius*, *Modifica protocollo/porta*, *Mostra dipendenza*). I componenti della palette possono essere cliccati oppure trascinati direttamente sul canvas. Gli elementi selezionati si ridimensionano dalle maniglie agli angoli (solo layout visivo: non altera il confronto semantico AS-IS/TO-BE). La toolbar offre *Griglia* (snap 20 px), *Centra*, *Adatta vista*, *Cerca nel diagramma* e *Dettaglio elementi*. Con uno o più elementi selezionati: `F2` rinomina, `Canc` elimina, `Ctrl+C`/`Ctrl+V`/`Ctrl+D` copiano e duplicano (senza relazioni né asset collegato), `Ctrl+Z`/`Ctrl+Y` annullano e ripetono. Dalla barra laterale (*Personalizza*) è possibile fissare sezioni preferite, nascondere quelle non usate, cambiare dimensione del testo, attivare la modalità compatta e ridimensionare i pannelli laterali.
+
+### Gruppi e contenitori
+
+*Aggiungi gruppo* crea un Cloud, una Region, una Zona, una VPC, una Subnet, un Cluster, un Node group, un Worker node, un Namespace o un Security boundary; con elementi selezionati li racchiude. Un gruppo si annida solo dove ha senso (un Namespace in un Cluster, un Cluster in un Cloud o in una Region): le combinazioni non valide sono disattivate in *Contenuto in*. Trascina un elemento dentro o fuori da un riquadro per cambiarne il gruppo; la freccia accanto al titolo comprime il gruppo e mostra le sue relazioni verso l'esterno come una sola freccia «N relazioni». *Rimuovi gruppo* tiene il contenuto. Nella vista, selezionando un gruppo, *Simula guasto del gruppo* mostra cosa cade con lui.
+
+### Tipi di relazione e legenda
+
+Il tipo dice cosa succede quando la destinazione cade. *Controlla*, *Invia telemetria*, *Invia log*, *Ripristina da*, *Failover verso*, monitoraggio, backup, deployment e gestione **non propagano** il guasto (un collector giù non ferma l'applicazione); *Schedulato su* sì (se il nodo cade, cade il Pod). *Provenienza* dice da dove viene la relazione (dichiarata, importata da file, rilevata da Live Discovery, verificata). La legenda in alto a destra del canvas elenca i tipi presenti: togli la spunta per nascondere un livello; il modello non cambia. *Inserisci modello → Workload Kubernetes* disegna Deployment → ReplicaSet → Pod, Service → EndpointSlice → Pod e Pod → Worker node dentro un Namespace.
 
 ## Versioni di un'architettura
 

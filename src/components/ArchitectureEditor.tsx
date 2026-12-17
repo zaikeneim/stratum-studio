@@ -2,7 +2,7 @@ import { cloneElement, isValidElement, useEffect, useMemo, useRef, useState } fr
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, Crosshair, Grid3x3, Maximize2, Search } from "lucide-react";
 import { api, errorText } from "../api";
 import { ASSET_TYPE_LABEL, CRITICALITY_LABEL, localToday } from "../lib/editor";
-import { addComponent, alignNodes, blastRadius, BRANCH_LABEL, computeNodeSignals, distributeNodes, ELEMENT_LABEL, ELEMENTS, freeId, historyOf, LEVEL_LABEL, pasteNode, reconnectRelationship, record, redo, RELATION_HINT, RELATION_LABEL, removeNode, removeNodes, removeRelationship, renameNode, resizeNode, reverseRelationship, searchNodes, snapPosition, undo, type AlignMode, type ArchitectureMeta, type C4Node, type C4Relationship, type DesignFacts, type DistributeAxis, type Finding, type PaletteCategory, type PaletteComponent, type PaletteProperty, type RelationKind } from "../lib/architecture";
+import { addComponent, addGroup, EVIDENCE_LABEL, insertKubernetesWorkload, type RelationEvidence, alignNodes, canNest, GROUP_LABEL, GROUP_HEADER, groupBlastRadius, groupsByDepth, groupTree, itemIds, removeGroup, setGroupParent, updateGroup, type GroupKind, blastRadius, BRANCH_LABEL, computeNodeSignals, distributeNodes, ELEMENT_LABEL, ELEMENTS, freeId, historyOf, LEVEL_LABEL, pasteNode, reconnectRelationship, record, redo, RELATION_HINT, RELATION_LABEL, removeNode, removeNodes, removeRelationship, renameNode, resizeNode, reverseRelationship, searchNodes, snapPosition, undo, type AlignMode, type ArchitectureMeta, type C4Node, type C4Relationship, type DesignFacts, type DistributeAxis, type Finding, type PaletteCategory, type PaletteComponent, type PaletteProperty, type RelationKind } from "../lib/architecture";
 import { loadPreferences, savePreferences } from "../lib/preferences";
 import type { Doc, Status, Summary } from "../types";
 import { ArchitectureCanvas, DENSITY_LABEL, type NodeDensity } from "./ArchitectureCanvas";
@@ -82,12 +82,18 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
   const menuRef = useRef<HTMLDivElement>(null);
   const dirty = JSON.stringify(meta) !== JSON.stringify(draft.meta) || body !== draft.body;
   const node = meta.nodes.find((n) => n.id === nodeId);
+  const group = meta.groups?.find((g) => g.id === nodeId);
   const edge = meta.relationships.find((r) => r.id === edgeId);
   const snapshot = useMemo(() => JSON.stringify(meta), [meta]);
   const matches = useMemo(() => searchNodes(meta, diagramQuery), [meta, diagramQuery]);
   const matchedIds = useMemo(() => (diagramQuery.trim() ? new Set(matches.map((n) => n.id)) : undefined), [diagramQuery, matches]);
   const signals = useMemo(() => computeNodeSignals(meta, findings, risks, slos), [meta, findings, risks, slos]);
-  const impact = useMemo(() => (blastNodeId && meta.nodes.some((n) => n.id === blastNodeId) ? { source: blastNodeId, depth: blastRadius(meta, blastNodeId) } : undefined), [meta, blastNodeId]);
+  const impact = useMemo(() => {
+    if (!blastNodeId) return undefined;
+    if (meta.nodes.some((n) => n.id === blastNodeId)) return { source: blastNodeId, depth: blastRadius(meta, blastNodeId) };
+    if (meta.groups?.some((g) => g.id === blastNodeId)) return { source: blastNodeId, ...groupBlastRadius(meta, blastNodeId) };
+    return undefined;
+  }, [meta, blastNodeId]);
 
   const setPane = (key: "editor-left" | "editor-right", w: number) => {
     if (key === "editor-left") setLeftWidth(w); else setRightWidth(w);
@@ -184,6 +190,20 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
     setNodeId(null); setSelectedIds([]); setEdgeId(null); setArmed(null); setMenu(null);
     if (blastNodeId && ids.includes(blastNodeId)) setBlastNodeId(null);
   };
+  /** New group; with elements selected it is drawn around them and becomes their group. */
+  const createGroup = (kind: GroupKind) => {
+    const wrap = selectedIds.filter((id) => meta.nodes.some((n) => n.id === id));
+    const added = addGroup(meta, kind, wrap);
+    setMeta(added.meta); setNodeId(added.id); setSelectedIds([added.id]); setArmed(added.id); setEdgeId(null); setMenu(null);
+    // An empty group is placed beside the diagram: bring everything, the new box included, into view.
+    if (!wrap.length) setTimeout(() => setFitNonce((n) => n + 1), 0);
+  };
+  const deleteGroup = (id: string) => {
+    setMeta((m) => removeGroup(m, id));
+    setNodeId(null); setSelectedIds([]); setArmed(null); setMenu(null);
+    if (blastNodeId === id) setBlastNodeId(null);
+  };
+  const updateGroupField = (patch: Parameters<typeof updateGroup>[2]) => group && setMeta((m) => updateGroup(m, group.id, patch), keyOf(`group:${group.id}`, patch));
   const paste = (source: C4Node) => {
     const added = pasteNode(meta, source);
     const snapped = snap ? { ...added.meta, nodes: added.meta.nodes.map((n) => (n.id === added.id ? { ...n, position: snapPosition(n.position, true) } : n)) } : added.meta;
@@ -200,14 +220,24 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
     const i = items.indexOf(document.activeElement as HTMLElement);
     items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
   };
-  const editNode = (id: string) => { setNodeId(id); setEdgeId(null); setMenu(null); setTimeout(() => document.getElementById("node-name")?.focus(), 0); };
+  const editNode = (id: string) => {
+    setNodeId(id); setEdgeId(null); setMenu(null);
+    setTimeout(() => document.getElementById(meta.groups?.some((g) => g.id === id) ? "group-name" : "node-name")?.focus(), 0);
+  };
   useEffect(() => { if (menu) menuRef.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus(); }, [menu?.id, menu?.x, menu?.y]);
   // The editor is modal, and a click on the canvas leaves focus on the page body: listen on the window.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (editable(e.target) || e.defaultPrevented || renaming) return;
       const ctrl = e.ctrlKey || e.metaKey;
+      // Form fields keep their own text undo; elsewhere Ctrl+Z / Ctrl+Y act on the diagram, wherever focus is
+      // (a click on the canvas leaves it on the page body).
+      if (ctrl && e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); setHistory(undo); return; }
+      if (ctrl && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) { e.preventDefault(); setHistory(redo); return; }
       const target = armed ? meta.nodes.find((n) => n.id === armed) : undefined;
+      const armedGroup = armed ? meta.groups?.find((g) => g.id === armed) : undefined;
+      if (armedGroup && (e.key === "Delete" || e.key === "Backspace")) { e.preventDefault(); deleteGroup(armedGroup.id); return; }
+      if (armedGroup && e.key === "F2") { e.preventDefault(); editNode(armedGroup.id); return; }
       if (e.key === "Delete" || e.key === "Backspace") {
         if (edgeId) { e.preventDefault(); deleteEdge(edgeId); }
         else if (armed && selectedIds.length > 1) { e.preventDefault(); deleteSelectedNodes(selectedIds); }
@@ -222,7 +252,7 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
   });
   const editable = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
   const addNode = () => {
-    const id = freeId("node", meta.nodes.map((n) => n.id));
+    const id = freeId("node", itemIds(meta));
     update({ nodes: [...meta.nodes, { id, name: "Nuovo elemento", element_type: meta.level === "context" ? "system" : meta.level, position: { x: meta.nodes.length * 80, y: meta.nodes.length * 60 } }] });
     setNodeId(id); setEdgeId(null);
   };
@@ -238,14 +268,64 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
     try {
       const { default: ELK } = await import("elkjs/lib/elk.bundled.js");
       const elk = new ELK();
-      const result = await elk.layout({ id: "root", layoutOptions: { "elk.algorithm": "layered", "elk.direction": "RIGHT", "elk.spacing.nodeNode": "60", "elk.layered.spacing.nodeNodeBetweenLayers": "100" },
-        children: meta.nodes.map((n) => ({ id: n.id, width: 220, height: 110 })),
-        edges: meta.relationships.map((r) => ({ id: r.id, sources: [r.source], targets: [r.target] })),
+      // Groups are compound nodes: ELK places their content inside them, and sizes them to fit.
+      // Folded groups are laid out as boxes; what they hide keeps its place relative to them.
+      type ElkNode = { id: string; width?: number; height?: number; x?: number; y?: number; children?: ElkNode[]; layoutOptions?: Record<string, string> };
+      const groups = groupsByDepth(meta);
+      const folded = (g: { collapsed?: boolean }) => !!g.collapsed;
+      const box = (id: string): ElkNode => {
+        const g = groups.find((x) => x.id === id)!;
+        if (folded(g)) return { id, width: 240, height: 76 };
+        // ELK gives an empty compound node no size: lay it out as a plain box of its own size.
+        if (!groups.some((x) => x.parent === id) && !meta.nodes.some((n) => n.group === id)) return { id, width: g.width, height: g.height };
+        return { id, layoutOptions: { "elk.padding": `[top=${GROUP_HEADER + 24},left=24,bottom=24,right=24]` }, children: [
+          ...groups.filter((x) => x.parent === id).map((x) => box(x.id)),
+          ...meta.nodes.filter((n) => n.group === id).map((n) => ({ id: n.id, width: n.width ?? 220, height: n.height ?? 110 })),
+        ] };
+      };
+      const top: ElkNode[] = [
+        ...groups.filter((g) => !g.parent).map((g) => box(g.id)),
+        ...meta.nodes.filter((n) => !n.group).map((n) => ({ id: n.id, width: n.width ?? 220, height: n.height ?? 110 })),
+      ];
+      const placedIds = new Set<string>();
+      const walk = (list: ElkNode[]) => list.forEach((n) => { placedIds.add(n.id); walk(n.children ?? []); });
+      walk(top);
+      const result = await elk.layout({ id: "root", layoutOptions: { "elk.algorithm": "layered", "elk.direction": "RIGHT", "elk.spacing.nodeNode": "60", "elk.layered.spacing.nodeNodeBetweenLayers": "100", "elk.hierarchyHandling": "INCLUDE_CHILDREN" },
+        children: top,
+        edges: meta.relationships.filter((r) => placedIds.has(r.source) && placedIds.has(r.target)).map((r) => ({ id: r.id, sources: [r.source], targets: [r.target] })),
+      } as Parameters<typeof elk.layout>[0]);
+      const at = new Map<string, { x: number; y: number; width?: number; height?: number }>();
+      const absolute = (list: ElkNode[] | undefined, ox: number, oy: number) => list?.forEach((n) => {
+        const x = ox + (n.x ?? 0), y = oy + (n.y ?? 0);
+        at.set(n.id, { x: Math.round(x), y: Math.round(y), width: n.width, height: n.height });
+        absolute(n.children, x, y);
       });
-      setMeta((m) => JSON.stringify(m) !== original ? m : { ...m, nodes: m.nodes.map((n) => {
-        const placed = result.children?.find((p) => p.id === n.id);
-        return placed ? { ...n, position: { ...n.position, x: placed.x ?? 0, y: placed.y ?? 0 } } : n;
-      }) });
+      absolute((result as ElkNode).children, 0, 0);
+      setMeta((m) => {
+        if (JSON.stringify(m) !== original) return m;
+        // Content of a folded group follows the group's move.
+        const moved = new Map<string, { dx: number; dy: number }>();
+        for (const g of groups.filter(folded)) {
+          const p = at.get(g.id);
+          if (p) for (const id of groupTree(m, g.id)) moved.set(id, { dx: p.x - g.position.x, dy: p.y - g.position.y });
+        }
+        const place = <T extends { id: string; position: { x: number; y: number } }>(item: T, groupId?: string): T => {
+          const p = at.get(item.id);
+          if (p) return { ...item, position: { x: p.x, y: p.y } };
+          const d = groupId ? moved.get(groupId) : undefined;
+          return d ? { ...item, position: { x: item.position.x + d.dx, y: item.position.y + d.dy } } : item;
+        };
+        return {
+          ...m,
+          nodes: m.nodes.map((n) => place(n, n.group)),
+          groups: m.groups?.map((g) => {
+            const p = at.get(g.id);
+            const next = place(g, g.id);
+            const empty = !m.groups?.some((x) => x.parent === g.id) && !m.nodes.some((n) => n.group === g.id);
+            return p && !g.collapsed && !empty && p.width && p.height ? { ...next, width: Math.max(200, Math.round(p.width)), height: Math.max(120, Math.round(p.height)) } : next;
+          }),
+        };
+      });
     } catch (e) { setError(errorText(e)); } finally { setLayouting(false); }
   };
   const save = async () => {
@@ -261,12 +341,6 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
     <div ref={formRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Editor architettura" className="fixed inset-0 z-30 flex flex-col bg-stone-50 outline-none" onKeyDown={(e) => {
       if (e.key === "Escape" && menu) { e.stopPropagation(); setMenu(null); return; }
       if (e.key === "Escape" && !saving) { e.stopPropagation(); cancel(); }
-      // Form fields keep their own text undo; elsewhere Ctrl+Z / Ctrl+Y act on the diagram.
-      if ((e.ctrlKey || e.metaKey) && !editable(e.target)) {
-        const k = e.key.toLowerCase();
-        if (k === "z" && !e.shiftKey) { e.preventDefault(); setHistory(undo); }
-        if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); setHistory(redo); }
-      }
       if (e.key === "Tab") {
         const controls = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]')).filter((el) => el.getClientRects().length > 0);
         const first = controls[0], last = controls[controls.length - 1];
@@ -308,7 +382,24 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
           <div className="flex flex-wrap items-center gap-2 border-b border-stone-200 bg-white p-2">
             <button className={button} onClick={addNode}>Aggiungi elemento</button>
             <button className={button} onClick={addEdge} disabled={meta.nodes.length < 2}>Aggiungi relazione</button>
-            <button className={button} onClick={layout} disabled={layouting || meta.nodes.length === 0 || errors.length > 0}>{layouting ? "Layout…" : "Layout automatico"}</button>
+            <select aria-label="Inserisci modello" className="rounded border border-stone-300 bg-white px-2 py-1.5 text-sm" value="" disabled={!components.size}
+              onChange={(e) => {
+                if (e.target.value !== "k8s-workload") return;
+                const right = Math.max(0, ...meta.nodes.map((n) => n.position.x + (n.width ?? 220)), ...(meta.groups ?? []).map((g) => g.position.x + g.width));
+                const added = insertKubernetesWorkload(meta, components, { x: meta.nodes.length || meta.groups?.length ? right + 80 : 0, y: 0 });
+                if (!added.ids.length) return;
+                setMeta(added.meta); setSelectedIds([]); setNodeId(added.ids[added.ids.length - 1]); setEdgeId(null);
+                setTimeout(() => setFitNonce((n) => n + 1), 0);
+              }}>
+              <option value="">Inserisci modello…</option>
+              <option value="k8s-workload">Workload Kubernetes (Deployment, ReplicaSet, Pod, Service, EndpointSlice)</option>
+            </select>
+            <select aria-label="Aggiungi gruppo" className="rounded border border-stone-300 bg-white px-2 py-1.5 text-sm" value=""
+              title="Con elementi selezionati, il gruppo li racchiude" onChange={(e) => e.target.value && createGroup(e.target.value as GroupKind)}>
+              <option value="">{selectedIds.some((id) => meta.nodes.some((n) => n.id === id)) ? "Raggruppa selezione in…" : "Aggiungi gruppo…"}</option>
+              {Object.entries(GROUP_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+            <button className={button} onClick={layout} disabled={layouting || (meta.nodes.length === 0 && !meta.groups?.length) || errors.length > 0}>{layouting ? "Layout…" : "Layout automatico"}</button>
             <button className={button} onClick={() => setHistory(undo)} disabled={!history.past.length} title="Ctrl+Z">Annulla modifica</button>
             <button className={button} onClick={() => setHistory(redo)} disabled={!history.future.length} title="Ctrl+Y">Ripeti modifica</button>
             <button className={`${button} inline-flex items-center gap-1 ${snap ? "border-teal-700 bg-teal-50 text-teal-900" : ""}`} aria-pressed={snap} onClick={() => setSnap((s) => !s)} title="Aggancia spostamenti e allineamento alla griglia 20px">
@@ -372,7 +463,7 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
           )}
           {impact && (
             <div role="status" className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
-              <span>Blast radius di <strong>{meta.nodes.find((n) => n.id === impact.source)?.name ?? impact.source}</strong>: {impact.depth.size} {impact.depth.size === 1 ? "elemento impattato" : "elementi impattati"}.</span>
+              <span>Blast radius di <strong>{meta.nodes.find((n) => n.id === impact.source)?.name ?? meta.groups?.find((g) => g.id === impact.source)?.name ?? impact.source}</strong>: {"failed" in impact && impact.failed ? `${impact.failed.size} elementi nel gruppo, ` : ""}{impact.depth.size} {impact.depth.size === 1 ? "elemento impattato" : "elementi impattati"}.</span>
               <button className="rounded border border-amber-300 bg-white px-2 py-0.5 text-xs" onClick={() => setBlastNodeId(null)}>Chiudi blast radius</button>
             </div>
           )}
@@ -396,17 +487,34 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
               // A click on the SVG does not move focus out of a form field: blur it so Canc reaches the relationship.
               if (id && editable(document.activeElement)) (document.activeElement as HTMLElement).blur();
             }} onEdgeMenu={(id, x, y) => setMenu({ kind: "edge", id, x, y })} onEdgeEdit={editEdge} /></div>
-          <p className="border-t border-stone-200 px-3 py-2 text-xs text-stone-500">Trascina elementi o trascina dalla palette. Ctrl/Shift+clic o Shift+trascina per selezione multipla. Collega le maniglie o trascina un'estremità per riconnettere. Doppio clic sul nome (o F2) rinomina, tasto destro per il menu, Canc elimina. Ctrl+C/V/D copiano e duplicano, Ctrl+Z/Y annullano e ripetono.</p>
+          <p className="border-t border-stone-200 px-3 py-2 text-xs text-stone-500">Trascina elementi o trascina dalla palette. Ctrl/Shift+clic o Shift+trascina per selezione multipla. Collega le maniglie o trascina un'estremità per riconnettere. Doppio clic sul nome (o F2) rinomina, tasto destro per il menu, Canc elimina. Gruppi: «Aggiungi gruppo» (con una selezione la racchiude), trascina un elemento dentro o fuori da un riquadro, freccia del titolo per comprimere. Ctrl+C/V/D copiano e duplicano, Ctrl+Z/Y annullano e ripetono.</p>
         </section>
         <ResizeHandle label="Ridimensiona pannello proprietà" width={rightWidth} min={220} max={460} side="right" onChange={(w) => setPane("editor-right", w)} />
         <aside style={{ width: rightWidth }} className="shrink-0 space-y-4 overflow-y-auto border-l border-stone-200 bg-white p-4">
-          <Field label="Elemento selezionato"><select className={input} value={nodeId ?? ""} onChange={(e) => { setNodeId(e.target.value); setEdgeId(null); }}><option value="">Nessuno</option>{meta.nodes.map((n) => <option key={n.id} value={n.id}>{n.name} ({n.id})</option>)}</select></Field>
+          <Field label="Elemento selezionato"><select className={input} value={nodeId ?? ""} onChange={(e) => { setNodeId(e.target.value); setEdgeId(null); }}><option value="">Nessuno</option>{meta.nodes.map((n) => <option key={n.id} value={n.id}>{n.name} ({n.id})</option>)}{!!meta.groups?.length && <optgroup label="Gruppi">{meta.groups.map((g) => <option key={g.id} value={g.id}>{g.name} ({g.id})</option>)}</optgroup>}</select></Field>
+          {group && <div className="space-y-3" aria-label="Proprietà del gruppo">
+            <Field label="Nome gruppo"><input id="group-name" className={input} value={group.name} onChange={(e) => updateGroupField({ name: e.target.value })} /></Field>
+            <Field label="Tipo di gruppo"><select className={input} value={group.kind} onChange={(e) => updateGroupField({ kind: e.target.value as GroupKind })}>{Object.entries(GROUP_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+            <Field label="Contenuto in"><select className={input} value={group.parent ?? ""} onChange={(e) => setMeta((m) => setGroupParent(m, group.id, e.target.value || undefined))}>
+              <option value="">Nessun gruppo (livello più alto)</option>
+              {meta.groups!.filter((g) => g.id !== group.id).map((g) => <option key={g.id} value={g.id} disabled={!canNest(meta, group.id, g.id)}>{g.name} ({GROUP_LABEL[g.kind]})</option>)}
+            </select></Field>
+            <p className="text-xs text-stone-500">Un tipo incompatibile (un namespace fuori da un cluster) o un ciclo non si può scegliere. Gli elementi entrano nel gruppo trascinandoli dentro il riquadro.</p>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!group.collapsed} onChange={(e) => setMeta((m) => updateGroup(m, group.id, { collapsed: e.target.checked }))} /> Gruppo compresso</label>
+            <div className="flex flex-wrap gap-2">
+              <button className={button} onClick={() => setBlastNodeId((b) => (b === group.id ? null : group.id))}>{blastNodeId === group.id ? "Chiudi guasto del gruppo" : "Simula guasto del gruppo"}</button>
+              <button className={`${button} text-red-700`} onClick={() => deleteGroup(group.id)} title="Canc">Rimuovi gruppo (mantieni il contenuto)</button>
+            </div>
+          </div>}
           {node && <div className="space-y-3">
             <Field label="Nome elemento"><input id="node-name" className={input} value={node.name} onChange={(e) => updateNode({ name: e.target.value })} /></Field>
             <Field label="Tipo C4"><select className={input} value={node.element_type} onChange={(e) => updateNode({ element_type: e.target.value as C4Node["element_type"] })}>{ELEMENTS[meta.level].map((v) => <option key={v} value={v}>{ELEMENT_LABEL[v]}</option>)}</select></Field>
             <Field label="Componente palette"><select className={input} value={node.component ?? ""} onChange={(e) => updateNode({ component: e.target.value || undefined, properties: undefined })}><option value="">Nessuno (elemento C4 generico)</option>{palette.map((cat) => <optgroup key={cat.category} label={cat.title}>{cat.components.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</optgroup>)}</select></Field>
             <Field label="Tecnologia"><input className={input} value={node.technology ?? ""} onChange={(e) => updateNode({ technology: e.target.value })} /></Field>
             <Field label="Descrizione elemento"><textarea className={input} rows={2} value={node.description ?? ""} onChange={(e) => updateNode({ description: e.target.value })} /></Field>
+            {!!meta.groups?.length && <Field label="Gruppo dell'elemento"><select className={input} value={node.group ?? ""} onChange={(e) => updateNode({ group: e.target.value || undefined })}>
+              <option value="">Nessuno</option>{meta.groups.map((g) => <option key={g.id} value={g.id}>{g.name} ({GROUP_LABEL[g.kind]})</option>)}
+            </select></Field>}
             <Field label="Asset collegato"><select className={input} value={node.asset_id ?? ""} onChange={(e) => updateNode({ asset_id: e.target.value || undefined })}><option value="">Nessuno</option>{assets.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}</select></Field>
             {node.asset_id && <p className="text-xs text-stone-500">{node.asset_id}. Campi omessi ereditati dall'inventario; inventario non modificato.</p>}
             {component && component.properties.length > 0 && <section aria-label="Proprietà del componente" className="space-y-3">
@@ -436,6 +544,9 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
             <Field label="Porta relazione"><input id="relation-port" className={input} type="number" min={1} max={65535} value={edge.port ?? ""} onChange={(e) => updateEdge({ port: e.target.value === "" ? undefined : Number(e.target.value) })} /></Field>
             <Field label="Autenticazione relazione"><input className={input} placeholder="Es. mTLS, IAM, utente applicativo" value={edge.auth ?? ""} onChange={(e) => updateEdge({ auth: e.target.value || undefined })} /></Field>
             <Field label="Cifratura"><select className={input} value={edge.encrypted === undefined ? "" : String(edge.encrypted)} onChange={(e) => updateEdge({ encrypted: e.target.value === "" ? undefined : e.target.value === "true" })}><option value="">Non dichiarata</option><option value="true">Cifrata (TLS)</option><option value="false">Non cifrata</option></select></Field>
+            <Field label="Ambiente della relazione"><select className={input} value={edge.environment ?? ""} onChange={(e) => updateEdge({ environment: e.target.value || undefined })}><option value="">Tutti (come la vista)</option>{["lab", "dev", "staging", "prod"].map((v) => <option key={v}>{v}</option>)}</select></Field>
+            <Field label="Provenienza"><select className={input} value={edge.evidence ?? ""} onChange={(e) => updateEdge({ evidence: (e.target.value || undefined) as RelationEvidence | undefined })}><option value="">Non indicata</option>{Object.entries(EVIDENCE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+            <Field label="Nota relazione"><textarea className={input} rows={2} maxLength={500} value={edge.note ?? ""} onChange={(e) => updateEdge({ note: e.target.value || undefined })} /></Field>
             <Field label="Criticità relazione"><select className={input} value={edge.criticality ?? ""} onChange={(e) => updateEdge({ criticality: e.target.value || undefined })}><option value="">Non dichiarata</option>{Object.entries(CRITICALITY_LABEL).map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></Field>
             <button className={`${button} text-red-700`} onClick={() => deleteEdge(edge.id)} title="Canc">Rimuovi relazione</button>
           </div>}

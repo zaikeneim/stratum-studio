@@ -12,6 +12,8 @@ components:
   - {id: k8s-namespace, title: Namespace, element_type: system, asset_type: cluster, technology: Kubernetes, commands: [kubernetes],
      properties: [{key: namespace, label: Namespace, type: text}, {key: resource_quota, label: ResourceQuota, type: bool}]}
   - {id: k8s-pod, title: Pod, element_type: component, asset_type: service, technology: Kubernetes, commands: [kubernetes]}
+  - {id: k8s-replicaset, title: ReplicaSet, element_type: container, asset_type: service, technology: Kubernetes ReplicaSet, commands: [kubernetes],
+     description: 'Creato e gestito dal Deployment: mantiene il numero di Pod richiesto. Raramente si modifica a mano.'}
   - {id: k8s-deployment, title: Deployment, element_type: container, asset_type: service, technology: Kubernetes Deployment, commands: [kubernetes, helm],
      properties: &workload-props [{key: namespace, label: Namespace, type: text}, {key: replicas, label: Repliche, type: number, min: 0, max: 10000}, {key: image, label: Immagine, type: text},
        {key: requests_limits, label: Requests e limits, type: bool}, {key: readiness_probe, label: Readiness probe, type: bool}, {key: pdb, label: PodDisruptionBudget, type: bool}]}
@@ -22,6 +24,8 @@ components:
      properties: [{key: schedule, label: Schedule cron, type: text}, {key: concurrency_policy, label: Concurrency policy, type: enum, options: [Allow, Forbid, Replace]}]}
   - {id: k8s-service, title: Service, element_type: component, asset_type: network, technology: Kubernetes Service, commands: [kubernetes],
      properties: [{key: type, label: Tipo, type: enum, options: [ClusterIP, NodePort, LoadBalancer, ExternalName]}, {key: port, label: Porta, type: number, min: 1, max: 65535}]}
+  - {id: k8s-endpointslice, title: EndpointSlice, element_type: component, asset_type: network, technology: Kubernetes EndpointSlice, commands: [kubernetes],
+     description: 'Elenco degli indirizzi dei Pod pronti dietro un Service, mantenuto dal control plane.'}
   - {id: k8s-clusterip, title: ClusterIP, element_type: component, asset_type: network, technology: Kubernetes Service}
   - {id: k8s-nodeport, title: NodePort, element_type: component, asset_type: network, technology: Kubernetes Service}
   - {id: k8s-loadbalancer, title: LoadBalancer, element_type: component, asset_type: gateway, technology: Kubernetes Service}

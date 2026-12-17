@@ -121,7 +121,7 @@ test("reopens persisted files and exposes no JavaScript errors", async () => {
   await page.getByRole("button", { name: "Chiudi workspace", exact: true }).click();
   await page.getByRole("button").filter({ hasText: root }).click();
   await page.getByRole("button", { name: "Architecture Studio", exact: true }).click();
-  await page.getByRole("button").filter({ hasText: "Demo proposta resiliente" }).click();
+  await page.getByRole("button", { name: /^↳ Demo proposta resiliente/ }).click(); // the list entry, not the sidebar "Recente" link
   await expect(page.locator(".react-flow__node")).toHaveCount(4);
   await page.getByLabel("Dettaglio elemento").selectOption("db");
   await expect(page.getByText("Istanze:", { exact: true })).toBeVisible();

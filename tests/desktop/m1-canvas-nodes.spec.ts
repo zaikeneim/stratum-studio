@@ -120,13 +120,14 @@ test("elements are duplicated, copied, pasted, renamed from the menu and deleted
   await expect(nodes).toHaveCount(4);
   await expect(nodes.filter({ hasText: "Orders DB (copia)" })).toBeVisible();
 
-  await db.click();
+  // The selected copy sits on top, 40 px down and right: pick the original by its uncovered corner.
+  await db.click({ position: { x: 12, y: 12 } });
   await page.keyboard.press("Control+c");
   await page.keyboard.press("Control+v");
   await expect(nodes).toHaveCount(5);
 
   // Context menu: rename opens the inline field.
-  await nodes.filter({ hasText: "Orders DB (copia)" }).first().click({ button: "right" });
+  await nodes.filter({ hasText: "Orders DB (copia)" }).first().click({ button: "right", position: { x: 12, y: 12 } });
   const menu = page.getByRole("menu", { name: "Menu elemento" });
   await expect(menu).toBeVisible();
   await menu.getByRole("menuitem", { name: /Rinomina/ }).click();
