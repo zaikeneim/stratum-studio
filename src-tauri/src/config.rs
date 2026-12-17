@@ -303,6 +303,10 @@ fn with_header(path: &str, body: String, m: &Model) -> String {
 }
 
 /// Whether a file on disk is a Stratum generation nobody edited since.
+pub(crate) fn is_untouched(text: &str) -> Option<bool> {
+    untouched(text)
+}
+
 fn untouched(text: &str) -> Option<bool> {
     let mut lines = text.splitn(3, '\n');
     let first = lines.next()?;
@@ -884,6 +888,7 @@ pub fn write(root: &Path, id: &str, meta: &J, o: &Options, overwrite: &[String])
         if go {
             let (_, full) = infra::resolve(root, &f.path)?;
             edit::write_atomic(&full, &f.text)?;
+            let _ = crate::workbench::write_base(root, &f.path, &f.text);
             written.push(f.path);
         }
     }

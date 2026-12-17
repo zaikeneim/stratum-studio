@@ -103,3 +103,15 @@ Contesto: la specifica 3.0 richiede icone vettoriali coerenti (§5.2), ridimensi
 Decisione: adottiamo `lucide-react` (licenza ISC) mappata sul tipo operativo e sul tipo C4 (`service`, `database`, `queue`, `cache`, `cluster`…), sempre decorativa (`aria-hidden`) con etichetta testuale accessibile. I nodi possono salvare `width` (160–640) e `height` (64–480) opzionali nel frontmatter, validati in `architecture.rs` ed esclusi da `architecture::diff` insieme a `position`, così il ridimensionamento non produce falsi diff semantici; i badge di stato sui nodi provengono esclusivamente da `architecture_review`, relazioni `monitoring`, rischi aperti e SLO collegati all'asset. I token CSS `--st-*` coprono l'intera interfaccia con contrasto verificato automaticamente su tutte le 18 aree in Light e Dark mode (`tests/desktop/m1-ux-accessibility.spec.ts`).
 
 Conseguenze: zero dipendenze da loghi proprietari di vendor, piena retro-compatibilità dei workspace v1.x/v2.x (nessuna migrazione necessaria), regressioni di contrasto rilevate in CI/suite desktop.
+
+## AD-024 — Configuration Workbench: validazione con hash, merge a 3 vie e layout sicuri
+
+Contesto: l'anteprima generata in sola lettura (v1.5) non permetteva modifiche prima del salvataggio, segnalava ogni modifica manuale come conflitto binario e imponeva un solo percorso fisso (`infrastructure/generated/<arch>/<target>`).
+
+Decisione: `src-tauri/src/workbench.rs` affianca `config.rs` (mantenendo intatti `config_preview`, `config_write` e `infra::resolve`):
+1. **Validazione vincolata da hash**: `workbench_validate` analizza l'insieme esatto di file modificati su 5 livelli (sintassi, schema, semantica estesa con verifica `targetPort`/riferimenti/quantità, tool CLI ufficiali opzionali in directory temporanea isolata, policy/segreti) e restituisce `validated_hash` (SHA-256 deterministico). `workbench_write` ricalcola l'hash e rifiuta il salvataggio se i contenuti differiscono da quelli validati.
+2. **Merge a 3 vie (BASE / LOCAL / GENERATED)**: ogni scrittura salva lo stato BASE in `.stratum/generated-base/`; alla rigenerazione, `merge3` separa l'intestazione `# stratum-hash:` dal corpo ed esegue un merge testuale per hunk di righe, sicuro anche per template Go di Helm non renderizzati (mai trattati come YAML puro).
+3. **Layout e cartelle esterne**: i workspace esistenti restano sul profilo `legacy`; i profili `simple`, `helm`, `kustomize`, `gitops`, `terraform`, `monorepo` e i template personalizzati (`stratum-layouts.json`) sono validati da `resolve_output_path` (blocco traversal, UNC, symlink, `.git`/`.stratum`/`.env`/`*.tfstate`). Le cartelle esterne richiedono selezione esplicita e audit.
+4. **Git in sola lettura**: `workbench_git_status` e `workbench_git_diff` usano solo sottocomandi `git` di lettura (`rev-parse`, `status`, `log`, `diff`) via `exec::run`; nessun commit, push o merge automatico.
+
+Conseguenze: i file scritti coincidono sempre con la bozza validata; le personalizzazioni locali sopravvivono agli aggiornamenti del modello senza falsi conflitti sull'intestazione hash; i workspace v1.x/v2.x restano pienamente compatibili.

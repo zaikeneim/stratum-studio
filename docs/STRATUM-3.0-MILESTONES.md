@@ -3,7 +3,7 @@
 Documento di progetto derivato dalla *Master Development Specification* «Stratum Studio 3.0 — Production Engineering Workbench» (di seguito **SPEC**, i riferimenti `§n` rimandano alle sue sezioni). Serve a qualunque agente o persona per riprendere il lavoro: dice cosa fare, in che ordine, con quali file, come verificarlo e quando una cosa si può dire finita.
 
 - Stato del piano: **attivo**. Ultimo aggiornamento: 2026-12-17.
-- Branch di lavoro corrente: `feature/architecture-canvas-ux` (M1 → 2.2.0).
+- Branch di lavoro corrente: `feature/configuration-workbench` (M2 → 2.3.0).
 - Versione pubblicata: **2.1.0** (`main`, commit `7a8bd39`).
 
 Regola d'oro: la SPEC è il requisito, questo documento è il piano. Se cambia la SPEC si aggiorna il piano; se il codice diverge dal piano si aggiorna lo stato qui, non si riscrive la storia.
@@ -127,7 +127,7 @@ Le release della SPEC (§35) sono rinumerate di una minor perché la 2.1.0 è gi
 | Milestone | Release SPEC | Versione alla chiusura | Branch | Dipende da | Stato |
 |---|---|---|---|---|---|
 | **M1** UX & Architecture Foundation | 2.1 | 2.2.0 | `feature/architecture-canvas-ux` | — | Done (WP-1.1–1.6; WP-1.7–1.9 in M1.1) |
-| **M2** Configuration Workbench | 2.2 | 2.3.0 | `feature/configuration-workbench` | M1 (WP-1.1) | Not started |
+| **M2** Configuration Workbench | 2.2 | 2.3.0 | `feature/configuration-workbench` | M1 (WP-1.1) | Done |
 | **M3** Technology Pack Foundation | 2.3 | 2.4.0 | `feature/technology-packs` | — | Not started |
 | **M4** Operational Knowledge | 2.4 | 2.5.0 | `feature/knowledge-center` | M3 | Not started |
 | **M5** Container & Delivery Engineering | 2.5 | 2.6.0 | `feature/docker-image-studio` | M2, M3 | Not started |
@@ -200,28 +200,31 @@ Chiusura M1 (v2.2.0): WP-1.1–1.6 **Done** e WP-1.4 completo; WP-1.7–1.9 dich
 
 ### M2 — Configuration Workbench
 
-**WP-2.1 · Anteprima modificabile con Monaco** — P0 — §12.3, §12.4 — Not started
-- Riusare `CodeEditor.tsx` in `ConfigStudio.tsx`: file tree, tab, modifiche non salvate, ripristino del generato, diff con il generato (Monaco diff editor), aggiunta/rimozione/rinomina file dell'insieme.
-- Accettazione: la validazione (WP-2.3) gira sul contenuto **modificato**; ciò che si salva è ciò che è stato validato (hash del contenuto validato confrontato al salvataggio, lato Rust).
+**WP-2.1 · Anteprima modificabile con Monaco** — P0 — §12.3, §12.4 — **Done**
+- Fatto: `CodeEditor.tsx` (esteso a Dockerfile/Shell/PowerShell/SQL/XML/INI) e `DiffEditor.tsx` integrati in `ConfigStudio.tsx`: file list, tab aperti con indicatore modifiche non salvate (`●`), ripristino generato, diff affiancato Monaco, aggiunta/rinomina/esclusione file, validazione sul contenuto **modificato** con blocco di scrittura in attesa di validazione fresca (`validationStale`) e verifica crittografica di `validated_hash` in `workbench::write_draft`.
+- Test: Rust `draft_validation_checks_edited_content_and_hash_guards_write`; Vitest `config.test.ts`; desktop `m2-workbench.spec.ts` (E2E-007).
 
-**WP-2.2 · Conflitti a tre versioni** — P0 — §12.5 — Not started
-- Estendere gli hash attuali (`config.rs`) a BASE (ultima generazione nota, salvata in `.stratum/`), LOCAL, GENERATED; diff affiancato, accetta locale/generato/entrambi, risoluzione manuale. Merge testuale per i template Helm (non YAML puro).
-- Test: golden file Rust per i casi *nessuna modifica*, *solo locale*, *solo generato*, *conflitto*.
+**WP-2.2 · Conflitti a tre versioni** — P0 — §12.5 — **Done**
+- Fatto: snapshot BASE salvati in `.stratum/generated-base/` (preservando le personalizzazioni locali), `workbench::merge3` line-level con separazione dell'intestazione `# stratum-hash:` (sicuro per YAML, Compose, Markdown e template Go di Helm non renderizzati), azioni UI *Accetta locale*, *Accetta generato*, *Applica merge 3-vie* e diff affiancato editabile in `DiffEditor.tsx`.
+- Test: golden test Rust `three_way_merge_golden_cases_including_helm_templates` (tutti i 5 casi + header hash); desktop `m2-workbench.spec.ts` (E2E-009) e `config.spec.ts`.
 
-**WP-2.3 · Validazione multilivello** — P0/P1 — §12.7 — Not started
-- Livelli 1–3 in Rust (parse, schema, semantica: selector, targetPort, riferimenti Secret/ConfigMap, quantità). Livello 4 con tool ufficiali solo se presenti (`doctor.rs`) e tramite `exec.rs`; `--dry-run=server` solo con contesto scelto esplicitamente. Ogni controllo dichiara *errore / warning / suggerimento / non eseguito*.
+**WP-2.3 · Validazione multilivello** — P0/P1 — §12.7 — **Done**
+- Fatto: Livelli 1–3 in Rust (`workbench::validate_draft`: sintassi YAML/JSON/Helm/Dockerfile, schema, semantica con `service-target-port`, riferimenti ConfigMap/Secret/PVC, `valid_k8s_quantity`); Livello 4 opt-in in directory temporanea isolata tramite `exec::run` (`helm lint`, `helm template`, `kubectl --dry-run=client`, `docker compose config`, più `--dry-run=server` solo con contesto scelto esplicitamente); Livello 5 policy/segreti (`secrets::scan`). Ogni controllo dichiara *Passato / Avviso / Errore / Non eseguito*.
+- Test: Rust `draft_validation_checks_edited_content_and_hash_guards_write`; desktop `m2-workbench.spec.ts` (E2E-008).
 
-**WP-2.4 · Layout di progetto e Layout Designer** — P1 — §13.1–13.3 — Not started
-- Profili Simple, Helm, Kustomize, GitOps, Terraform, Monorepo, Custom; `infrastructure/generated/<arch>/<target>` resta come profilo *legacy*. Variabili `${project}` ecc. Validazione dei path in Rust (`infra::resolve`: traversal, assoluti, symlink, junction, UNC).
-- Migrazione: workspace esistenti continuano a usare il profilo legacy finché la persona non sceglie altro.
+**WP-2.4 · Layout di progetto e Layout Designer** — P1 — §13.1–13.3 — **Done**
+- Fatto: profili `legacy` (predefinito per retro-compatibilità), `simple`, `helm`, `kustomize`, `gitops`, `terraform`, `monorepo` e `custom` con variabili `${project}`..`${release}`, template personalizzati salvabili in `stratum-layouts.json`, validazione rigorosa in `workbench::resolve_output_path` (traversal, UNC, drive, symlink, `.git`/`.stratum`/`.env`/`*.tfstate`).
+- Test: Rust `layout_expansion_and_path_validation_block_unsafe_targets`, `custom_layouts_and_workbench_preview_work_with_external_dir_and_divergences`; desktop `m2-workbench.spec.ts` (E2E-010).
 
-**WP-2.5 · Source of truth e divergenze** — P1 — §12.6 — Not started
-- Segnalare divergenze modello ↔ file; azioni *Keep architecture*, *Keep configuration*, *Reconcile manually*, *Import supported changes* (riuso di `modelimport.rs`). Nessun round-trip universale promesso.
+**WP-2.5 · Source of truth e divergenze** — P1 — §12.6 — **Done**
+- Fatto: `workbench::divergences` e tab *Divergenze & Git* in `ConfigStudio.tsx`: classificazione provenienza/stato per file, azioni *Mantieni architettura*, *Mantieni configurazione*, *Riconcilia* e *Importa modifiche supportate* tramite `modelimport::import` (senza promettere round-trip universale).
+- Test: Rust `custom_layouts_and_workbench_preview_work_with_external_dir_and_divergences`; desktop `m2-workbench.spec.ts` (E2E-010).
 
-**WP-2.6 · Repository esterni e Git (lettura)** — P2 — §13.4, §13.5 — Not started
-- Directory di output autorizzate fuori dal workspace; stato Git, diff, branch, storia in sola lettura. Commit/push solo su azione esplicita.
+**WP-2.6 · Repository esterni e Git (lettura)** — P2 — §13.4, §13.5 — **Done**
+- Fatto: cartelle di output esterne validate esplicitamente (`validate_external_dir`, audit in `audit/config-YYYY-MM.jsonl`); `workbench_git_status` e `workbench_git_diff` in sola lettura via `exec::run` (branch, file modificati, diff per file, ultimi 10 commit, messaggio di commit suggerito copiabile; nessun commit/push automatico).
+- Test: Rust `git_status_reads_real_repo_without_mutating`; desktop `m2-workbench.spec.ts` (E2E-010).
 
-Test di milestone: E2E-007, E2E-008, E2E-009, E2E-010 (§32.4).
+Test di milestone: E2E-007, E2E-008, E2E-009, E2E-010 (`tests/desktop/m2-workbench.spec.ts`, 3/3) + `config.spec.ts` (4/4).
 
 ### M3 — Technology Pack Foundation
 
@@ -382,8 +385,8 @@ Test di milestone: E2E-001, E2E-014, E2E-018, E2E-019, E2E-020 e intera §38 SPE
 | §11.6–11.10 | Gerarchie, livelli, semantica, legenda | P1 | WP-1.7, WP-1.8 | Not started / Partial |
 | §11.11 | Palette avanzata | P2 | WP-1.3 (drag&drop), WP-3.3 | Not started |
 | §11.12–11.13 | AS-IS/TO-BE, review | P1 | esistente; estensioni in WP-7.4 | Partial |
-| §12 | Configuration Workbench | P0/P1 | WP-2.1–2.3, WP-2.5 | Not started |
-| §13 | Project Explorer, layout, Git | P1/P2 | WP-2.4, WP-2.6 | Not started |
+| §12 | Configuration Workbench | P0/P1 | WP-2.1–2.3, WP-2.5 | Done |
+| §13 | Project Explorer, layout, Git | P1/P2 | WP-2.4, WP-2.6 | Done |
 | §14 | Docker Image Studio | P1 | WP-5.1–5.4, WP-5.6 | Not started |
 | §15 | Helm Studio | P1 | WP-5.5 | Not started |
 | §16 | Generazione dal modello | P1 | WP-5.4, WP-5.5, WP-2.3 | Partial (K8s/Helm/Compose base) |
@@ -416,7 +419,7 @@ Test di milestone: E2E-001, E2E-014, E2E-018, E2E-019, E2E-020 e intera §38 SPE
 | 004 | Invertire una relazione e verificare persistenza | M1 | `v21-relations-knowledge.spec.ts` |
 | 005 | Cancellare una relazione e ripristinarla con Undo | M1 | `v21-relations-knowledge.spec.ts` (undo su destinazione), `m1-canvas-nodes.spec.ts` (undo su nodo) |
 | 006 | Light ↔ Dark | M1 | `v20-release.spec.ts`, `m1-canvas-nodes.spec.ts`, `m1-ux-accessibility.spec.ts` |
-| 007–010 | Chart Helm, YAML modificato, rigenerazione, layout | M2 | — |
+| 007–010 | Chart Helm, YAML modificato, rigenerazione, layout | M2 | `m2-workbench.spec.ts`, `config.spec.ts` |
 | 011–013 | Dockerfile, build, associazione | M5 | — |
 | 014 | Laboratorio Observability | M8 | — |
 | 015–016 | HTTP 503, incidente e post-mortem | M6 | — |
@@ -435,4 +438,5 @@ Aggiungere una riga a ogni chiusura di WP o milestone. Evidenze verificabili (co
 |---|---|---|---|
 | 2026-12-17 | v2.1.0 — Academy e glossario integrati, editing relazioni | Pubblicato su `main` | `7a8bd39`; suite desktop 63/63, cargo 133, Vitest 76 |
 | 2026-12-17 | WP-1.1, WP-1.2 (parz.), WP-1.3 (parz.), WP-1.5 (parz.) | In branch `feature/architecture-canvas-ux` | Vitest 78; suite desktop 66/66 (prima delle icone); `m1-canvas-nodes.spec.ts` 3/3 con le icone |
-| 2026-12-17 | **M1 chiuso (v2.2.0)** — WP-1.1..WP-1.6 Done; WP-1.7..WP-1.9 → M1.1 | Committato su `feature/architecture-canvas-ux` | `tsc` 0, Vitest 84/84, `clippy -D warnings` 0, `cargo test --lib` 134/134, suite desktop 69/69 (`docs/VERIFICATION-v2.2.0.md`) |
+| 2026-12-17 | **M1 chiuso (v2.2.0)** — WP-1.1..WP-1.6 Done; WP-1.7..WP-1.9 → M1.1 | Committato su `feature/architecture-canvas-ux` | `090575f`; `tsc` 0, Vitest 84/84, `clippy -D warnings` 0, `cargo test --lib` 134/134, suite desktop 69/69 (`docs/VERIFICATION-v2.2.0.md`) |
+| 2026-12-17 | **M2 chiuso (v2.3.0)** — WP-2.1..WP-2.6 Done | Committato su `feature/configuration-workbench` | `tsc` 0, Vitest 85/85, `clippy -D warnings` 0, `cargo test --lib` 139/139, suite desktop 72/72 (`docs/VERIFICATION-v2.3.0.md`) |

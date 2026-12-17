@@ -25,9 +25,10 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | | Parametri dall'inventario | **sì (v1.1)** | |
 | | Export Bash/PowerShell/Markdown | **sì (v1.1)** | |
 | | Esecuzione | no | per scelta (AD-003) |
-| Configuration Studio | Editor Monaco, lint K8s, render Helm, grafo Terraform | sì | |
-| | Generazione dal modello: Kubernetes, Helm, Compose | **sì (v1.5)**: deterministica, senza segreti, valori ipotizzati elencati, conflitti con modifiche manuali | Terraform HCL, Dockerfile, Prometheus/OpenTelemetry/RabbitMQ; database su Kubernetes (operator) |
-| | Validazione statica | **sì (v1.5)**: lint K8s, render Helm in-process, lint Compose, `docker compose config` | kubeconform, helm lint, policy engine non integrati |
+| Configuration Studio | Editor Monaco (multi-linguaggio) + Diff Editor affiancato, lint K8s, render Helm, grafo Terraform | **sì (v2.3)** | modificabile prima del salvataggio, tab, aggiunta/rinomina/esclusione/ripristino file, validazione vincolata da `validated_hash` |
+| | Generazione dal modello: Kubernetes, Helm, Compose | **sì (v2.3)**: deterministica, senza segreti, valori ipotizzati elencati, merge a 3 vie (BASE/LOCAL/GENERATED) anche per template Go Helm | Terraform HCL, Dockerfile, Prometheus/OpenTelemetry/RabbitMQ; database su Kubernetes (operator) |
+| | Validazione multilivello (L1–L5) | **sì (v2.3)**: sintassi, schema, semantica (`targetPort`, riferimenti, quantità), tool CLI ufficiali su richiesta (`helm lint/template`, `kubectl --dry-run=client/server`, `docker compose config`), policy/segreti | `kubeconform` e policy engine esterni opzionali in milestone successive |
+| | Layout di progetto, Layout Designer, output esterno, Source of Truth e Git (sola lettura) | **sì (v2.3)** | profili `legacy/simple/helm/kustomize/gitops/terraform/monorepo/custom`, variabili `${project}`…, template salvabili, cartelle esterne autorizzate, riconciliazione divergenze e Git sola lettura (`status/diff/log`) |
 | Backup & DR | Backup workspace | sì | |
 | Backup & DR | Strategy Designer e confronto (v1.4) | sì: PostgreSQL e MongoDB, 6 metodi, valutazione 3-2-1, RPO/RTO, storage, stato di verifica | Kubernetes, RabbitMQ, Redis, Terraform, S3/Glacier; costi calcolati |
 | Backup & DR | Backup Validation Lab (v1.4) | sì, eseguito su container: pg_dump, pg_basebackup + WAL (PITR), mongodump --oplog; report BVR | snapshot gestiti (RDS, Atlas), snapshot di filesystem, sharded cluster, restore in ambiente differente |

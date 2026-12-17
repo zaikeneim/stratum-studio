@@ -87,3 +87,192 @@ export function lineDiff(current: string, generated: string): { removed: string[
   }
   return { removed, added };
 }
+
+// ------------------------------------------------------------------ M2 Configuration Workbench types & helpers
+
+export type MergeStatus = "no-change" | "local-only" | "generated-only" | "clean-merge" | "conflict";
+
+export interface LayoutSpec {
+  id: string;
+  label: string;
+  description: string;
+  dir_pattern: string;
+  builtin: boolean;
+  mappings: Record<string, string>;
+}
+
+export interface DraftFile {
+  path: string;
+  text: string;
+}
+
+export interface ToolCheck {
+  level: number;
+  tool: string;
+  command: string;
+  status: "passed" | "warning" | "error" | "not-executed";
+  message: string;
+}
+
+export interface ValidationResult {
+  validated_hash: string;
+  findings: Lint[];
+  checks: ToolCheck[];
+  blocked: boolean;
+}
+
+export interface WorkbenchFile {
+  path: string;
+  text: string;
+  status: FileStatus;
+  merge_status: MergeStatus;
+  conflicts: number;
+  current?: string;
+  base?: string;
+  merged?: string;
+}
+
+export interface WorkbenchPreview {
+  target: ConfigTarget;
+  layout_id: string;
+  dir: string;
+  files: WorkbenchFile[];
+  orphans: string[];
+  unknowns: string[];
+  prerequisites: string[];
+  skipped: [string, string][];
+  validation: ValidationResult;
+}
+
+export interface WriteDraftResult {
+  written: string[];
+  skipped_conflicts: string[];
+  dir: string;
+  external: boolean;
+}
+
+export interface DivergenceItem {
+  path: string;
+  state: "in-sync" | "model-ahead" | "local-customized" | "conflict" | "clean-merge" | "not-written";
+  provenance: string;
+  summary: string;
+}
+
+export interface DivergenceReport {
+  dir: string;
+  items: DivergenceItem[];
+  can_import: boolean;
+  import_kind?: ImportKind;
+  import_path?: string;
+  roundtrip_note: string;
+}
+
+export interface GitFileStatus {
+  code: string;
+  path: string;
+}
+
+export interface GitCommit {
+  short_hash: string;
+  date: string;
+  subject: string;
+}
+
+export interface GitInfo {
+  git_available: boolean;
+  is_repo: boolean;
+  root: string;
+  branch: string;
+  files: GitFileStatus[];
+  commits: GitCommit[];
+  suggested_commit_message: string;
+}
+
+export const LAYOUT_VARIABLES = [
+  "${project}",
+  "${application}",
+  "${technology}",
+  "${environment}",
+  "${namespace}",
+  "${architecture}",
+  "${release}",
+] as const;
+
+export const MERGE_STATUS_LABEL: Record<MergeStatus, string> = {
+  "no-change": "Allineato",
+  "local-only": "Solo modifiche locali",
+  "generated-only": "Aggiornamento dal modello",
+  "clean-merge": "Unione 3-vie pulita",
+  conflict: "Conflitto 3-vie",
+};
+
+export const DIVERGENCE_LABEL: Record<DivergenceItem["state"], string> = {
+  "in-sync": "Allineato",
+  "model-ahead": "Modello aggiornato",
+  "local-customized": "Personalizzato su disco",
+  "clean-merge": "Unione 3-vie pronta",
+  conflict: "Conflitto",
+  "not-written": "Non ancora scritto",
+};
+
+/** Maps a configuration file path to a registered Monaco language id. */
+export function languageForConfigPath(path: string): string {
+  const name = path.split("/").pop()?.toLowerCase() ?? "";
+  if (name === "dockerfile" || name.startsWith("dockerfile.")) return "dockerfile";
+  const ext = name.includes(".") ? name.split(".").pop() ?? "" : "";
+  if (ext === "yaml" || ext === "yml" || ext === "tpl") return "yaml";
+  if (ext === "json") return "json";
+  if (ext === "tf" || ext === "hcl") return "hcl";
+  if (ext === "md") return "markdown";
+  if (ext === "sh") return "shell";
+  if (ext === "ps1") return "powershell";
+  if (ext === "sql") return "sql";
+  if (ext === "xml") return "xml";
+  if (ext === "toml" || ext === "properties" || ext === "ini") return "ini";
+  return "plaintext";
+}
+
+/** Counts files that a workbench write would actually create or update (including user edits and custom files). */
+export function workbenchToWrite(
+  files: WorkbenchFile[],
+  edits: Record<string, string>,
+  excluded: Set<string>,
+  extraFiles: DraftFile[],
+  overwrite: string[],
+): DraftFile[] {
+  const out: DraftFile[] = [];
+  for (const f of files) {
+    if (excluded.has(f.path)) continue;
+    const text = edits[f.path] ?? f.text;
+    const edited = edits[f.path] !== undefined && edits[f.path] !== f.text;
+    const willWrite =
+      f.status === "new" ||
+      f.status === "update" ||
+      (f.status === "conflict" && overwrite.includes(f.path)) ||
+      (edited && (f.status !== "conflict" || overwrite.includes(f.path)));
+    if (willWrite) out.push({ path: f.path, text });
+  }
+  for (const extra of extraFiles) {
+    if (!excluded.has(extra.path)) out.push(extra);
+  }
+  return out;
+}
+
+/** Builds the complete active draft set validated by `workbench_validate` and written by `workbench_write`. */
+export function activeDraftFiles(
+  files: WorkbenchFile[],
+  edits: Record<string, string>,
+  excluded: Set<string>,
+  extraFiles: DraftFile[],
+  renames: Record<string, string>,
+): DraftFile[] {
+  const out: DraftFile[] = [];
+  for (const f of files) {
+    if (excluded.has(f.path)) continue;
+    out.push({ path: renames[f.path] ?? f.path, text: edits[f.path] ?? f.text });
+  }
+  for (const extra of extraFiles) {
+    if (!excluded.has(extra.path)) out.push(extra);
+  }
+  return out;
+}
