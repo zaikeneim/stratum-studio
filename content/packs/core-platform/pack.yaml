@@ -1,0 +1,45 @@
+apiVersion: stratum.io/v1
+kind: TechnologyPack
+metadata:
+  id: core-platform
+  name: Stratum Core Engineering
+  description: Percorso Production Engineer (20 moduli), runtime applicativi, osservabilità, sicurezza, SRE, incident response e governance.
+  category: platform-and-reliability
+  packVersion: 1.0.0
+  schemaVersion: 1
+  minStratumVersion: 2.4.0
+  contentVersion: 1.0.0
+  author: Stratum Studio
+  license: Proprietary
+  validationStatus: documentation-verified
+  defaultActive: true
+spec:
+  documentation:
+    homepage: https://sre.google/
+    official: https://sre.google/sre-book/table-of-contents/
+    sections:
+      - {title: OpenTelemetry Documentation, url: https://opentelemetry.io/docs/}
+      - {title: Prometheus Documentation, url: https://prometheus.io/docs/introduction/overview/}
+  supportedVersions: []
+  capabilities:
+    architecture: true
+    academy: true
+    glossary: true
+    commands: false
+    runbooks: true
+    troubleshooting: true
+    incidents: true
+    docker: false
+    kubernetes: false
+    helm: false
+    observability: true
+    backup: true
+    disasterRecovery: true
+    labs: false
+  integrations: [kubernetes, docker, helm, postgresql, mongodb, aws, terraform, rabbitmq, redis, linux, rancher, keycloak]
+  dependencies: []
+  content:
+    components: components/
+    academy: academy/
+    glossary: glossary/
+    runbooks: runbooks/

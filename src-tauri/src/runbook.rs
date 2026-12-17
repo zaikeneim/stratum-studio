@@ -3,13 +3,9 @@
 
 use crate::doc::{self, Doc};
 use crate::export::Cover;
-use include_dir::{include_dir, Dir};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
-use std::sync::LazyLock;
-
-static LIBRARY_FILES: Dir = include_dir!("$CARGO_MANIFEST_DIR/../content/library");
 
 pub const RUNBOOK_TYPES: &[&str] = &["universal", "project", "component", "incident"];
 pub const APPROVALS: &[&str] = &["draft", "under-review", "approved", "validated", "outdated", "archived"];
@@ -47,7 +43,7 @@ pub fn validate_tree(tree: &Value) -> Vec<String> {
             e.push(format!("decision_tree: id di passo non valido o duplicato: {id}"));
         }
     }
-    let commands: HashSet<&str> = crate::commands::catalog().map(|c| c.iter().flat_map(|t| &t.commands).map(|t| t.id.as_str()).collect()).unwrap_or_default();
+    let commands: HashSet<&str> = crate::packs::all_bundled_commands().map(|c| c.iter().flat_map(|t| &t.commands).map(|t| t.id.as_str()).collect()).unwrap_or_default();
     let mut edges: HashMap<&str, Vec<&str>> = HashMap::new();
     for n in nodes {
         let id = n["id"].as_str().unwrap_or_default();
@@ -155,30 +151,7 @@ pub fn tree_markdown(tree: &Value) -> String {
 
 // ------------------------------------------------------------------ library
 
-static LIBRARY: LazyLock<Result<Vec<Doc>, String>> = LazyLock::new(load_library);
-
-fn load_library() -> Result<Vec<Doc>, String> {
-    let mut docs = vec![];
-    let mut stack = vec![&LIBRARY_FILES];
-    while let Some(dir) = stack.pop() {
-        stack.extend(dir.dirs());
-        for f in dir.files().filter(|f| f.path().extension().is_some_and(|e| e == "md")) {
-            let path = format!("library/{}", f.path().display()).replace('\\', "/");
-            let text = f.contents_utf8().ok_or_else(|| format!("{path}: non UTF-8"))?;
-            let mut d = doc::parse(&path, text).map_err(|e| format!("{path}: {}", e.join("; ")))?;
-            d.revision = doc::revision(text);
-            check_library_doc(&d).map_err(|e| format!("{path}: {e}"))?;
-            docs.push(d);
-        }
-    }
-    docs.sort_by(|a, b| a.id.cmp(&b.id));
-    if let Some(w) = docs.windows(2).find(|w| w[0].id == w[1].id) {
-        return Err(format!("id duplicato nella libreria: {}", w[0].id));
-    }
-    Ok(docs)
-}
-
-fn check_library_doc(d: &Doc) -> Result<(), String> {
+pub(crate) fn check_library_doc(d: &Doc) -> Result<(), String> {
     let m = &d.meta;
     if m["runbook_type"] != "universal" || !doc::is_library_id(&d.id) {
         return Err("la libreria contiene solo runbook universal con id UNI-<DOMINIO>-<NNN>".into());
@@ -201,17 +174,26 @@ fn check_library_doc(d: &Doc) -> Result<(), String> {
 }
 
 pub fn library() -> Result<&'static [Doc], String> {
-    LIBRARY.as_deref().map_err(Clone::clone)
+    crate::packs::default_bundled_runbooks()
 }
 
 pub fn library_get(id: &str) -> Result<&'static Doc, String> {
-    library()?.iter().find(|d| d.id == id).ok_or_else(|| format!("runbook di libreria sconosciuto: {id}"))
+    crate::packs::all_bundled_runbooks()?
+        .iter()
+        .find(|d| d.id == id)
+        .ok_or_else(|| format!("runbook di libreria sconosciuto: {id}"))
 }
 
 /// Copies a universal runbook into the workspace as a project runbook the user owns.
 /// The library copy is never touched; `derived_from` records the version adopted.
+#[cfg(test)]
 pub fn adopt(root: &std::path::Path, index: &crate::index::Index, id: &str, today: &str) -> Result<Doc, Vec<String>> {
     let lib = library_get(id).map_err(|e| vec![e])?;
+    adopt_doc(root, index, lib, today)
+}
+
+pub(crate) fn adopt_doc(root: &std::path::Path, index: &crate::index::Index, lib: &Doc, today: &str) -> Result<Doc, Vec<String>> {
+    let id = lib.id.as_str();
     let domain = id.split('-').nth(1).unwrap_or("GEN");
     let taken = |n: u32| index.get(&format!("RUN-{domain}-{n:03}")).ok().flatten().is_some();
     let start: u32 = id.rsplit('-').next().and_then(|n| n.parse().ok()).unwrap_or(1);

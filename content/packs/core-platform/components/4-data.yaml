@@ -1,0 +1,6 @@
+category: data
+title: Data & Messaging
+version: 1
+components:
+  - {id: object-storage, title: Object Storage, element_type: container, asset_type: storage, technology: Object Storage,
+     properties: [{key: versioning, label: Versioning, type: bool}, {key: object_lock, label: Object lock (immutabilità), type: bool}, {key: replication, label: Replica tra region, type: bool}]}

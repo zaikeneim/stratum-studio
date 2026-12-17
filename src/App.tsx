@@ -21,6 +21,7 @@ import { EnvironmentDoctor } from "./components/EnvironmentDoctor";
 import { ExportBuilder } from "./components/ExportBuilder";
 import { MigrationStudio } from "./components/MigrationStudio";
 import { ObservabilityStudio } from "./components/ObservabilityStudio";
+import { TechnologyCatalog } from "./components/TechnologyCatalog";
 import { areaInfo, Sidebar, type Area } from "./components/Sidebar";
 import { Breadcrumb, ResizeHandle } from "./components/Ui";
 import { Welcome } from "./components/Welcome";
@@ -195,6 +196,16 @@ export default function App() {
             <span className="break-all">{notice}</span>
             <button onClick={() => setNotice(null)} aria-label="Chiudi avviso">✕</button>
           </div>
+        )}
+        {area === "packs" && (
+          <TechnologyCatalog
+            selected={selected}
+            onSelect={setSelected}
+            onOpen={openDoc}
+            onStatus={setStatus}
+            onNavigateArea={(a, id) => go(a, id ?? null)}
+            refresh={status}
+          />
         )}
         {area === "academy" && <Academy {...props} />}
         {area === "glossary" && <Glossary {...props} />}

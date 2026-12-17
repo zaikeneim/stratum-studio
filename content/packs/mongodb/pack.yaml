@@ -1,0 +1,46 @@
+apiVersion: stratum.io/v1
+kind: TechnologyPack
+metadata:
+  id: mongodb
+  name: MongoDB
+  description: Database documentale, Replica Set, oplog, sharding, quorum e backup/restore.
+  category: databases
+  packVersion: 1.0.0
+  schemaVersion: 1
+  minStratumVersion: 2.4.0
+  contentVersion: 1.0.0
+  author: Stratum Studio
+  license: Proprietary
+  validationStatus: lab-validated
+  defaultActive: true
+spec:
+  documentation:
+    homepage: https://www.mongodb.com/
+    official: https://www.mongodb.com/docs/manual/
+    sections:
+      - {title: Replication, url: https://www.mongodb.com/docs/manual/replication/}
+      - {title: Sharding, url: https://www.mongodb.com/docs/manual/sharding/}
+      - {title: Backup and Restore, url: https://www.mongodb.com/docs/manual/core/backups/}
+  supportedVersions: []
+  capabilities:
+    architecture: true
+    academy: false
+    glossary: true
+    commands: true
+    runbooks: true
+    troubleshooting: true
+    incidents: false
+    docker: false
+    kubernetes: false
+    helm: false
+    observability: false
+    backup: true
+    disasterRecovery: true
+    labs: false
+  integrations: [kubernetes, aws]
+  dependencies: []
+  content:
+    components: components/
+    commands: commands/
+    glossary: glossary/
+    runbooks: runbooks/

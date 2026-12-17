@@ -1,0 +1,9 @@
+category: platform
+title: Platform Engineering
+version: 1
+components:
+  - {id: jenkins, title: Jenkins, element_type: container, asset_type: pipeline, technology: Jenkins}
+  - {id: github-actions, title: GitHub Actions, element_type: container, asset_type: pipeline, technology: GitHub Actions}
+  - {id: gitlab-ci, title: GitLab CI, element_type: container, asset_type: pipeline, technology: GitLab CI}
+  - {id: sonarqube, title: SonarQube, element_type: container, asset_type: pipeline, technology: SonarQube,
+     properties: [{key: quality_gate, label: Quality Gate, type: text}]}

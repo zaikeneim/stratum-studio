@@ -21,6 +21,7 @@ mod infra;
 mod k8s;
 mod connectors;
 mod diagram;
+mod packs;
 mod palette;
 mod runbook;
 mod discovery;
@@ -167,10 +168,15 @@ async fn workspace_restore(app: AppHandle, state: State<'_, AppState>, archive: 
     Ok((report, status))
 }
 
-/// Command Studio catalog (SPEC §4.12): bundled, read-only.
+/// Command Studio catalog (SPEC §4.12, AD-025): active Technology Packs for the open workspace
+/// (or default bundled packs if no workspace is open).
 #[tauri::command]
-fn commands_catalog() -> Result<&'static [commands::Tech], String> {
-    commands::catalog()
+fn commands_catalog(state: State<AppState>) -> Result<Vec<commands::Tech>, String> {
+    let guard = state.0.lock().map_err(|_| "stato interno non disponibile")?;
+    match guard.as_ref() {
+        Some(ws) => packs::active_commands(&ws.root, &ws.manifest),
+        None => Ok(commands::catalog()?.to_vec()),
+    }
 }
 
 /// Parameters known from an inventory asset, with their origin.
@@ -183,14 +189,21 @@ fn commands_params(state: State<AppState>, asset_id: String) -> Result<commands:
 }
 
 #[tauri::command]
-fn commands_render(ids: Vec<String>, params: std::collections::BTreeMap<String, String>) -> Result<Vec<commands::Rendered>, String> {
-    ids.iter().map(|id| commands::render(id, &params)).collect()
+fn commands_render(state: State<AppState>, ids: Vec<String>, params: std::collections::BTreeMap<String, String>) -> Result<Vec<commands::Rendered>, String> {
+    let guard = state.0.lock().map_err(|_| "stato interno non disponibile")?;
+    let techs = match guard.as_ref() {
+        Some(ws) => packs::all_workspace_commands(&ws.root, &ws.manifest)?,
+        None => packs::all_bundled_commands()?.to_vec(),
+    };
+    ids.iter().map(|id| commands::render_from(&techs, id, &params)).collect()
 }
 
 /// Writes the selected commands as a Bash or PowerShell script or a Markdown document. Never runs them.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn commands_export(
     app: AppHandle,
+    state: State<AppState>,
     path: String,
     format: commands::ScriptFormat,
     ids: Vec<String>,
@@ -205,7 +218,14 @@ fn commands_export(
     let version = app.package_info().version.to_string();
     let now = exec::utc_now().1;
     let req = commands::ScriptRequest { ids: &ids, params: &params, title: &title, environments: &environments, generated_at: &now, app_version: &version };
-    edit::write_atomic(Path::new(&path), &commands::script(format, &req)?)
+    let techs = {
+        let guard = state.0.lock().map_err(|_| "stato interno non disponibile")?;
+        match guard.as_ref() {
+            Some(ws) => packs::all_workspace_commands(&ws.root, &ws.manifest)?,
+            None => packs::all_bundled_commands()?.to_vec(),
+        }
+    };
+    edit::write_atomic(Path::new(&path), &commands::script_from(&techs, format, &req)?)
 }
 
 #[tauri::command]
@@ -213,11 +233,11 @@ fn doc_list(state: State<AppState>, kind: String) -> Result<Vec<index::Summary>,
     with_ws(&state, |ws| ws.index.list(&kind))
 }
 
-/// A workspace document or, for `UNI-` ids not adopted under the same id, the bundled library copy.
-fn find_doc(index: &index::Index, id: &str) -> Result<Option<doc::Doc>, String> {
-    match index.get(id)? {
+/// A workspace document or, for `UNI-` ids not adopted under the same id, the pack library copy.
+fn find_doc(ws: &Workspace, id: &str) -> Result<Option<doc::Doc>, String> {
+    match ws.index.get(id)? {
         Some(d) => Ok(Some(d)),
-        None if doc::is_library_id(id) => Ok(runbook::library_get(id).ok().cloned()),
+        None if doc::is_library_id(id) => packs::find_runbook(&ws.root, &ws.manifest, id),
         None => Ok(None),
     }
 }
@@ -235,15 +255,20 @@ fn progress_set(state: State<AppState>, lesson: String, status: String, evidence
 
 #[tauri::command]
 fn doc_get(state: State<AppState>, id: String) -> Result<doc::Doc, String> {
-    with_ws(&state, |ws| find_doc(&ws.index, &id)?.ok_or_else(|| format!("documento non trovato: {id}")))
+    with_ws(&state, |ws| find_doc(ws, &id)?.ok_or_else(|| format!("documento non trovato: {id}")))
 }
 
-/// The bundled Universal Runbook Library: read-only, available offline in every workspace.
+/// Universal Runbook Library from active Technology Packs: read-only, available offline.
 #[tauri::command]
-fn library_list() -> Result<Vec<index::Summary>, String> {
-    Ok(runbook::library()?
-        .iter()
-        .map(|d| index::Summary { id: d.id.clone(), kind: d.kind.clone(), title: d.title.clone(), path: d.path.clone(), meta: d.meta.clone() })
+fn library_list(state: State<AppState>) -> Result<Vec<index::Summary>, String> {
+    let guard = state.0.lock().map_err(|_| "stato interno non disponibile")?;
+    let docs = match guard.as_ref() {
+        Some(ws) => packs::active_runbooks(&ws.root, &ws.manifest)?,
+        None => runbook::library()?.to_vec(),
+    };
+    Ok(docs
+        .into_iter()
+        .map(|d| index::Summary { id: d.id, kind: d.kind, title: d.title, path: d.path, meta: d.meta })
         .collect())
 }
 
@@ -251,7 +276,11 @@ fn library_list() -> Result<Vec<index::Summary>, String> {
 #[tauri::command]
 fn library_adopt(app: AppHandle, state: State<AppState>, id: String, today: String) -> Result<(String, Status), Vec<String>> {
     let root = with_ws(&state, |ws| Ok(ws.root.clone())).map_err(|e| vec![e])?;
-    let saved = with_ws(&state, |ws| Ok(runbook::adopt(&root, &ws.index, &id, &today))).map_err(|e| vec![e])??;
+    let saved = with_ws(&state, |ws| {
+        let lib_doc = packs::find_runbook(&ws.root, &ws.manifest, &id)?
+            .ok_or_else(|| format!("runbook di libreria sconosciuto: {id}"))?;
+        Ok(runbook::adopt_doc(&root, &ws.index, &lib_doc, &today))
+    }).map_err(|e| vec![e])??;
     let status = load(&app, &state, &root).map_err(|e| vec![e])?;
     Ok((saved.id, status))
 }
@@ -338,10 +367,14 @@ fn architecture_compare(state: State<AppState>, id: String) -> Result<architectu
     with_ws(&state, |ws| architecture::compare(&ws.index, &id))
 }
 
-/// Component palette for the architecture editor (bundled, read-only).
+/// Component palette for the architecture editor (active Technology Packs for the open workspace).
 #[tauri::command]
-fn palette_list() -> Result<&'static [palette::Category], String> {
-    palette::palette()
+fn palette_list(state: State<AppState>) -> Result<Vec<palette::Category>, String> {
+    let guard = state.0.lock().map_err(|_| "stato interno non disponibile")?;
+    match guard.as_ref() {
+        Some(ws) => packs::active_palette(&ws.root, &ws.manifest),
+        None => Ok(palette::palette()?.to_vec()),
+    }
 }
 
 /// Freezes an AS-IS into an immutable snapshot document.
@@ -427,7 +460,7 @@ async fn runbook_export(app: AppHandle, state: State<'_, AppState>, request: Exp
             .ids
             .iter()
             .filter(|id| seen.insert(id.as_str()))
-            .map(|id| find_doc(&ws.index, id)?.ok_or_else(|| format!("documento non trovato: {id}")))
+            .map(|id| find_doc(ws, id)?.ok_or_else(|| format!("documento non trovato: {id}")))
             .collect::<Result<Vec<_>, _>>()
     })?;
     if docs.iter().any(|d| d.kind != "procedure") {
@@ -632,13 +665,21 @@ async fn infra_analyze(state: State<'_, AppState>, path: String, overrides: std:
 }
 
 #[tauri::command]
-fn infra_templates() -> Vec<infra::TemplateInfo> {
-    infra::templates()
+fn infra_templates(state: State<AppState>) -> Result<Vec<infra::TemplateInfo>, String> {
+    let guard = state.0.lock().map_err(|_| "stato interno non disponibile")?;
+    match guard.as_ref() {
+        Some(ws) => packs::active_templates(&ws.root, &ws.manifest),
+        None => Ok(infra::templates()),
+    }
 }
 
 #[tauri::command]
 fn infra_template_create(state: State<AppState>, id: String, name: String) -> Result<Vec<String>, String> {
-    infra::create_from_template(&root_of(&state)?, &id, &name)
+    with_ws(&state, |ws| {
+        let (info, files) = packs::find_template_files(&ws.root, &ws.manifest, &id)?
+            .ok_or_else(|| "template sconosciuto".to_string())?;
+        infra::create_from_template_files(&ws.root, &info, &files, &name)
+    })
 }
 
 /// One lab operation at a time: they share the cluster.
@@ -661,8 +702,12 @@ async fn lab_task<T: Send + 'static>(app: AppHandle, state: State<'_, AppState>,
 }
 
 #[tauri::command]
-fn lab_list() -> Vec<lab::Lab> {
-    lab::labs()
+fn lab_list(state: State<AppState>) -> Result<Vec<lab::Lab>, String> {
+    let guard = state.0.lock().map_err(|_| "stato interno non disponibile")?;
+    match guard.as_ref() {
+        Some(ws) => packs::active_labs(&ws.root, &ws.manifest),
+        None => Ok(lab::labs()),
+    }
 }
 
 #[tauri::command]
@@ -1025,6 +1070,73 @@ fn discovery_snapshot(state: State<AppState>, id: String) -> Result<Option<serde
     discovery::snapshot(&root_of(&state)?, &id)
 }
 
+// ------------------------------------------------------------------ Technology Packs (AD-025)
+
+#[tauri::command]
+fn packs_catalog(state: State<AppState>) -> Result<packs::CatalogResponse, String> {
+    with_ws(&state, |ws| packs::catalog_list(&ws.root, &ws.manifest))
+}
+
+#[tauri::command]
+fn packs_preview(state: State<AppState>, id: String) -> Result<packs::PackDetail, String> {
+    with_ws(&state, |ws| packs::pack_preview(&ws.root, &ws.manifest, &id))
+}
+
+#[tauri::command]
+fn packs_dashboard(state: State<AppState>, id: String) -> Result<packs::TechnologyDashboard, String> {
+    with_ws(&state, |ws| packs::pack_dashboard(ws, &id))
+}
+
+#[tauri::command]
+fn packs_set_active(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+    active: bool,
+    with_dependencies: bool,
+) -> Result<(Vec<String>, Status), String> {
+    let (root, manifest) = with_ws(&state, |ws| Ok((ws.root.clone(), ws.manifest.clone())))?;
+    let next = packs::set_active(&root, &manifest, &id, active, with_dependencies)?;
+    let status = load(&app, &state, &root)?;
+    Ok((next, status))
+}
+
+#[tauri::command]
+fn packs_import(app: AppHandle, state: State<AppState>, path: String) -> Result<(packs::PackSummary, Status), String> {
+    let (root, manifest) = with_ws(&state, |ws| Ok((ws.root.clone(), ws.manifest.clone())))?;
+    let summary = packs::import_pack(&root, &manifest, &path)?;
+    let status = load(&app, &state, &root)?;
+    Ok((summary, status))
+}
+
+#[tauri::command]
+fn packs_export(state: State<AppState>, id: String, path: String) -> Result<packs::ExportPackResult, String> {
+    with_ws(&state, |ws| packs::export_pack(&ws.root, &ws.manifest, &id, &path))
+}
+
+#[tauri::command]
+fn packs_rollback(app: AppHandle, state: State<AppState>, id: String, snapshot_id: String) -> Result<(packs::PackSummary, Status), String> {
+    let (root, manifest) = with_ws(&state, |ws| Ok((ws.root.clone(), ws.manifest.clone())))?;
+    let summary = packs::rollback_pack(&root, &manifest, &id, &snapshot_id)?;
+    let status = load(&app, &state, &root)?;
+    Ok((summary, status))
+}
+
+#[tauri::command]
+fn packs_remove_workspace(app: AppHandle, state: State<AppState>, id: String) -> Result<Status, String> {
+    let (root, manifest) = with_ws(&state, |ws| Ok((ws.root.clone(), ws.manifest.clone())))?;
+    packs::remove_workspace_pack(&root, &manifest, &id)?;
+    load(&app, &state, &root)
+}
+
+#[tauri::command]
+fn packs_create(app: AppHandle, state: State<AppState>, request: packs::PackBuilderRequest) -> Result<(packs::PackSummary, Status), String> {
+    let (root, manifest) = with_ws(&state, |ws| Ok((ws.root.clone(), ws.manifest.clone())))?;
+    let summary = packs::create_pack(&root, &manifest, request)?;
+    let status = load(&app, &state, &root)?;
+    Ok((summary, status))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 /// Panics go to `crash.log` in the app's log folder (time, place, message: no workspace content),
 /// then to the default handler.
@@ -1134,7 +1246,16 @@ pub fn run() {
             discovery_connection_delete,
             discovery_contexts,
             discovery_run,
-            discovery_snapshot
+            discovery_snapshot,
+            packs_catalog,
+            packs_preview,
+            packs_dashboard,
+            packs_set_active,
+            packs_import,
+            packs_export,
+            packs_rollback,
+            packs_remove_workspace,
+            packs_create
         ])
         .run(tauri::generate_context!())
         .expect("error while running Stratum Studio");

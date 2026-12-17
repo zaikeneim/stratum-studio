@@ -1,0 +1,43 @@
+apiVersion: stratum.io/v1
+kind: TechnologyPack
+metadata:
+  id: rancher
+  name: Rancher & Fleet
+  description: Gestione multi-cluster Kubernetes e distribuzione GitOps con Rancher Fleet.
+  category: containers-and-orchestration
+  packVersion: 1.0.0
+  schemaVersion: 1
+  minStratumVersion: 2.4.0
+  contentVersion: 1.0.0
+  author: Stratum Studio
+  license: Proprietary
+  validationStatus: documentation-verified
+  defaultActive: true
+spec:
+  documentation:
+    homepage: https://www.rancher.com/
+    official: https://ranchermanager.docs.rancher.com/
+    sections:
+      - {title: Fleet Documentation, url: https://fleet.rancher.io/}
+  supportedVersions: []
+  capabilities:
+    architecture: true
+    academy: true
+    glossary: false
+    commands: false
+    runbooks: false
+    troubleshooting: false
+    incidents: false
+    docker: false
+    kubernetes: true
+    helm: true
+    observability: false
+    backup: false
+    disasterRecovery: false
+    labs: false
+  integrations: [kubernetes, helm]
+  dependencies: [kubernetes]
+  content:
+    components: components/
+    academy: academy/
+    templates: templates/

@@ -3,7 +3,6 @@
 //! nothing contacts a cluster or a cloud (Design mode, SPEC §3).
 
 use crate::{doc, edit, helm, k8s, secrets, terraform, workspace::io_err};
-use include_dir::{include_dir, Dir};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -12,8 +11,6 @@ use std::path::{Component, Path, PathBuf};
 pub const ROOT: &str = "infrastructure";
 const MAX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_FILES: usize = 5000;
-
-static TEMPLATES: Dir = include_dir!("$CARGO_MANIFEST_DIR/../content/templates");
 
 /// One analysis result, tied to a file and a 1-based line (0 when it has none).
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -96,10 +93,10 @@ fn allowed(rel: &str) -> Result<(), String> {
     }
     let name = rel.rsplit('/').next().unwrap_or(rel).to_ascii_lowercase();
     let ext = name.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
-    if name == ".helmignore" || name.ends_with(".tfvars.example") || ["yaml", "yml", "tf", "tpl", "txt", "md", "json", "hcl"].contains(&ext) {
+    if name == ".helmignore" || name == ".dockerignore" || name == "dockerfile" || name.ends_with(".tfvars.example") || ["yaml", "yml", "tf", "tpl", "txt", "md", "json", "hcl"].contains(&ext) {
         Ok(())
     } else {
-        Err(format!("{rel}: tipo di file non gestito (ammessi .yaml, .yml, .tf, .hcl, .tpl, .json, .md, .txt, .helmignore)"))
+        Err(format!("{rel}: tipo di file non gestito (ammessi .yaml, .yml, .tf, .hcl, .tpl, .json, .md, .txt, Dockerfile, .dockerignore, .helmignore)"))
     }
 }
 
@@ -316,7 +313,7 @@ pub fn analyze(root: &Path, rel: &str, overrides: &HashMap<String, String>) -> R
     Ok(analysis)
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TemplateInfo {
     #[serde(default)]
     pub id: String,
@@ -330,29 +327,17 @@ pub struct TemplateInfo {
 }
 
 pub fn templates() -> Vec<TemplateInfo> {
-    let mut out: Vec<TemplateInfo> = TEMPLATES
-        .dirs()
-        .filter_map(|d| {
-            let text = d.get_file(d.path().join("template.yaml"))?.contents_utf8()?;
-            let mut info: TemplateInfo = serde_norway::from_str(text).ok()?;
-            info.id = d.path().to_string_lossy().to_string();
-            Some(info)
-        })
-        .collect();
-    out.sort_by(|a, b| a.title.cmp(&b.title));
-    out
-}
-
-fn template_files<'a>(dir: &'a Dir<'a>, out: &mut Vec<&'a include_dir::File<'a>>) {
-    out.extend(dir.files());
-    for d in dir.dirs() {
-        template_files(d, out);
-    }
+    crate::packs::default_bundled_templates()
 }
 
 /// Copies a template into `infrastructure/<target>/<name>/`, never overwriting.
+#[cfg(test)]
 pub fn create_from_template(root: &Path, id: &str, name: &str) -> Result<Vec<String>, String> {
-    let info = templates().into_iter().find(|t| t.id == id).ok_or("template sconosciuto")?;
+    let (info, files) = crate::packs::find_bundled_template(id).ok_or("template sconosciuto")?;
+    create_from_template_files(root, &info, &files, name)
+}
+
+pub(crate) fn create_from_template_files(root: &Path, info: &TemplateInfo, files: &[(String, String)], name: &str) -> Result<Vec<String>, String> {
     let valid = name.len() <= 50 && name.starts_with(|c: char| c.is_ascii_lowercase()) && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
     if !valid || name.ends_with('-') {
         return Err("nome non valido: minuscole, cifre e '-', inizia con una lettera (max 50)".into());
@@ -361,14 +346,10 @@ pub fn create_from_template(root: &Path, id: &str, name: &str) -> Result<Vec<Str
     if root.join(&dest).exists() {
         return Err(format!("{dest} esiste già"));
     }
-    let files_dir = TEMPLATES.get_dir(Path::new(id).join("files")).ok_or("template senza file")?;
-    let mut files = vec![];
-    template_files(files_dir, &mut files);
-    let prefix = files_dir.path();
     let mut planned = vec![];
-    for f in files {
-        let rel = f.path().strip_prefix(prefix).map_err(|e| e.to_string())?.to_string_lossy().replace('\\', "/").replace("__NAME__", name);
-        let text = f.contents_utf8().ok_or("template non UTF-8")?.replace("__NAME__", name);
+    for (sub, raw_text) in files {
+        let rel = sub.replace('\\', "/").replace("__NAME__", name);
+        let text = raw_text.replace("__NAME__", name);
         let (rel, full) = resolve(root, &format!("{dest}/{rel}"))?;
         planned.push((rel, full, text));
     }

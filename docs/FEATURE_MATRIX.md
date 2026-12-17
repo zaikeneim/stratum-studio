@@ -4,9 +4,11 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 
 | Area (specifica) | Funzione | Stato | Note |
 |---|---|---|---|
+| Technology Catalog | Technology Pack unificati (`content/packs/<id>/` + override locale `packs/<id>/`) | **sì (v2.4)** | 13 pack integrati (12 core migrati preservando 259 ID + modello `keycloak`), manifest `stratum.io/v1`, attivazione per workspace senza perdita personalizzazioni, import/export `.zip` SHA-256, rollback da `.stratum/pack-history/` e sicurezza dichiarativa (§6.8) |
+| | Technology Dashboard e Pack Builder | **sì (v2.4)** | dashboard per tecnologia con evidenze reali dal workspace e copertura `X / 8`; Pack Builder con bozze `draft` senza fonti inventate |
 | Architecture Studio | Canvas, zoom/pan, drag, auto-layout ELK | sì | React Flow |
 | | Livelli L0–L5, drill-down | no | oggi C4 context/container/component |
-| | Palette tecnologica dichiarativa | **sì (v1.2)** | 99 componenti in 6 categorie, proprietà tipizzate |
+| | Palette tecnologica dichiarativa | **sì (v2.4)** | 99 componenti core in 6 categorie + 12 componenti Keycloak (`Identity & Access`) quando attivato; estensibile via Technology Pack |
 | | Relazioni tipizzate con protocollo/porta/cifratura | **sì (v1.2)** | 16 tipi (v2.1: contenimento e gestione; *dipendenza funzionale*), porta, autenticazione, cifratura, criticità |
 | | Editing delle relazioni sul canvas | **sì (v2.2)** | clic seleziona ed evidenzia, doppio clic modifica, tasto destro: menu completo (modifica relazione/protocollo/porta, inverti ⇄, tipo, origine, destinazione, mostra dipendenza, blast radius, elimina), Canc elimina, trascinamento delle estremità riconnette; ogni azione è un passo di undo |
 | | Nodo del canvas e editing degli elementi | **sì (v2.2)** | nome dominante leggibile in chiaro/scuro (≥ 4,5:1), icona per tipo operativo (`lucide-react`), tecnologia, proprietà, badge da evidenze reali (review/monitoraggio/rischi/SLO), densità compatta/standard/dettagliata, ridimensionamento persistito; rinomina inline (doppio clic, F2), Canc, Ctrl+C/V/D, selezione multipla con allineamento e distribuzione, drag-and-drop dalla palette, snap alla griglia, ricerca nel diagramma, centra/adatta vista, menu contestuale, undo |
@@ -61,5 +63,5 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | Portabilità | Installer Windows, CI 3 OS | sì | macOS/Linux non provati su macchina reale |
 | UX | Ricerca globale Ctrl K | sì | |
 | | Navigazione a gruppi comprimibili e personalizzazione | **sì (v2.2)** | 6 gruppi con icone, stato persistito, preferiti fissabili, nascondi/mostra sezioni, recenti, dimensione testo, modalità compatta, breadcrumb e pannelli ridimensionabili |
-| | Design token e accessibilità WCAG 2.2 AA | **sì (v2.2)** | token semantici `--st-*` condivisi in tutta l'UI e nel canvas, focus visibile, reduced-motion globale, audit automatico del contrasto su tutte le 18 aree in Light/Dark e zoom 125%/150% |
+| | Design token e accessibilità WCAG 2.2 AA | **sì (v2.4)** | token semantici `--st-*` condivisi in tutta l'UI e nel canvas, focus visibile, reduced-motion globale, audit automatico del contrasto su tutte le 19 aree in Light/Dark e zoom 125%/150% |
 | | Dark mode (Chiaro / Scuro / Sistema) | **sì (v2.0)** | persistito in localStorage, sincronizzato con Monaco e React Flow |

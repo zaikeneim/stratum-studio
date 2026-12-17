@@ -1,0 +1,19 @@
+category: infrastructure
+title: Infrastructure
+version: 1
+components:
+  - {id: aws-account, title: AWS account, element_type: system, asset_type: cloud, technology: AWS, commands: [aws],
+     properties: [{key: account_id, label: Account ID, type: text}, {key: profile, label: Profilo AWS, type: text}]}
+  - {id: aws-region, title: Region, element_type: system, asset_type: cloud, technology: AWS, commands: [aws],
+     properties: [{key: region, label: Regione, type: text}]}
+  - {id: availability-zone, title: Availability Zone, element_type: system, asset_type: cloud, technology: AWS,
+     properties: [{key: zone, label: Zona, type: text}]}
+  - {id: vpc, title: VPC, element_type: container, asset_type: network, technology: AWS VPC, commands: [aws],
+     properties: [{key: cidr, label: CIDR, type: text}]}
+  - {id: subnet-public, title: Subnet pubblica, element_type: container, asset_type: network, technology: Subnet,
+     properties: [{key: cidr, label: CIDR, type: text}, {key: zone, label: Zona, type: text}]}
+  - {id: subnet-private, title: Subnet privata, element_type: container, asset_type: network, technology: Subnet,
+     properties: [{key: cidr, label: CIDR, type: text}, {key: zone, label: Zona, type: text}]}
+  - {id: nat-gateway, title: NAT Gateway, element_type: container, asset_type: network, technology: NAT Gateway,
+     properties: [{key: per_zone, label: Uno per zona, type: bool}]}
+  - {id: internet-gateway, title: Internet Gateway, element_type: container, asset_type: network, technology: Internet Gateway}
