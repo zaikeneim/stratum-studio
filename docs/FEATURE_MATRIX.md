@@ -55,10 +55,10 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | | Post-mortem | no | |
 | Migration Studio | Piani di migrazione, fasi, rollback, Go/No-Go, valutazione evidenze | **sì (v1.7)** | `MIG-NNN` in `migrations/` |
 | Observability Studio | SLO, error budget, burn-rate, Golden Signals, snippet Prometheus/OTel | **sì (v1.7)** | `SLO-NNN` in `observability/` |
-| Academy | Percorso Production Engineer + 12 percorsi tecnologici | **sì (v2.1)** | integrata nell'app e presente in ogni workspace; percorso 00 in 20 moduli (§17) con 12 sezioni ciascuno; 59 lezioni totali (con Keycloak); percorsi Kubernetes (17 lezioni) e Docker (5 lezioni) con struttura §8.4 completa (M4) |
+| Academy | Percorso Production Engineer + 12 percorsi tecnologici | **sì (v2.1)** | integrata nell'app e presente in ogni workspace; percorso 00 in 20 moduli (§17) con 12 sezioni ciascuno; 67 lezioni totali (con Keycloak); percorsi Kubernetes (17 lezioni), Docker (5), MongoDB (4) e Redis (4) con struttura §8.4 completa (M4) |
 | | Stato di avanzamento delle lezioni | **sì (M4)** | 5 stati salvati nel workspace (`learning/progress.json`), avanzamento per percorso; «validata in pratica» solo con report di laboratorio esistente |
 | | Scheda della lezione, Diátaxis e quiz | **sì (M4)** | livello L1–L4, tipo Diátaxis e operativo, prerequisiti senza cicli, obiettivi, versioni compatibili, quiz con soluzioni commentate; filtri del percorso; quiz solo sulle 2 lezioni Kubernetes, nessuna cronologia dei quiz |
-| Glossario | Termini con collegamenti | **sì (v2.1)** | 113 termini nei pack (31 iniziali, 28 Keycloak di M3, 36 Kubernetes e 18 Docker di M4) con esempio, rilevanza operativa e fonti; un termine personalizzato nel workspace sostituisce quello integrato |
+| Glossario | Termini con collegamenti | **sì (v2.1)** | 134 termini nei pack (31 iniziali, 28 Keycloak di M3, 36 Kubernetes, 18 Docker, 10 MongoDB e 11 Redis di M4) con esempio, rilevanza operativa e fonti; un termine personalizzato nel workspace sostituisce quello integrato |
 | Demo | 5 progetti dimostrativi preinstallati | **sì (v2.0)** | E-Commerce EKS, FinTech DR, Legacy Modernization, SRE Observability, Event-Driven |
 | Environment Doctor | Verifica completa CLI, Docker e immagini lab | **sì (v2.0)** | 8 strumenti CLI + stato demone + 5 immagini |
 | Sicurezza | Portachiavi, audit, sanitizzazione, CSP, read-only | sì | |

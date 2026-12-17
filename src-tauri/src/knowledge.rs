@@ -64,9 +64,14 @@ mod tests {
         // SPEC 3.0 §8.4: the paths rewritten in WP-4.2 follow the full lesson structure.
         let k8s: Vec<&Doc> = docs.iter().filter(|d| d.kind == "lesson" && d.meta["track"] == "track-02").collect();
         assert!(k8s.len() >= 17, "percorso Kubernetes: {} lezioni", k8s.len());
-        let docker: Vec<&Doc> = docs.iter().filter(|d| d.kind == "lesson" && d.meta["track"] == "track-docker").collect();
+        let in_track = |t: &str| -> Vec<&Doc> { docs.iter().filter(|d| d.kind == "lesson" && d.meta["track"] == t).collect() };
+        let docker = in_track("track-docker");
         assert!(docker.len() >= 5, "percorso Docker: {} lezioni", docker.len());
-        for d in k8s.iter().chain(&docker) {
+        let mongodb = in_track("track-mongodb");
+        assert!(mongodb.len() >= 4, "percorso MongoDB: {} lezioni", mongodb.len());
+        let redis = in_track("track-redis");
+        assert!(redis.len() >= 4, "percorso Redis: {} lezioni", redis.len());
+        for d in k8s.iter().chain(&docker).chain(&mongodb).chain(&redis) {
             for h in ["## Concetti", "## Come funziona", "## Diagramma", "## Esempio", "## Comandi", "## Errori comuni", "## Caso realistico", "## Esercitazione", "## Criteri di successo", "## Autovalutazione"] {
                 assert!(d.body.lines().any(|l| l.trim_end() == h), "{}: manca {h}", d.path);
             }
@@ -85,6 +90,14 @@ mod tests {
         let docker_tags: HashSet<&str> = docker.iter().flat_map(|d| d.meta["tags"].as_array().into_iter().flatten().filter_map(|t| t.as_str())).collect();
         for topic in ["image", "layer", "dockerfile", "build-cache", "multi-stage", "security", "non-root", "secrets", "digest", "sbom", "pid-1", "signals", "network", "volume", "compose", "healthcheck", "troubleshooting"] {
             assert!(docker_tags.contains(topic), "percorso Docker: argomento {topic} senza lezione");
+        }
+        let tags_of = |ls: &[&Doc]| -> HashSet<String> { ls.iter().flat_map(|d| d.meta["tags"].as_array().into_iter().flatten().filter_map(|t| t.as_str().map(str::to_owned))).collect() };
+        let (mongo_tags, redis_tags) = (tags_of(&mongodb), tags_of(&redis));
+        for topic in ["replica-set", "election", "write-concern", "read-concern", "read-preference", "index", "explain", "backup", "restore", "pitr", "replication-lag", "troubleshooting"] {
+            assert!(mongo_tags.contains(topic), "percorso MongoDB: argomento {topic} senza lezione");
+        }
+        for topic in ["data-structures", "cache-aside", "ttl", "eviction", "rdb", "aof", "replication", "sentinel", "cluster", "latency", "slowlog", "big-key", "troubleshooting"] {
+            assert!(redis_tags.contains(topic), "percorso Redis: argomento {topic} senza lezione");
         }
         // No placeholders in any lesson or term (WP-4.2: a placeholder does not count as content).
         for d in docs.iter().filter(|d| d.kind == "lesson" || d.kind == "term") {

@@ -121,3 +121,30 @@ test("the Docker track lists its five lessons, opens one with its sheet and quiz
   await expect(quiz.getByText("Risposte corrette: 1 su 1 verificate · 3 domande")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("the MongoDB and Redis tracks list their lessons and a lesson shows its sheet and quiz", async () => {
+  await page.reload();
+  await page.getByRole("button", { name: "Academy", exact: true }).click();
+  await page.getByRole("button", { name: /MongoDB Engineering/ }).click();
+  for (const title of [/Replica set, elezioni/, /Modellazione dei documenti e indici/, /Backup e restore di MongoDB/, /Troubleshooting MongoDB/]) {
+    await expect(page.getByRole("button", { name: title })).toBeVisible();
+  }
+  await page.getByRole("button", { name: /Backup e restore di MongoDB/ }).click();
+  const sheet = page.getByRole("region", { name: "Scheda della lezione" });
+  await expect(sheet.getByText("Disaster recovery", { exact: true })).toBeVisible();
+  await expect(sheet.getByText(/MongoDB Database Tools 100\.x/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Academy", exact: true }).click();
+  await page.getByRole("button", { name: /Redis Engineering/ }).click();
+  for (const title of [/Strutture dati, pattern di cache/, /Persistenza Redis/, /Alta disponibilità Redis/, /Troubleshooting Redis/]) {
+    await expect(page.getByRole("button", { name: title })).toBeVisible();
+  }
+  await page.getByRole("button", { name: /Alta disponibilità Redis/ }).click();
+  const quiz = page.getByRole("region", { name: "Quiz di autovalutazione" });
+  const slots = quiz.getByRole("group", { name: /CROSSSLOT/ });
+  await slots.getByLabel(/Usando una hash tag comune/).check();
+  await quiz.getByRole("button", { name: "Verifica risposta" }).nth(1).click();
+  await expect(quiz.getByRole("status").first()).toContainText("Corretto.");
+  await expect(quiz.getByText("Risposte corrette: 1 su 1 verificate · 3 domande")).toBeVisible();
+  expect(errors).toEqual([]);
+});

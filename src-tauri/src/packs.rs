@@ -2706,9 +2706,9 @@ mod tests {
 
         let know_ids: BTreeSet<&str> = default_bundled_docs().unwrap().iter().map(|d| d.id.as_str()).collect();
         // 77 pre-M3 docs + 51 added by M4 WP-4.2 (15 Kubernetes lessons, 36 Kubernetes terms) + 24 for the Docker track
-        // (track, 5 lessons, 18 terms). The count is exact so a
+        // (track, 5 lessons, 18 terms) + 31 for the MongoDB and Redis tracks (2 tracks, 8 lessons, 21 terms). The count is exact so a
         // removed document fails here; the ids below are the ones other content and workspaces refer to.
-        assert_eq!(know_ids.len(), 77 + 51 + 24, "pre-M3 knowledge docs must be preserved; new ones are counted explicitly");
+        assert_eq!(know_ids.len(), 77 + 51 + 24 + 31, "pre-M3 knowledge docs must be preserved; new ones are counted explicitly");
         for id in ["track-00", "track-12", "pe-01-mandato-responsabilita", "pe-20-simulazioni-aziendali", "term-wal", "term-endpointslice", "term-rpo-rto", "k8s-service-endpointslice-readiness", "k8s-oomkilled-requests-limits-qos"] {
             assert!(know_ids.contains(id), "missing baseline knowledge id {id}");
         }
@@ -2734,7 +2734,7 @@ mod tests {
         workspace::create(&root, "IAM Lab", WorkspaceKind::Company, false).unwrap();
         let ws = workspace::open(&root).unwrap();
 
-        // Keycloak is installed, inactive by default (13 baseline tracks + the Docker track of M4 WP-4.2).
+        // Keycloak is installed, inactive by default (13 baseline tracks + the Docker, MongoDB and Redis tracks of M4 WP-4.2).
         let cat = catalog_list(&root, &ws.manifest).unwrap();
         let kc = cat.packs.iter().find(|p| p.id == "keycloak").expect("keycloak pack present");
         assert!(!kc.active);
@@ -2745,7 +2745,7 @@ mod tests {
         assert_eq!(kc.counts.terms, 28);
         assert_eq!(kc.counts.runbooks, 10);
         assert_eq!(kc.counts.templates, 2);
-        assert_eq!(ws.index.list("track").unwrap().len(), 14);
+        assert_eq!(ws.index.list("track").unwrap().len(), 16);
 
         // Activate Keycloak (kubernetes + postgresql dependencies are already active).
         let active = set_active(&root, &ws.manifest, "keycloak", true, false).unwrap();
@@ -2754,7 +2754,7 @@ mod tests {
 
         let ws = workspace::open(&root).unwrap();
         assert!(ws.issues.is_empty(), "{:?}", ws.issues);
-        assert_eq!(ws.index.list("track").unwrap().len(), 15);
+        assert_eq!(ws.index.list("track").unwrap().len(), 17);
         assert!(ws.index.get("term-kc-token-exchange").unwrap().is_some());
         assert!(!ws.index.search("Token Exchange", 5).unwrap().is_empty());
         assert!(active_palette(&root, &ws.manifest).unwrap().iter().flat_map(|c| &c.components).any(|c| c.id == "keycloak-server"));
