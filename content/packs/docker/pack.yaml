@@ -24,8 +24,8 @@ spec:
   supportedVersions: []
   capabilities:
     architecture: true
-    academy: false
-    glossary: false
+    academy: true
+    glossary: true
     commands: true
     runbooks: false
     troubleshooting: false
@@ -42,3 +42,5 @@ spec:
   content:
     components: components/
     commands: commands/
+    academy: academy/
+    glossary: glossary/

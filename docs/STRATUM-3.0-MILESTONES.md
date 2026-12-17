@@ -297,7 +297,8 @@ Contenuti derivati dal Pocket Runbook: secondo D-01 (cartella `content/cc-by-sa/
 **WP-4.2 · Contenuti Academy e glossario** — P1 — §8.3, §8.5, §9, §31.2 — **Partial**
 - Fatto (incremento 1, percorso Kubernetes §8.5): 17 lezioni nel percorso `track-02` (15 nuove, le 2 esistenti ristrutturate e rinumerate con gli stessi id), tutte con la struttura §8.4 (Concetti, Come funziona, Diagramma, Esempio, Comandi in sola lettura, Errori comuni, Caso realistico, Esercitazione, Criteri di successo, Autovalutazione) più obiettivi, prerequisiti, versioni compatibili, quiz con soluzioni commentate, fonti ufficiali e `last_reviewed`. 36 termini Kubernetes nuovi con esempio, rilevanza operativa e fonte. Corpus: 54 lezioni, 95 termini.
 - Test: `knowledge.rs` verifica la struttura delle lezioni Kubernetes, la copertura di tutti gli argomenti §8.5 tramite i tag, l'assenza di segnaposto in lezioni e termini; il test di baseline dei pack conta esplicitamente i 51 documenti aggiunti.
-- Manca: gli altri percorsi §8.3 (oggi 14 su 24), la ristrutturazione §8.4 delle lezioni degli altri percorsi, quiz su di esse, il glossario fino a ≥ 250 termini.
+- Fatto (incremento 2): percorso **Docker Engineering** (`track-docker`, pack docker con academy e glossario dichiarati nel manifest) con 5 lezioni a struttura §8.4 completa (build e cache, immagini sicure senza segreti nei layer, runtime con PID 1/segnali/reti/volumi/limiti, Compose con healthcheck, troubleshooting senza azioni distruttive) e 18 termini Docker. Corpus: 59 lezioni, 113 termini, 15 percorsi. Il test di corpus verifica la struttura anche per il percorso Docker e la copertura dei suoi argomenti.
+- Manca: gli altri percorsi §8.3 (oggi 15 su 24), la ristrutturazione §8.4 delle lezioni degli altri percorsi, quiz su di esse, il glossario fino a ≥ 250 termini.
 - Obiettivi indicativi: ≥ 80 lezioni sostanziali, ≥ 250 termini, 24 percorsi (§8.3), percorso Kubernetes §8.5 completo. Ogni contenuto con fonti ufficiali e `last_reviewed`. Il test di `knowledge.rs` va esteso (sezioni obbligatorie, link risolti, nessun placeholder).
 - Qualità prima dei numeri: un contenuto vuoto o duplicato non conta.
 
@@ -417,8 +418,8 @@ Test di milestone: E2E-001, E2E-014, E2E-018, E2E-019, E2E-020 e intera §38 SPE
 | §5.5 | Command Palette | P1 | WP-1.9 | Done (M1.1); tecnologie/comandi/sintomi con M3/M4 |
 | §6 | Technology Pack, Catalog, Builder, sicurezza | P1/P2 | WP-3.1–3.6 | Done |
 | §7 | Knowledge Center, Technology Dashboard, accesso contestuale | P1 | WP-4.1, WP-3.4, WP-1.3 | Partial (Technology Dashboard Done; accesso contestuale/Diátaxis in M4) |
-| §8 | Academy 3.0 | P1 | WP-4.1, WP-4.2, WP-4.7 | Partial (Academy integrata, 33 lezioni) |
-| §9 | Glossario | P1 | WP-4.2, WP-4.3 | Partial (31 termini) |
+| §8 | Academy 3.0 | P1 | WP-4.1, WP-4.2, WP-4.7 | Partial (59 lezioni, 15 percorsi su 24; Kubernetes e Docker a struttura §8.4 completa) |
+| §9 | Glossario | P1 | WP-4.2, WP-4.3 | Partial (113 termini su ≥ 250) |
 | §10 | Quick Reference, Documentation Hub | P1 | WP-4.4, WP-4.5 | Not started |
 | §11.1–11.5 | Canvas: nomi, nodo, editing | P0 | WP-1.1–1.4 | Done |
 | §11.6–11.10 | Gerarchie, livelli, semantica, legenda | P1 | WP-1.7, WP-1.8 | Done (M1.1); livelli L0–L5 e drill-down non pianificati |
@@ -488,3 +489,5 @@ Aggiungere una riga a ogni chiusura di WP o milestone. Evidenze verificabili (co
 | 2026-12-17 | M4 (WP-4.1 parziale) allineata a M3 + correzioni (`d69ef48`) | Committato su `feature/knowledge-center` | Vitest 89/89, `clippy -D warnings` 0, `cargo test --lib` 146/146 (6 ignorati), suite desktop 75/75 |
 | 2026-12-17 | **Release v2.4.0** — M3 (WP-3.1..3.6) + correzioni della revisione + M1.1 (WP-1.7..1.9) + WP-4.1 parziale (avanzamento Academy) | Integrato su `main` + tag `v2.4.0` | merge `4b42559`: `tsc` 0, Vitest 99/99, `clippy -D warnings` 0, `cargo test --lib` 151/151 (6 ignorati), suite desktop 79/79; il commit di release cambia solo documenti |
 | 2026-12-17 | **WP-4.1 Done** — scheda della lezione (L1–L4, Diátaxis, prerequisiti, obiettivi, versioni), quiz con soluzioni commentate, filtri del percorso | Committato su `feature/knowledge-center` | `tsc` 0, Vitest 101/101, `clippy -D warnings` 0, `cargo test --lib` 152/152 (6 ignorati), suite desktop 80/80 |
+| 2026-12-17 | WP-4.2 parziale, incremento 1 — percorso Kubernetes §8.5 (17 lezioni, 36 termini) (`56b7ba0`) | Committato su `feature/knowledge-center` | `tsc` 0, Vitest 101/101, `clippy -D warnings` 0, `cargo test --lib` 152/152 (6 ignorati), suite desktop 80/80 |
+| 2026-12-17 | WP-4.2 parziale, incremento 2 — percorso Docker Engineering (5 lezioni, 18 termini) | Committato su `feature/knowledge-center` | `tsc` 0, Vitest 101/101, `clippy -D warnings` 0, `cargo test --lib` 152/152 (6 ignorati), suite desktop 81/81 |

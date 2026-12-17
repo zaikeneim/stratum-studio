@@ -184,7 +184,7 @@ mod tests {
 
         let ws = open(&root).unwrap();
         assert!(ws.issues.is_empty(), "starter content must be valid: {:?}", ws.issues);
-        assert_eq!(ws.index.list("track").unwrap().len(), 13);
+        assert_eq!(ws.index.list("track").unwrap().len(), 14);
         assert!(!ws.index.list("lesson").unwrap().is_empty());
         assert!(!ws.index.list("procedure").unwrap().is_empty());
     }
@@ -245,7 +245,7 @@ mod tests {
         create(&root, "T", WorkspaceKind::Company, false).unwrap();
         let ws = open(&root).unwrap();
         assert!(ws.issues.is_empty(), "{:?}", ws.issues);
-        assert_eq!(ws.index.list("track").unwrap().len(), 13);
+        assert_eq!(ws.index.list("track").unwrap().len(), 14);
         let term = ws.index.get("term-quorum").unwrap().unwrap();
         assert!(crate::knowledge::is_bundled(&term.path));
         assert!(!ws.index.search("quorum", 5).unwrap().is_empty());

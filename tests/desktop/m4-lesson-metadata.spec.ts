@@ -98,3 +98,26 @@ test("a lesson shows its sheet and quiz, prerequisites open the lesson they name
   await expect(page.getByRole("region", { name: "Quiz di autovalutazione" })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("the Docker track lists its five lessons, opens one with its sheet and quiz", async () => {
+  await page.reload();
+  await page.getByRole("button", { name: "Academy", exact: true }).click();
+  await page.getByRole("button", { name: /Docker Engineering/ }).click();
+  for (const title of [/Immagini, layer e build/, /Immagini sicure/, /Runtime dei container/, /Docker Compose per lo sviluppo/, /Troubleshooting dei container/]) {
+    await expect(page.getByRole("button", { name: title })).toBeVisible();
+  }
+  await page.getByRole("button", { name: /Immagini sicure/ }).click();
+  const sheet = page.getByRole("region", { name: "Scheda della lezione" });
+  await expect(sheet.getByText("Production readiness", { exact: true })).toBeVisible();
+  await expect(sheet.getByText(/Docker Engine 23\+/)).toBeVisible();
+  // The prerequisite is the first lesson of the track and opens it.
+  await sheet.getByRole("button", { name: /Immagini, layer e build/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: /Immagini, layer e build/ })).toBeVisible();
+  const quiz = page.getByRole("region", { name: "Quiz di autovalutazione" });
+  const layered = quiz.getByRole("group", { name: /cancellato con RUN rm/ });
+  await layered.getByLabel(/resta nel layer in cui è stato creato/).check();
+  await quiz.getByRole("button", { name: "Verifica risposta" }).nth(2).click();
+  await expect(quiz.getByRole("status").first()).toContainText("Corretto.");
+  await expect(quiz.getByText("Risposte corrette: 1 su 1 verificate · 3 domande")).toBeVisible();
+  expect(errors).toEqual([]);
+});

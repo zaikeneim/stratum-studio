@@ -61,10 +61,12 @@ mod tests {
         }
         assert!(lessons.values().any(|d| d.meta["quiz"].as_array().is_some_and(|q| !q.is_empty())), "nessuna lezione con quiz");
 
-        // SPEC 3.0 §8.4: the Kubernetes path follows the full lesson structure.
+        // SPEC 3.0 §8.4: the paths rewritten in WP-4.2 follow the full lesson structure.
         let k8s: Vec<&Doc> = docs.iter().filter(|d| d.kind == "lesson" && d.meta["track"] == "track-02").collect();
         assert!(k8s.len() >= 17, "percorso Kubernetes: {} lezioni", k8s.len());
-        for d in &k8s {
+        let docker: Vec<&Doc> = docs.iter().filter(|d| d.kind == "lesson" && d.meta["track"] == "track-docker").collect();
+        assert!(docker.len() >= 5, "percorso Docker: {} lezioni", docker.len());
+        for d in k8s.iter().chain(&docker) {
             for h in ["## Concetti", "## Come funziona", "## Diagramma", "## Esempio", "## Comandi", "## Errori comuni", "## Caso realistico", "## Esercitazione", "## Criteri di successo", "## Autovalutazione"] {
                 assert!(d.body.lines().any(|l| l.trim_end() == h), "{}: manca {h}", d.path);
             }
@@ -79,6 +81,10 @@ mod tests {
         let k8s_tags: HashSet<&str> = k8s.iter().flat_map(|d| d.meta["tags"].as_array().into_iter().flatten().filter_map(|t| t.as_str())).collect();
         for topic in ["control-plane", "kube-apiserver", "etcd", "scheduler", "controller-manager", "worker-node", "kubelet", "container-runtime", "cni", "csi", "pod", "replicaset", "deployment", "statefulset", "daemonset", "job", "cronjob", "service", "endpointslice", "ingress", "gateway-api", "networkpolicy", "coredns", "configmap", "secret", "rbac", "serviceaccount", "persistentvolume", "persistentvolumeclaim", "storageclass", "requests", "limits", "qos", "hpa", "pdb", "liveness-probe", "readiness-probe", "startup-probe", "rolling-update", "rollback", "graceful-shutdown", "operator", "crd", "helm", "gitops", "observability", "disaster-recovery", "troubleshooting"] {
             assert!(k8s_tags.contains(topic), "§8.5: argomento {topic} senza lezione");
+        }
+        let docker_tags: HashSet<&str> = docker.iter().flat_map(|d| d.meta["tags"].as_array().into_iter().flatten().filter_map(|t| t.as_str())).collect();
+        for topic in ["image", "layer", "dockerfile", "build-cache", "multi-stage", "security", "non-root", "secrets", "digest", "sbom", "pid-1", "signals", "network", "volume", "compose", "healthcheck", "troubleshooting"] {
+            assert!(docker_tags.contains(topic), "percorso Docker: argomento {topic} senza lezione");
         }
         // No placeholders in any lesson or term (WP-4.2: a placeholder does not count as content).
         for d in docs.iter().filter(|d| d.kind == "lesson" || d.kind == "term") {
