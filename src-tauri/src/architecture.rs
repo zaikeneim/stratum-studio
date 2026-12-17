@@ -51,6 +51,10 @@ struct Node {
     component: Option<String>,
     #[serde(default)]
     properties: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    width: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    height: Option<f64>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -171,6 +175,12 @@ pub fn validate(meta: &Value) -> Vec<String> {
         }
         if ![node.position.x, node.position.y].iter().all(|v| v.is_finite() && v.abs() <= 100_000.0) {
             errors.push(format!("{prefix}.position fuori limite"));
+        }
+        if node.width.is_some_and(|w| !w.is_finite() || !(160.0..=640.0).contains(&w)) {
+            errors.push(format!("{prefix}.width deve essere 160–640"));
+        }
+        if node.height.is_some_and(|h| !h.is_finite() || !(64.0..=480.0).contains(&h)) {
+            errors.push(format!("{prefix}.height deve essere 64–480"));
         }
         if node.asset_id.as_ref().is_some_and(|s| s.trim().is_empty()) {
             errors.push(format!("{prefix}.asset_id vuoto"));
@@ -391,7 +401,12 @@ fn diff(before: &doc::Doc, after: &doc::Doc) -> Vec<Change> {
         let collect = |meta: &Value| -> BTreeMap<String, Value> {
             meta[field].as_array().into_iter().flatten().map(|v| {
                 let mut value = v.clone();
-                if field == "nodes" { value.as_object_mut().unwrap().remove("position"); }
+                if field == "nodes" {
+                    let obj = value.as_object_mut().unwrap();
+                    obj.remove("position");
+                    obj.remove("width");
+                    obj.remove("height");
+                }
                 (v["id"].as_str().unwrap().to_string(), value)
             }).collect()
         };
@@ -816,5 +831,21 @@ mod tests {
         let ws = workspace::open(dir.path()).unwrap();
         assert_eq!(ws.issues.len(), 3); assert!(ws.index.list("architecture").unwrap().is_empty());
         assert!(ws.index.list("adr").unwrap().is_empty());
+    }
+
+    #[test]
+    fn optional_node_dimensions_are_validated_and_ignored_by_semantic_diff() {
+        let mut a = graph();
+        a["nodes"][0]["width"] = json!(300);
+        a["nodes"][0]["height"] = json!(150);
+        assert!(validate(&a).is_empty(), "{:?}", validate(&a));
+        let before = doc::from_meta("", graph(), String::new()).unwrap();
+        let after = doc::from_meta("", a.clone(), String::new()).unwrap();
+        assert!(diff(&before, &after).is_empty(), "resizing a box is visual layout, not a semantic change");
+        a["nodes"][0]["width"] = json!(40);
+        assert!(validate(&a).iter().any(|e| e.contains("width")));
+        a["nodes"][0]["width"] = json!(260);
+        a["nodes"][0]["height"] = json!(900);
+        assert!(validate(&a).iter().any(|e| e.contains("height")));
     }
 }

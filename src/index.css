@@ -6,67 +6,208 @@
 }
 
 html, body, #root { height: 100%; }
-body { @apply bg-stone-50 text-stone-900 antialiased; }
+
+/* Text scale & compact density preferences (SPEC §5.4). */
+html[data-text-size="sm"] { font-size: 14px; }
+html[data-text-size="md"] { font-size: 16px; }
+html[data-text-size="lg"] { font-size: 18px; }
+html.st-compact nav button { padding-top: 0.125rem; padding-bottom: 0.125rem; }
+html.st-compact header { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+
+/* Design tokens (Stratum 3.0 M1, SPEC §5.2–5.3): single semantic source of truth
+   for UI surfaces, text, states, canvas nodes and edges. All text pairings meet WCAG 2.2 AA (>= 4.5:1).
+   Every state also carries text or a line style, never colour alone. */
+:root {
+  --st-bg: #fafaf9;
+  --st-surface: #ffffff;
+  --st-surface-subtle: #f5f5f4;
+  --st-surface-hover: #e7e5e4;
+  --st-border: #e7e5e4;
+  --st-border-strong: #d6d3d1;
+  --st-text: #1c1917;
+  --st-text-secondary: #292524;
+  --st-text-muted: #57534e;
+  --st-accent: #0f766e;
+  --st-accent-bg: #f0fdfa;
+  --st-accent-text: #115e59;
+  --st-danger: #b91c1c;
+  --st-danger-bg: #fef2f2;
+  --st-danger-text: #991b1b;
+  --st-warning: #b45309;
+  --st-warning-bg: #fffbeb;
+  --st-warning-text: #92400e;
+  --st-success: #15803d;
+  --st-success-bg: #ecfdf5;
+  --st-success-text: #065f46;
+  --st-info: #0369a1;
+  --st-info-bg: #e0f2fe;
+  --st-info-text: #075985;
+  --st-focus-ring: #0f766e;
+
+  --st-node-bg: var(--st-surface);
+  --st-node-bg-system: var(--st-accent-bg);
+  --st-node-text: var(--st-text);
+  --st-node-muted: var(--st-text-muted);
+  --st-node-border: var(--st-accent);
+  --st-node-border-person: #475569;
+  --st-selected: var(--st-accent);
+  --st-impact: #c2410c;
+  --st-impact-bg: #fff7ed;
+  --st-fail: var(--st-danger);
+  --st-fail-bg: var(--st-danger-bg);
+  --st-added: var(--st-success);
+  --st-changed: var(--st-warning);
+  --st-removed: var(--st-danger);
+  --st-edge: #57534e;
+  --st-edge-label-bg: var(--st-surface);
+  --st-edge-label-text: var(--st-text-secondary);
+  --st-badge-bg: var(--st-surface-subtle);
+}
+
+html.dark {
+  --st-bg: #0c0a09;
+  --st-surface: #1c1917;
+  --st-surface-subtle: #141210;
+  --st-surface-hover: #292524;
+  --st-border: #322d29;
+  --st-border-strong: #44403c;
+  --st-text: #f5f5f4;
+  --st-text-secondary: #e7e5e4;
+  --st-text-muted: #c7c2bd;
+  --st-accent: #5eead4;
+  --st-accent-bg: #134e4a;
+  --st-accent-text: #ccfbf1;
+  --st-danger: #f87171;
+  --st-danger-bg: #450a0a;
+  --st-danger-text: #fecaca;
+  --st-warning: #fbbf24;
+  --st-warning-bg: #451a03;
+  --st-warning-text: #fde68a;
+  --st-success: #4ade80;
+  --st-success-bg: #064e3b;
+  --st-success-text: #a7f3d0;
+  --st-info: #38bdf8;
+  --st-info-bg: #0c4a6e;
+  --st-info-text: #bae6fd;
+  --st-focus-ring: #5eead4;
+
+  --st-node-bg: var(--st-surface);
+  --st-node-bg-system: #0f2a28;
+  --st-node-text: var(--st-text);
+  --st-node-muted: var(--st-text-muted);
+  --st-node-border: #2dd4bf;
+  --st-node-border-person: #94a3b8;
+  --st-selected: var(--st-accent);
+  --st-impact: #fb923c;
+  --st-impact-bg: #2c1608;
+  --st-fail: var(--st-danger);
+  --st-fail-bg: #2a0e0e;
+  --st-added: var(--st-success);
+  --st-changed: var(--st-warning);
+  --st-removed: var(--st-danger);
+  --st-edge: #a8a29e;
+  --st-edge-label-bg: var(--st-surface);
+  --st-edge-label-text: var(--st-text);
+  --st-badge-bg: #292524;
+}
+
+/* WCAG 2.2 AA focus visibility and reduced motion (SPEC §5.3). */
+:focus-visible {
+  outline: 2px solid var(--st-focus-ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.react-flow {
+  --xy-edge-stroke-default: var(--st-edge);
+  --xy-edge-label-background-color-default: var(--st-edge-label-bg);
+  --xy-edge-label-color-default: var(--st-edge-label-text);
+  --xy-node-color-default: var(--st-node-text);
+}
+.st-node { color: var(--st-node-text); background: var(--st-node-bg); }
+.st-node-muted { color: var(--st-node-muted); }
+.st-node-badge { background: var(--st-badge-bg); color: var(--st-node-text); }
+.st-node-rename { background: var(--st-node-bg); color: var(--st-node-text); border: 1px solid var(--st-selected); }
+
+body { background-color: var(--st-bg); color: var(--st-text); @apply antialiased; }
+
+/* Ensure muted Tailwind labels meet WCAG 2.2 AA (>= 4.5:1) on light surfaces and dark sidebar. */
+html:not(.dark) .text-stone-500,
+html:not(.dark) .text-stone-400 { color: var(--st-text-muted); }
+html:not(.dark) nav.bg-stone-900 .text-stone-400,
+html:not(.dark) nav.bg-stone-900 .text-stone-500,
+html.dark nav.bg-stone-900 .text-stone-400,
+html.dark nav.bg-stone-900 .text-stone-500 { color: #c7c2bd; }
 
 /* Markdown body */
 .prose-doc { @apply max-w-3xl text-[15px] leading-relaxed; }
-.prose-doc h1 { @apply mt-2 mb-4 text-2xl font-semibold text-stone-900; }
-.prose-doc h2 { @apply mt-8 mb-3 text-lg font-semibold text-stone-900; }
+.prose-doc h1 { color: var(--st-text); @apply mt-2 mb-4 text-2xl font-semibold; }
+.prose-doc h2 { color: var(--st-text); @apply mt-8 mb-3 text-lg font-semibold; }
 .prose-doc h3 { @apply mt-6 mb-2 font-semibold; }
 .prose-doc p { @apply my-3; }
 .prose-doc ul { @apply my-3 list-disc pl-6; }
 .prose-doc ol { @apply my-3 list-decimal pl-6; }
 .prose-doc li { @apply my-1; }
-.prose-doc a { @apply text-teal-700 underline; }
+.prose-doc a { color: var(--st-accent); @apply underline; }
 .prose-doc table { @apply my-4 w-full border-collapse text-sm; }
-.prose-doc th { @apply border-b border-stone-300 px-3 py-2 text-left font-semibold; }
-.prose-doc td { @apply border-b border-stone-200 px-3 py-2 align-top; }
-.prose-doc :not(pre) > code { @apply rounded bg-stone-200/70 px-1 py-0.5 font-mono text-[13px]; }
+.prose-doc th { border-color: var(--st-border-strong); @apply border-b px-3 py-2 text-left font-semibold; }
+.prose-doc td { border-color: var(--st-border); @apply border-b px-3 py-2 align-top; }
+.prose-doc :not(pre) > code { background-color: var(--st-surface-hover); color: var(--st-text); @apply rounded px-1 py-0.5 font-mono text-[13px]; }
 
-/* Dark mode (v2.0): clean high-contrast overrides when html.dark is active */
-html.dark body { background-color: #0c0a09; color: #f5f5f4; }
-html.dark .bg-white { background-color: #1c1917; }
-html.dark .bg-stone-50 { background-color: #141210; }
+/* Dark mode mappings backed by semantic --st-* tokens (no scattered hardcoded colours). */
+html.dark body { background-color: var(--st-bg); color: var(--st-text); }
+html.dark .bg-white { background-color: var(--st-surface); }
+html.dark .bg-stone-50 { background-color: var(--st-surface-subtle); }
 html.dark .bg-stone-100 { background-color: #181614; }
-html.dark .bg-stone-200 { background-color: #292524; }
+html.dark .bg-stone-200 { background-color: var(--st-surface-hover); }
 html.dark .hover\:bg-stone-50:hover,
-html.dark .hover\:bg-stone-100:hover { background-color: #292524; }
-html.dark .bg-teal-50 { background-color: #134e4a; }
-html.dark .text-teal-900 { color: #ccfbf1; }
+html.dark .hover\:bg-stone-100:hover { background-color: var(--st-surface-hover); }
+html.dark .bg-teal-50,
+html.dark .hover\:bg-teal-50:hover { background-color: var(--st-accent-bg); }
+html.dark .text-teal-900 { color: var(--st-accent-text); }
 html.dark .text-teal-800,
-html.dark .text-teal-700 { color: #5eead4; }
-html.dark .border-stone-100 { border-color: #292524; }
-html.dark .border-stone-200 { border-color: #322d29; }
-html.dark .border-stone-300 { border-color: #44403c; }
+html.dark .text-teal-700 { color: var(--st-accent); }
+html.dark .border-stone-100 { border-color: var(--st-surface-hover); }
+html.dark .border-stone-200 { border-color: var(--st-border); }
+html.dark .border-stone-300 { border-color: var(--st-border-strong); }
 html.dark .divide-stone-100 > :not(:last-child),
-html.dark .divide-stone-200 > :not(:last-child) { border-color: #292524; }
-html.dark .text-stone-900 { color: #f5f5f4; }
-html.dark .text-stone-800 { color: #e7e5e4; }
+html.dark .divide-stone-200 > :not(:last-child) { border-color: var(--st-surface-hover); }
+html.dark .text-stone-900 { color: var(--st-text); }
+html.dark .text-stone-800 { color: var(--st-text-secondary); }
 html.dark .text-stone-700 { color: #d6d3d1; }
-html.dark .text-stone-600 { color: #a8a29e; }
-html.dark .text-stone-500 { color: #a8a29e; }
+html.dark .text-stone-600,
+html.dark .text-stone-500,
+html.dark .text-stone-400 { color: var(--st-text-muted); }
 html.dark input,
 html.dark select,
-html.dark textarea { background-color: #141210; color: #f5f5f4; border-color: #44403c; }
-html.dark .bg-red-50 { background-color: #450a0a; }
+html.dark textarea { background-color: var(--st-surface-subtle); color: var(--st-text); border-color: var(--st-border-strong); }
+html.dark .bg-red-50,
+html.dark .bg-red-100,
+html.dark .hover\:bg-red-50:hover { background-color: var(--st-danger-bg); }
+html.dark .text-red-700,
 html.dark .text-red-800,
-html.dark .text-red-900 { color: #fecaca; }
+html.dark .text-red-900 { color: var(--st-danger-text); }
 html.dark .bg-amber-50,
-html.dark .bg-amber-100 { background-color: #451a03; }
+html.dark .bg-amber-100 { background-color: var(--st-warning-bg); }
+html.dark .text-amber-700,
 html.dark .text-amber-800,
-html.dark .text-amber-900 { color: #fde68a; }
+html.dark .text-amber-900 { color: var(--st-warning-text); }
 html.dark .bg-emerald-50,
-html.dark .bg-emerald-100 { background-color: #064e3b; }
+html.dark .bg-emerald-100 { background-color: var(--st-success-bg); }
+html.dark .text-emerald-700,
 html.dark .text-emerald-800,
-html.dark .text-emerald-900 { color: #a7f3d0; }
-html.dark .bg-sky-100 { background-color: #0c4a6e; }
+html.dark .text-emerald-900 { color: var(--st-success-text); }
+html.dark .bg-sky-100 { background-color: var(--st-info-bg); }
 html.dark .text-sky-800,
-html.dark .text-sky-900 { color: #bae6fd; }
-html.dark .prose-doc h1,
-html.dark .prose-doc h2 { color: #f5f5f4; }
-html.dark .prose-doc a { color: #5eead4; }
-html.dark .prose-doc th { border-color: #44403c; }
-html.dark .prose-doc td { border-color: #292524; }
-html.dark .prose-doc :not(pre) > code { background-color: #292524; color: #f5f5f4; }
-html.dark .react-flow { background-color: #141210; }
-html.dark .react-flow__controls button { background-color: #1c1917; color: #f5f5f4; border-color: #44403c; }
+html.dark .text-sky-900 { color: var(--st-info-text); }
+html.dark .bg-teal-100 { background-color: var(--st-accent-bg); }
+html.dark .react-flow { background-color: var(--st-surface-subtle); }
+html.dark .react-flow__controls button { background-color: var(--st-surface); color: var(--st-text); border-color: var(--st-border-strong); }

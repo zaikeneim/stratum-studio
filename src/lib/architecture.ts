@@ -25,6 +25,9 @@ export interface C4Node {
   /** Palette component id; `properties` are typed by it. */
   component?: string;
   properties?: Record<string, string | number | boolean>;
+  /** Optional persisted visual size (layout only; ignored by semantic diff). */
+  width?: number;
+  height?: number;
   [key: string]: unknown;
 }
 export type RelationKind = "http" | "tcp" | "database" | "messaging" | "streaming" | "replication" | "backup" | "monitoring" | "authentication" | "secret" | "deployment" | "storage" | "routing" | "dependency" | "containment" | "management";
@@ -232,8 +235,163 @@ export function redo<T>(h: History<T>): History<T> {
 }
 
 /** Removing an element also removes every incident relationship. */
+export function renameNode(meta: ArchitectureMeta, id: string, name: string): ArchitectureMeta {
+  return { ...meta, nodes: meta.nodes.map((n) => (n.id === id ? { ...n, name } : n)) };
+}
+
+/**
+ * Pastes a copy of an element, offset so it does not cover the original. Relationships are not copied,
+ * and neither is the inventory link: two elements claiming the same asset would be false evidence.
+ */
+export function pasteNode(meta: ArchitectureMeta, source: C4Node): { meta: ArchitectureMeta; id: string } {
+  const base = source.id.replace(/-copy-\d+$/, "");
+  const id = freeId(`${base}-copy`, meta.nodes.map((n) => n.id));
+  // Repeated pastes cascade instead of stacking on the same spot.
+  const position = { x: source.position.x + 40, y: source.position.y + 40 };
+  while (meta.nodes.some((n) => n.position.x === position.x && n.position.y === position.y)) { position.x += 40; position.y += 40; }
+  const copy: C4Node = { ...structuredClone(source), id, name: `${source.name} (copia)`, position };
+  delete copy.asset_id;
+  return { meta: { ...meta, nodes: [...meta.nodes, copy] }, id };
+}
+
 export function removeNode(meta: ArchitectureMeta, id: string): ArchitectureMeta {
   return { ...meta, nodes: meta.nodes.filter((n) => n.id !== id), relationships: meta.relationships.filter((r) => r.source !== id && r.target !== id) };
+}
+
+/** Removes multiple elements and every incident relationship in one undo step. */
+export function removeNodes(meta: ArchitectureMeta, ids: Iterable<string>): ArchitectureMeta {
+  const drop = new Set(ids);
+  if (!drop.size) return meta;
+  return {
+    ...meta,
+    nodes: meta.nodes.filter((n) => !drop.has(n.id)),
+    relationships: meta.relationships.filter((r) => !drop.has(r.source) && !drop.has(r.target)),
+  };
+}
+
+export const GRID_SIZE = 20;
+export const DEFAULT_NODE_WIDTH = 220;
+export const DEFAULT_NODE_HEIGHT = 100;
+
+export function snapPosition(pos: { x: number; y: number }, enabled: boolean): { x: number; y: number } {
+  if (!enabled) return pos;
+  return { x: Math.round(pos.x / GRID_SIZE) * GRID_SIZE, y: Math.round(pos.y / GRID_SIZE) * GRID_SIZE };
+}
+
+/** Persists a resized node box within backend schema limits (160–640 × 64–480). */
+export function resizeNode(meta: ArchitectureMeta, id: string, width: number, height: number): ArchitectureMeta {
+  const w = Math.round(Math.min(640, Math.max(160, width)));
+  const h = Math.round(Math.min(480, Math.max(64, height)));
+  return { ...meta, nodes: meta.nodes.map((n) => (n.id === id ? { ...n, width: w, height: h } : n)) };
+}
+
+export type AlignMode = "left" | "center" | "right" | "top" | "middle" | "bottom";
+export type DistributeAxis = "horizontal" | "vertical";
+
+/** Aligns 2+ selected nodes along an edge or centre line. */
+export function alignNodes(meta: ArchitectureMeta, ids: string[], mode: AlignMode, snap = false): ArchitectureMeta {
+  const pick = new Set(ids);
+  const targets = meta.nodes.filter((n) => pick.has(n.id));
+  if (targets.length < 2) return meta;
+  const w = (n: C4Node) => n.width ?? DEFAULT_NODE_WIDTH;
+  const h = (n: C4Node) => n.height ?? DEFAULT_NODE_HEIGHT;
+  const minX = Math.min(...targets.map((n) => n.position.x));
+  const maxX = Math.max(...targets.map((n) => n.position.x + w(n)));
+  const midX = (minX + maxX) / 2;
+  const minY = Math.min(...targets.map((n) => n.position.y));
+  const maxY = Math.max(...targets.map((n) => n.position.y + h(n)));
+  const midY = (minY + maxY) / 2;
+  return {
+    ...meta,
+    nodes: meta.nodes.map((n) => {
+      if (!pick.has(n.id)) return n;
+      let { x, y } = n.position;
+      if (mode === "left") x = minX;
+      else if (mode === "center") x = Math.round(midX - w(n) / 2);
+      else if (mode === "right") x = maxX - w(n);
+      else if (mode === "top") y = minY;
+      else if (mode === "middle") y = Math.round(midY - h(n) / 2);
+      else if (mode === "bottom") y = maxY - h(n);
+      return { ...n, position: snapPosition({ x, y }, snap) };
+    }),
+  };
+}
+
+/** Evenly spaces 3+ selected nodes between the outermost two along the chosen axis. */
+export function distributeNodes(meta: ArchitectureMeta, ids: string[], axis: DistributeAxis, snap = false): ArchitectureMeta {
+  const pick = new Set(ids);
+  const targets = meta.nodes.filter((n) => pick.has(n.id));
+  if (targets.length < 3) return meta;
+  const sorted = [...targets].sort((a, b) => (axis === "horizontal" ? a.position.x - b.position.x : a.position.y - b.position.y));
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  const start = axis === "horizontal" ? first.position.x : first.position.y;
+  const end = axis === "horizontal" ? last.position.x : last.position.y;
+  const step = (end - start) / (sorted.length - 1);
+  const placed = new Map<string, number>();
+  sorted.forEach((n, i) => placed.set(n.id, Math.round(start + step * i)));
+  return {
+    ...meta,
+    nodes: meta.nodes.map((n) => {
+      const v = placed.get(n.id);
+      if (v === undefined) return n;
+      const pos = axis === "horizontal" ? { x: v, y: n.position.y } : { x: n.position.x, y: v };
+      return { ...n, position: snapPosition(pos, snap) };
+    }),
+  };
+}
+
+/** Finds nodes in a diagram matching text across name, technology, id, component or description. */
+export function searchNodes(meta: ArchitectureMeta, query: string): C4Node[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  return meta.nodes.filter((n) => `${n.name} ${n.technology ?? ""} ${n.id} ${n.component ?? ""} ${n.description ?? ""}`.toLowerCase().includes(q));
+}
+
+/** Evidence-backed operational signals displayed as badges on a canvas node (never fabricated). */
+export interface NodeSignals {
+  findingsCount: number;
+  maxSeverity?: Finding["severity"];
+  /** true = monitoring relationship modelled; false = flagged unmonitored by review; undefined = not applicable/unknown. */
+  monitored?: boolean;
+  openRisks: number;
+  sloCount: number;
+}
+
+const SEV_RANK: Record<Finding["severity"], number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
+
+/** Aggregates real review findings, modelled monitoring edges, open risks and SLOs per node. */
+export function computeNodeSignals(
+  meta: ArchitectureMeta,
+  findings: Finding[],
+  risks: { meta: Record<string, unknown> }[],
+  slos: { meta: Record<string, unknown> }[],
+): Map<string, NodeSignals> {
+  const monitoredIds = new Set<string>();
+  for (const r of meta.relationships) {
+    if (r.kind === "monitoring") { monitoredIds.add(r.source); monitoredIds.add(r.target); }
+  }
+  const out = new Map<string, NodeSignals>();
+  for (const n of meta.nodes) {
+    const nodeFindings = findings.filter((f) => f.node_id === n.id);
+    const actionable = nodeFindings.filter((f) => f.severity !== "info");
+    let maxSeverity: Finding["severity"] | undefined;
+    for (const f of actionable) {
+      if (!maxSeverity || SEV_RANK[f.severity] < SEV_RANK[maxSeverity]) maxSeverity = f.severity;
+    }
+    const unmonitored = nodeFindings.some((f) => f.rule === "unmonitored");
+    const monitored = monitoredIds.has(n.id) ? true : unmonitored ? false : undefined;
+    const openRisks = n.asset_id
+      ? risks.filter((r) => r.meta.status !== "closed" && Array.isArray(r.meta.assets) && r.meta.assets.includes(n.asset_id)).length
+      : 0;
+    const sloCount = n.asset_id
+      ? slos.filter((s) => s.meta.asset === n.asset_id).length
+      : 0;
+    if (actionable.length || monitored !== undefined || openRisks || sloCount) {
+      out.set(n.id, { findingsCount: actionable.length, maxSeverity, monitored, openRisks, sloCount });
+    }
+  }
+  return out;
 }
 
 /** Explicit sample; it never claims to describe the user's infrastructure. */

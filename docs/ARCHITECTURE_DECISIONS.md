@@ -89,3 +89,17 @@ Conseguenze: contenuti aggiornati con l'app in ogni workspace, ricerca FTS inclu
 ## AD-021 — Tipi di relazione con semantica infrastrutturale
 
 Decisione: oltre ai 14 tipi esistenti, `containment` (l'origine è contenuta nella destinazione) e `management` (l'origine gestisce la destinazione); `dependency` è presentata come *dipendenza funzionale*, `routing` come *instradamento di rete*. La direzione resta «l'origine dipende dalla destinazione». Il blast radius non propaga `monitoring`, `backup`, `deployment` e `management` (un operator guasto non ferma ciò che gestisce); propaga `containment` (se cade il namespace o il cluster cade il contenuto). La generazione delle configurazioni non crea variabili d'ambiente, NetworkPolicy o dipendenze di laboratorio per `containment` e `management`, che non sono chiamate di rete. I documenti esistenti restano validi.
+
+## AD-022 — Token di colore semantici e nodo del canvas personalizzato
+
+Decisione: i colori del canvas sono variabili CSS `--st-*` definite in `:root` e ridefinite in `html.dark` (`src/index.css`), agganciate anche alle variabili di XYFlow (`--xy-edge-stroke-default`…). Il nodo è un tipo XYFlow personalizzato (`C4NodeView`) che legge solo i token: nessun colore inline. Poiché i nodi sono ricostruiti dal modello a ogni render, `ArchitectureCanvas` conserva le dimensioni misurate da XYFlow (cambi `dimensions`) e le ripassa come `measured`: senza, XYFlow nasconde il nodo finché non lo rimisura e i clic in quel frame cadono sullo sfondo.
+
+Conseguenze: un tema nuovo cambia solo i token; il contrasto del nome è verificato dai test desktop in entrambi i temi. L'export SVG (`diagram.rs`) resta indipendente dal tema, testo scuro su fondo chiaro.
+
+## AD-023 — Icone operative generiche, ridimensionamento nodi come layout e token WCAG 2.2 AA
+
+Contesto: la specifica 3.0 richiede icone vettoriali coerenti (§5.2), ridimensionamento dei nodi (§11.3), badge da evidenze reali (§11.2) e conformità WCAG 2.2 AA in entrambi i temi (§5.3), evitando loghi coperti da marchio registrato senza verifica legale (§11.11).
+
+Decisione: adottiamo `lucide-react` (licenza ISC) mappata sul tipo operativo e sul tipo C4 (`service`, `database`, `queue`, `cache`, `cluster`…), sempre decorativa (`aria-hidden`) con etichetta testuale accessibile. I nodi possono salvare `width` (160–640) e `height` (64–480) opzionali nel frontmatter, validati in `architecture.rs` ed esclusi da `architecture::diff` insieme a `position`, così il ridimensionamento non produce falsi diff semantici; i badge di stato sui nodi provengono esclusivamente da `architecture_review`, relazioni `monitoring`, rischi aperti e SLO collegati all'asset. I token CSS `--st-*` coprono l'intera interfaccia con contrasto verificato automaticamente su tutte le 18 aree in Light e Dark mode (`tests/desktop/m1-ux-accessibility.spec.ts`).
+
+Conseguenze: zero dipendenze da loghi proprietari di vendor, piena retro-compatibilità dei workspace v1.x/v2.x (nessuna migrazione necessaria), regressioni di contrasto rilevate in CI/suite desktop.

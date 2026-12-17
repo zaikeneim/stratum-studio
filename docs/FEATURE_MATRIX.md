@@ -8,14 +8,16 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | | Livelli L0–L5, drill-down | no | oggi C4 context/container/component |
 | | Palette tecnologica dichiarativa | **sì (v1.2)** | 99 componenti in 6 categorie, proprietà tipizzate |
 | | Relazioni tipizzate con protocollo/porta/cifratura | **sì (v1.2)** | 16 tipi (v2.1: contenimento e gestione; *dipendenza funzionale*), porta, autenticazione, cifratura, criticità |
-| | Editing delle relazioni sul canvas | **sì (v2.1)** | clic seleziona ed evidenzia, doppio clic modifica, tasto destro: menu (modifica, inverti ⇄, tipo, origine, destinazione, elimina), Canc elimina, trascinamento delle estremità riconnette; ogni azione è un passo di undo |
+| | Editing delle relazioni sul canvas | **sì (v2.2)** | clic seleziona ed evidenzia, doppio clic modifica, tasto destro: menu completo (modifica relazione/protocollo/porta, inverti ⇄, tipo, origine, destinazione, mostra dipendenza, blast radius, elimina), Canc elimina, trascinamento delle estremità riconnette; ogni azione è un passo di undo |
+| | Nodo del canvas e editing degli elementi | **sì (v2.2)** | nome dominante leggibile in chiaro/scuro (≥ 4,5:1), icona per tipo operativo (`lucide-react`), tecnologia, proprietà, badge da evidenze reali (review/monitoraggio/rischi/SLO), densità compatta/standard/dettagliata, ridimensionamento persistito; rinomina inline (doppio clic, F2), Canc, Ctrl+C/V/D, selezione multipla con allineamento e distribuzione, drag-and-drop dalla palette, snap alla griglia, ricerca nel diagramma, centra/adatta vista, menu contestuale, undo |
+| | Gerarchie e contenitori (Cloud → Cluster → Namespace…) | no | WP-1.7 (M1.1) in `docs/STRATUM-3.0-MILESTONES.md` |
 | | Blast radius | **sì (v1.2)** | transitivo, sulle relazioni modellate |
 | | AS-IS/TO-BE, baseline, confronto | sì | v1.2: overlay visuale, rischi introdotti e mitigati |
 | | Snapshot immutabili, branch, promozione controllata | **sì (v1.2)** | ripristino di uno snapshot: crearne un'alternativa TO-BE e promuoverla |
 | | Assessment deterministico contestuale | parziale | 8 regole (v1.2: collegamenti non cifrati, monitoraggio non modellato) |
 | | Undo/redo, minimap | **sì (v1.2)** | |
 | | Export diagrammi SVG/PNG | **sì (v1.2)** | dal modello salvato, font inclusi |
-| | Selezione multipla, raggruppamento, container gerarchici, annotazioni, template, modalità presentazione | no | |
+| | Raggruppamento, container gerarchici, annotazioni, template, modalità presentazione | no | selezione multipla e allineamento implementati in v2.2; gerarchie in WP-1.7 (M1.1) |
 | Discovery | Connettori read-only K8s, Rancher, AWS, PG, Mongo, RabbitMQ, SonarQube, Prometheus, Grafana | **sì (v2.0)** | v2.0: aggiunti Prometheus (target/regole/alert) e Grafana (datasource/dashboard/alert) |
 | | Import CSV/JSON/YAML/MD/DOCX/PDF + template scaricabili (procedure, asset, rischi, glossario) | **sì (v2.0)** | template pronti in `.md`, `.docx`, `.pdf`, `.yaml`, `.csv` con istruzioni di compilazione |
 | | Import Compose, YAML Kubernetes, chart Helm, Terraform plan JSON in una vista AS-IS | **sì (v1.5)** | relazioni solo da riferimenti espliciti; Prometheus, Grafana, Terraform HCL no |
@@ -56,4 +58,6 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | Sicurezza | Portachiavi, audit, sanitizzazione, CSP, read-only | sì | |
 | Portabilità | Installer Windows, CI 3 OS | sì | macOS/Linux non provati su macchina reale |
 | UX | Ricerca globale Ctrl K | sì | |
+| | Navigazione a gruppi comprimibili e personalizzazione | **sì (v2.2)** | 6 gruppi con icone, stato persistito, preferiti fissabili, nascondi/mostra sezioni, recenti, dimensione testo, modalità compatta, breadcrumb e pannelli ridimensionabili |
+| | Design token e accessibilità WCAG 2.2 AA | **sì (v2.2)** | token semantici `--st-*` condivisi in tutta l'UI e nel canvas, focus visibile, reduced-motion globale, audit automatico del contrasto su tutte le 18 aree in Light/Dark e zoom 125%/150% |
 | | Dark mode (Chiaro / Scuro / Sistema) | **sì (v2.0)** | persistito in localStorage, sincronizzato con Monaco e React Flow |

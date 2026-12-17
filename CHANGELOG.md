@@ -2,6 +2,23 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [SemVer](https://semver.org/lang/it/).
 
+## [Unreleased]
+
+## [2.2.0] - 2026-12-17
+
+### Aggiunto
+- **Nodi del canvas leggibili, ridimensionabili e con badge da evidenze reali** (Stratum 3.0 M1): nodo custom con tipo, icona operativa (`lucide-react`), nome dominante, tecnologia e versione, proprietà principali, badge di review/monitoraggio/rischi/SLO alimentati solo da dati reali del workspace, densità *Compatta / Standard / Dettagliata* e ridimensionamento persistito (`width`/`height`, ignorato dal diff semantico).
+- **Editing diretto completo sul canvas**: rinomina inline (doppio clic sul nome, `F2`, menu), doppio clic altrove per proprietà, `Canc` elimina uno o più nodi selezionati, `Ctrl+C`/`Ctrl+V`/`Ctrl+D` copiano e duplicano, selezione multipla (`Ctrl`/`Shift`+clic o `Shift`+trascina) con barra di allineamento (sinistra/centro/destra/alto/mezzo/basso) e distribuzione orizzontale/verticale, drag-and-drop dalla palette, snap alla griglia 20 px, ricerca nel diagramma (`Invio` centra i risultati), *Centra* e *Adatta vista*. Ogni azione è un passo di Annulla/Ripeti.
+- **Menu contestuali completi per nodi e relazioni**: sul nodo aggiunti *Collega componente*, *Centra nel diagramma*, *Mostra blast radius*; sulla relazione aggiunti *Modifica protocollo*, *Modifica porta*, *Mostra dipendenza* e *Analizza blast radius*.
+- **Navigazione raggruppata e personalizzazione dell'interfaccia**: 6 gruppi comprimibili con stato persistito, *Preferiti* fissabili, nascondi/mostra sezioni, *Recenti*, scala testo (*Piccolo / Normale / Grande*), *Modalità compatta*, breadcrumb di dominio e pannelli laterali ridimensionabili da mouse e tastiera (`ResizeHandle`).
+- **Design system semantico e accessibilità WCAG 2.2 AA**: token CSS `--st-*` condivisi tra interfaccia e canvas in tema chiaro e scuro, focus visibile globale (`:focus-visible`), `prefers-reduced-motion` globale, componenti comuni (`Breadcrumb`, `EmptyState`, `LoadingState`, `ErrorState`, `ResizeHandle`), audit automatico del contrasto su tutte le 18 aree in entrambi i temi e verifica zoom 125%/150%.
+- Piano di sviluppo 3.0 in milestone eseguibili (`docs/STRATUM-3.0-MILESTONES.md`) e report di verifica `docs/VERIFICATION-v2.2.0.md`.
+- `npm run test:desktop -- -Spec <file>` esegue un solo spec desktop; `-NoBuild` riusa il binario.
+
+### Corretto
+- **Nomi dei nodi invisibili in modalità scura** e contrasto testi attenuati/pulsanti distruttivi in tema chiaro e scuro: tutti i colori principali passano il controllo WCAG 2.2 AA (≥ 4,5:1).
+- Il secondo clic di un doppio clic su un nodo poteva finire sullo sfondo: i nodi conservano le dimensioni misurate tra un render e l'altro.
+
 ## [2.1.0] - 2026-12-17
 
 ### Aggiunto

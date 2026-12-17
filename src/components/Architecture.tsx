@@ -1,14 +1,17 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useState } from "react";
+import { Crosshair, Maximize2, Network, Search } from "lucide-react";
 import { api, errorText } from "../api";
-import { blastRadius, BRANCH_LABEL, demoArchitecture, freeId, ELEMENT_LABEL, isFrozen, LEVEL_LABEL, newArchitecture, propose, RELATION_LABEL, type ArchitectureMeta, type Comparison, type Finding, type PaletteComponent } from "../lib/architecture";
+import { blastRadius, BRANCH_LABEL, computeNodeSignals, demoArchitecture, freeId, ELEMENT_LABEL, isFrozen, LEVEL_LABEL, newArchitecture, propose, RELATION_LABEL, searchNodes, type ArchitectureMeta, type Comparison, type Finding, type PaletteComponent } from "../lib/architecture";
 import { localToday, type EditableKind } from "../lib/editor";
+import { loadPreferences, savePreferences } from "../lib/preferences";
 import type { Doc, Status, Summary } from "../types";
-import { ArchitectureCanvas, type Mark } from "./ArchitectureCanvas";
+import { ArchitectureCanvas, DENSITY_LABEL, type Mark, type NodeDensity } from "./ArchitectureCanvas";
 import type { ArchitectureDraft } from "./ArchitectureEditor";
 import { ConfigStudio, ImportModel } from "./ConfigStudio";
 import { Badge, DocView } from "./DocView";
 import { Markdown } from "./Markdown";
+import { EmptyState, ErrorState, LoadingState, ResizeHandle } from "./Ui";
 import { ValidationLab } from "./ValidationLab";
 
 const button = "rounded border border-stone-300 bg-white px-3 py-1.5 text-sm hover:border-teal-700 disabled:opacity-40";
@@ -48,6 +51,8 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
 }) {
   const [dialog, setDialog] = useState<"config" | "import" | null>(null);
   const [list, setList] = useState<Summary[]>([]);
+  const [risks, setRisks] = useState<Summary[]>([]);
+  const [slos, setSlos] = useState<Summary[]>([]);
   const [doc, setDoc] = useState<Doc | null>(null);
   const [baseline, setBaseline] = useState<Doc | null>(null);
   const [components, setComponents] = useState<Map<string, PaletteComponent>>(new Map());
@@ -60,17 +65,30 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
   const [comparison, setComparison] = useState<Comparison | null>(null);
   const [confirmPromote, setConfirmPromote] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [density, setDensity] = useState<NodeDensity>("standard");
+  const [diagramQuery, setDiagramQuery] = useState("");
+  const [matchCursor, setMatchCursor] = useState(0);
+  const [focusTarget, setFocusTarget] = useState<{ ids: string[]; nonce: number } | null>(null);
+  const [fitNonce, setFitNonce] = useState(0);
+  const [listWidth, setListWidth] = useState(() => loadPreferences().paneWidths["arch-list"] ?? 240);
   const id = selected ?? list[0]?.id;
+  const setAsideWidth = (w: number) => {
+    setListWidth(w);
+    const prefs = loadPreferences();
+    savePreferences({ ...prefs, paneWidths: { ...prefs.paneWidths, "arch-list": w } });
+  };
   useEffect(() => {
     api.paletteList().then((p) => setComponents(new Map(p.flatMap((c) => c.components).map((c) => [c.id, c]))), (e) => setError(errorText(e)));
   }, []);
   useEffect(() => {
     let active = true;
-    api.docList("architecture").then((v) => { if (active) setList(v); }, (e) => { if (active) setError(errorText(e)); });
+    Promise.all([api.docList("architecture"), api.docList("risk"), api.docList("slo")]).then(([v, r, s]) => {
+      if (active) { setList(v); setRisks(r); setSlos(s); }
+    }, (e) => { if (active) setError(errorText(e)); });
     return () => { active = false; };
   }, [refresh]);
   useEffect(() => {
-    setDoc(null); setBaseline(null); setNodeId(null); setImpactOf(null); setError(null); setFindings(null); setComparison(null); setTab("diagram"); setConfirmPromote(false);
+    setDoc(null); setBaseline(null); setNodeId(null); setImpactOf(null); setError(null); setFindings(null); setComparison(null); setTab("diagram"); setConfirmPromote(false); setDiagramQuery("");
   }, [id]);
   // A refresh (after a save or a lab run) reloads the document without resetting the tab, so a
   // validation in progress keeps its console and result.
@@ -82,9 +100,8 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
   useEffect(() => {
     let active = true;
     setError(null);
-    if (doc && doc.kind === "architecture" && tab === "review") {
-      setFindings(null);
-      api.architectureReview(doc.meta as ArchitectureMeta).then((f) => { if (active) setFindings(f); }, (e) => { if (active) setError(errorText(e)); });
+    if (doc && doc.kind === "architecture") {
+      api.architectureReview(doc.meta as ArchitectureMeta).then((f) => { if (active) setFindings(f); }, (e) => { if (active && tab === "review") setError(errorText(e)); });
     }
     if (doc && doc.kind === "architecture" && tab === "compare" && typeof doc.meta.baseline === "string") {
       setComparison(null);
@@ -98,6 +115,9 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
   const node = meta?.nodes.find((n) => n.id === nodeId);
   const ids = list.map((a) => a.id);
   const impact = useMemo(() => meta && impactOf ? { source: impactOf, depth: blastRadius(meta, impactOf) } : undefined, [meta, impactOf]);
+  const signals = useMemo(() => (meta ? computeNodeSignals(meta, findings ?? [], risks, slos) : undefined), [meta, findings, risks, slos]);
+  const matches = useMemo(() => (meta ? searchNodes(meta, diagramQuery) : []), [meta, diagramQuery]);
+  const matchedIds = useMemo(() => (diagramQuery.trim() ? new Set(matches.map((n) => n.id)) : undefined), [diagramQuery, matches]);
   // Overlay: the TO-BE with removed baseline elements drawn ghosted at their old position.
   const overlay = useMemo(() => {
     if (!meta || !comparison || !baseline) return null;
@@ -144,15 +164,16 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
         <div className="flex gap-2"><button className={button} onClick={() => onEdit({ meta: demoArchitecture(ids), body: "## Scenario dimostrativo\n\nDati inventati per esercitare la review. Non rappresentano infrastrutture reali.\n" })}>Crea demo</button><button className={button} onClick={() => onEdit({ meta: newArchitecture(ids), body: "## Contesto\n\n" })}>Nuova architettura</button><button className={button} onClick={() => setDialog("import")}>Importa…</button></div>
       </header>
       <div className="flex min-h-0 flex-1">
-        <aside className="w-60 shrink-0 overflow-y-auto border-r border-stone-200 bg-white py-2" aria-label="Architetture">
+        <aside style={{ width: listWidth }} className="shrink-0 overflow-y-auto border-r border-stone-200 bg-white py-2" aria-label="Architetture">
           {tree(list).map(({ doc: a, depth }) => {
             const kind = a.meta.snapshot_of ? `Snapshot ${String(a.meta.snapshot_date)}` : a.meta.scenario === "as-is" ? "AS-IS" : `TO-BE · ${BRANCH_LABEL[(a.meta.branch_status as keyof typeof BRANCH_LABEL) ?? "active"] ?? "Attiva"}`;
             return <button key={a.id} onClick={() => { onSelect(a.id); setTab("diagram"); }} className={`block w-full py-2.5 pr-3 text-left text-sm ${depth ? "pl-8" : "pl-4"} ${a.id === highlighted ? "bg-teal-50 text-teal-900" : "hover:bg-stone-100"}`}><div className="font-medium">{depth ? "↳ " : ""}{a.title}</div><div className="mt-1 text-xs text-stone-500">{kind} · {LEVEL_LABEL[a.meta.level as ArchitectureMeta["level"]]}</div></button>;
           })}
-          {!list.length && <p className="px-4 py-3 text-sm text-stone-500">Nessuna vista. Crea un diagramma o prova la demo.</p>}
+          {!list.length && <div className="p-3"><EmptyState icon={Network} title="Nessuna vista" description="Crea un diagramma o prova la demo." /></div>}
         </aside>
+        <ResizeHandle label="Ridimensiona elenco architetture" width={listWidth} min={180} max={420} side="left" onChange={setAsideWidth} />
         <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
-          {error && <p role="alert" className="bg-red-50 px-5 py-3 text-sm text-red-800">{error}</p>}
+          {error && <div className="p-3"><ErrorState message={error} onDismiss={() => setError(null)} /></div>}
           {notice && <p role="status" className="flex justify-between gap-3 bg-emerald-50 px-5 py-3 text-sm text-emerald-900"><span className="break-all">{notice}</span><button onClick={() => setNotice(null)} aria-label="Chiudi avviso">✕</button></p>}
           {report && <div>
             <button onClick={() => onSelect(String(report.meta.architecture))} className="px-10 pt-6 text-left text-sm text-teal-700 hover:underline">← {list.find((a) => a.id === report.meta.architecture)?.title ?? String(report.meta.architecture)}</button>
@@ -192,7 +213,47 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
               </div>
             </div>
             {tab === "diagram" && <>
-              <div className="h-[460px] min-h-80 shrink-0 border-b border-stone-200"><ArchitectureCanvas key={doc.id + doc.revision} meta={meta} components={components} selected={nodeId} onPick={setNodeId} impact={impact} /></div>
+              <div className="flex flex-wrap items-center gap-2 border-b border-stone-200 bg-white px-5 py-2">
+                <div className="relative flex items-center">
+                  <Search aria-hidden size={13} className="pointer-events-none absolute left-2 text-stone-500" />
+                  <input
+                    aria-label="Cerca nel diagramma"
+                    placeholder="Cerca nel diagramma…"
+                    className="w-48 rounded border border-stone-300 bg-white py-1 pr-10 pl-7 text-xs"
+                    value={diagramQuery}
+                    onChange={(e) => { setDiagramQuery(e.target.value); setMatchCursor(0); }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && matches.length > 0) {
+                        e.preventDefault();
+                        const idx = matchCursor % matches.length;
+                        const hit = matches[idx];
+                        setNodeId(hit.id);
+                        setFocusTarget({ ids: [hit.id], nonce: Date.now() });
+                        setMatchCursor((idx + 1) % matches.length);
+                      } else if (e.key === "Escape" && diagramQuery) {
+                        setDiagramQuery("");
+                      }
+                    }}
+                  />
+                  {diagramQuery.trim() && (
+                    <span className="pointer-events-none absolute right-2 text-[10px] font-medium text-stone-500">
+                      {matches.length ? `${(matchCursor % matches.length) + 1}/${matches.length}` : "0"}
+                    </span>
+                  )}
+                </div>
+                <button className={`${button} inline-flex items-center gap-1`} disabled={!nodeId} onClick={() => nodeId && setFocusTarget({ ids: [nodeId], nonce: Date.now() })} title="Centra sull'elemento selezionato">
+                  <Crosshair aria-hidden size={14} />Centra
+                </button>
+                <button className={`${button} inline-flex items-center gap-1`} disabled={meta.nodes.length === 0} onClick={() => setFitNonce((n) => n + 1)} title="Adatta il diagramma alla vista">
+                  <Maximize2 aria-hidden size={14} />Adatta vista
+                </button>
+                <label className="ml-auto flex items-center gap-2 text-xs text-stone-600">Dettaglio elementi
+                  <select className="rounded border border-stone-300 bg-white px-2 py-1 text-sm" value={density} onChange={(e) => setDensity(e.target.value as NodeDensity)}>
+                    {Object.entries(DENSITY_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="h-[460px] min-h-80 shrink-0 border-b border-stone-200"><ArchitectureCanvas key={doc.id + doc.revision} meta={meta} components={components} signals={signals} selected={nodeId} onPick={setNodeId} impact={impact} density={density} matchedIds={matchedIds} focusTarget={focusTarget} fitNonce={fitNonce} /></div>
               <div className="px-5 py-4">
                 <label className="text-sm">Dettaglio elemento <select aria-label="Dettaglio elemento" className="ml-2 rounded border border-stone-300 px-2 py-1" value={nodeId ?? ""} onChange={(e) => setNodeId(e.target.value)}><option value="">Seleziona dal canvas o dalla lista</option>{meta.nodes.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select></label>
                 {node && <div className="mt-3 rounded border border-stone-200 bg-white p-3 text-sm" aria-label="Dettaglio elemento selezionato">
@@ -216,14 +277,14 @@ export function Architecture({ selected, onSelect, onOpen, onEdit, onStatus, onC
             </>}
             {tab === "review" && <section className="space-y-3 p-5" aria-label="Risultati review">
               <p className="text-sm text-stone-600">Contesto: {meta.environment} · criticità {meta.criticality}. Regole su fatti dichiarati, proprietà dei componenti e inventario collegato; nessun controllo live. Informazioni mancanti richiedono verifica.</p>
-              {findings === null && !error && <p role="status">Review in corso…</p>}
+              {findings === null && !error && <LoadingState label="Review in corso…" />}
               {findings?.length === 0 && <p>Nessun rilievo con queste regole. Non equivale a una certificazione di affidabilità.</p>}
               {findings?.map((f) => <FindingCard key={f.node_id + f.rule + (f.relationship_id ?? "")} f={f} meta={meta} onNode={(n) => { setNodeId(n); setTab("diagram"); }} />)}
             </section>}
             {tab === "compare" && <section className="space-y-3 p-5" aria-label="Confronto semantico">
               {!meta.baseline ? <p className="text-stone-600">Crea un'alternativa TO-BE da una vista AS-IS o da uno snapshot per confrontarle.</p> : <>
                 <p className="text-sm text-stone-600">Confronto fra file salvati, per id stabile. Posizioni e ordine degli elementi esclusi. Nel diagramma: <strong>+</strong> aggiunto (bordo pieno), <strong>~</strong> modificato (tratteggio), <strong>−</strong> rimosso (puntinato, attenuato).</p>
-                {comparison === null && !error && <p role="status">Confronto in corso…</p>}
+                {comparison === null && !error && <LoadingState label="Confronto in corso…" />}
                 {overlay && <div className="h-[380px] rounded border border-stone-200" aria-label="Diagramma delle differenze"><ArchitectureCanvas key={`diff-${doc.id}-${doc.revision}`} meta={overlay.meta} components={components} marks={overlay.marks} /></div>}
                 {comparison && <div className="grid gap-3 md:grid-cols-2">
                   <section aria-label="Rischi introdotti"><h3 className="mb-2 text-sm font-semibold">Rischi introdotti ({comparison.introduced.length})</h3>{comparison.introduced.length ? <div className="space-y-2">{comparison.introduced.map((f) => <FindingCard key={f.node_id + f.rule + (f.relationship_id ?? "")} f={f} meta={overlay?.meta ?? meta} onNode={(n) => { setNodeId(n); setTab("diagram"); }} />)}</div> : <p className="text-sm text-stone-500">Nessuno con le regole correnti.</p>}</section>

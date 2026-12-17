@@ -21,8 +21,10 @@ import { EnvironmentDoctor } from "./components/EnvironmentDoctor";
 import { ExportBuilder } from "./components/ExportBuilder";
 import { MigrationStudio } from "./components/MigrationStudio";
 import { ObservabilityStudio } from "./components/ObservabilityStudio";
-import { Sidebar, type Area } from "./components/Sidebar";
+import { areaInfo, Sidebar, type Area } from "./components/Sidebar";
+import { Breadcrumb, ResizeHandle } from "./components/Ui";
 import { Welcome } from "./components/Welcome";
+import { applyPreferences, loadPreferences, pushRecent, savePreferences, type UiPreferences } from "./lib/preferences";
 import { applyTheme, loadTheme, type ThemeMode } from "./lib/theme";
 import type { Doc, DocKind, ImportReport, Status } from "./types";
 
@@ -65,6 +67,16 @@ export default function App() {
   // Same for the lab: a run in progress keeps its console and results.
   const [labVisited, setLabVisited] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(loadTheme);
+  const [prefs, setPrefs] = useState<UiPreferences>(loadPreferences);
+
+  const updatePrefs = (next: UiPreferences) => {
+    setPrefs(next);
+    savePreferences(next);
+  };
+
+  useEffect(() => {
+    applyPreferences(prefs);
+  }, [prefs.textSize, prefs.compact]);
 
   useEffect(() => {
     applyTheme(theme);
@@ -91,17 +103,25 @@ export default function App() {
   }, [status, editing, architectureDraft]);
 
   const [infraTarget, setInfraTarget] = useState<{ path: string; nonce: number } | null>(null);
-  const go = (a: Area, id: string | null = null) => {
+  const go = (a: Area, id: string | null = null, label?: string) => {
     setArea(a);
     setCommandTechs([]);
     if (a === "infrastructure") setInfraVisited(true);
     if (a === "lab") setLabVisited(true);
     setSelected(id);
+    if (a !== "issues") {
+      const entryLabel = label ?? (id ? `${areaInfo(a).label}: ${id}` : areaInfo(a).label);
+      setPrefs((prev) => {
+        const next = { ...prev, recentItems: pushRecent(prev.recentItems, { area: a, id: id ?? undefined, label: entryLabel }) };
+        savePreferences(next);
+        return next;
+      });
+    }
   };
 
   /** Opens any document by id in the area that owns its kind. */
   const openDoc = (id: string) =>
-    api.docGet(id).then((d) => go(AREA_OF[d.kind], id), (e) => setError(errorText(e)));
+    api.docGet(id).then((d) => go(AREA_OF[d.kind], id, d.title), (e) => setError(errorText(e)));
 
   const importDocuments = (kind: DocKind) => {
     if (kind === "procedure" || kind === "asset" || kind === "risk" || kind === "term") {
@@ -135,20 +155,35 @@ export default function App() {
     onImport: importDocuments,
     refresh: status,
   };
+  const navInfo = areaInfo(area);
+  const sidebarWidth = prefs.paneWidths.sidebar ?? 240;
   return (
     <div className="flex h-full">
       <Sidebar
         status={status}
         area={area}
         theme={theme}
+        prefs={prefs}
+        width={sidebarWidth}
         onTheme={setTheme}
-        onArea={(a) => go(a)}
+        onPrefs={updatePrefs}
+        onArea={(a, id) => go(a, id ?? null)}
         onSearch={() => setSearching(true)}
         onImport={() => importDocuments("procedure")}
         onBackup={backupWorkspace}
         onClose={() => api.workspaceClose().then(() => { setStatus(null); setInfraVisited(false); setLabVisited(false); })}
       />
-      <div className="relative min-w-0 flex-1">
+      <ResizeHandle
+        label="Ridimensiona navigazione"
+        width={sidebarWidth}
+        min={196}
+        max={360}
+        side="left"
+        onChange={(w) => updatePrefs({ ...prefs, paneWidths: { ...prefs.paneWidths, sidebar: w } })}
+      />
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        <Breadcrumb items={selected ? [{ label: navInfo.groupLabel }, { label: navInfo.label, onClick: () => setSelected(null) }, { label: selected }] : [{ label: navInfo.groupLabel }, { label: navInfo.label }]} />
+        <div className="relative min-h-0 flex-1">
         {error && (
           <div className="absolute inset-x-0 top-0 z-10 flex justify-between bg-red-50 px-4 py-2 text-sm text-red-800">
             {error}
@@ -190,6 +225,7 @@ export default function App() {
             <Infrastructure target={infraTarget} />
           </div>
         )}
+        </div>
       </div>
       {searching && (
         <SearchPalette

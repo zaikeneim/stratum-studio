@@ -35,6 +35,10 @@ Il workspace contiene `stratum.yaml` e una cartella per area. `.stratum/` è l'i
 
 `Ctrl K` apre la ricerca su tutto il workspace.
 
+## Modificare il diagramma
+
+Nel canvas dell'editor: clic seleziona un elemento o una relazione; `Ctrl`/`Shift`+clic (o `Shift`+trascina) seleziona più elementi aprendo la barra di allineamento e distribuzione; doppio clic sul nome di un elemento lo rinomina sul posto (`Invio` conferma, `Esc` annulla), doppio clic altrove ne apre le proprietà; tasto destro apre il menu contestuale (inclusi *Collega componente*, *Mostra blast radius*, *Modifica protocollo/porta*, *Mostra dipendenza*). I componenti della palette possono essere cliccati oppure trascinati direttamente sul canvas. Gli elementi selezionati si ridimensionano dalle maniglie agli angoli (solo layout visivo: non altera il confronto semantico AS-IS/TO-BE). La toolbar offre *Griglia* (snap 20 px), *Centra*, *Adatta vista*, *Cerca nel diagramma* e *Dettaglio elementi*. Con uno o più elementi selezionati: `F2` rinomina, `Canc` elimina, `Ctrl+C`/`Ctrl+V`/`Ctrl+D` copiano e duplicano (senza relazioni né asset collegato), `Ctrl+Z`/`Ctrl+Y` annullano e ripetono. Dalla barra laterale (*Personalizza*) è possibile fissare sezioni preferite, nascondere quelle non usate, cambiare dimensione del testo, attivare la modalità compatta e ridimensionare i pannelli laterali.
+
 ## Versioni di un'architettura
 
 1. **Congela snapshot** su un AS-IS salva una copia immutabile dello stato attuale.

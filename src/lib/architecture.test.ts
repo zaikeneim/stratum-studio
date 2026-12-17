@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addComponent, blastRadius, demoArchitecture, freeId, historyOf, isFrozen, newArchitecture, propose, reconnectRelationship, record, redo, removeNode, removeRelationship, reverseRelationship, undo, type ArchitectureMeta, type PaletteComponent } from "./architecture";
+import { addComponent, alignNodes, blastRadius, computeNodeSignals, demoArchitecture, distributeNodes, freeId, historyOf, isFrozen, newArchitecture, pasteNode, propose, reconnectRelationship, record, redo, removeNode, removeNodes, removeRelationship, renameNode, resizeNode, reverseRelationship, searchNodes, snapPosition, undo, type ArchitectureMeta, type Finding, type PaletteComponent } from "./architecture";
 import { formFromMeta, initialId, metaFromForm } from "./editor";
 
 describe("architecture editing invariants", () => {
@@ -137,5 +137,87 @@ describe("relationship editing from the canvas", () => {
     const hit = blastRadius(m, "db");
     expect(hit.has("svc")).toBe(true);
     expect(hit.has("dep")).toBe(false);
+  });
+});
+
+describe("element editing from the canvas", () => {
+  const base = (): ArchitectureMeta => ({ ...newArchitecture([]), nodes: [
+    { id: "api", name: "demo-api", element_type: "container", asset_id: "asset-api", position: { x: 10, y: 20 }, facts: { replicas: 3 } },
+  ], relationships: [] });
+
+  it("renames only the chosen element and keeps its id, so links survive", () => {
+    const m = renameNode(base(), "api", "Worker 01");
+    expect(m.nodes[0]).toMatchObject({ id: "api", name: "Worker 01" });
+  });
+
+  it("pastes an offset copy with a fresh id, no relationships and no inventory link", () => {
+    const first = pasteNode(base(), base().nodes[0]);
+    expect(first.id).toBe("api-copy-1");
+    const copy = first.meta.nodes[1];
+    expect(copy).toMatchObject({ name: "demo-api (copia)", position: { x: 50, y: 60 }, facts: { replicas: 3 } });
+    expect(copy.asset_id).toBeUndefined();
+    expect(first.meta.nodes[0].asset_id).toBe("asset-api");
+    // Copying a copy does not nest suffixes.
+    expect(pasteNode(first.meta, copy).id).toBe("api-copy-2");
+    // Pasting the original again does not stack on the first copy.
+    expect(pasteNode(first.meta, base().nodes[0]).meta.nodes[2].position).toEqual({ x: 90, y: 100 });
+    // The clone is deep: editing the copy leaves the original untouched.
+    copy.facts!.replicas = 1;
+    expect(first.meta.nodes[0].facts!.replicas).toBe(3);
+  });
+
+  it("removes multiple selected nodes and their incident edges in one step", () => {
+    const m: ArchitectureMeta = {
+      ...newArchitecture([]),
+      nodes: [
+        { id: "a", name: "A", element_type: "container", position: { x: 0, y: 0 } },
+        { id: "b", name: "B", element_type: "container", position: { x: 300, y: 0 } },
+        { id: "c", name: "C", element_type: "container", position: { x: 600, y: 0 } },
+      ],
+      relationships: [
+        { id: "r1", source: "a", target: "b", label: "calls" },
+        { id: "r2", source: "b", target: "c", label: "calls" },
+      ],
+    };
+    const next = removeNodes(m, ["a", "b"]);
+    expect(next.nodes.map((n) => n.id)).toEqual(["c"]);
+    expect(next.relationships).toEqual([]);
+  });
+
+  it("clamps resized node dimensions and aligns/distributes multi-selected nodes", () => {
+    const m: ArchitectureMeta = {
+      ...newArchitecture([]),
+      nodes: [
+        { id: "a", name: "A", element_type: "container", position: { x: 15, y: 10 }, width: 200, height: 80 },
+        { id: "b", name: "B", element_type: "container", position: { x: 110, y: 95 }, width: 220, height: 100 },
+        { id: "c", name: "C", element_type: "container", position: { x: 415, y: 50 }, width: 220, height: 100 },
+      ],
+      relationships: [],
+    };
+    expect(resizeNode(m, "a", 50, 999).nodes[0]).toMatchObject({ width: 160, height: 480 });
+    expect(snapPosition({ x: 33, y: 49 }, true)).toEqual({ x: 40, y: 40 });
+    const aligned = alignNodes(m, ["a", "b", "c"], "left", true);
+    expect(aligned.nodes.map((n) => n.position.x)).toEqual([20, 20, 20]);
+    const distributed = distributeNodes(m, ["a", "b", "c"], "horizontal", false);
+    expect(distributed.nodes.map((n) => n.position.x)).toEqual([15, 215, 415]);
+  });
+
+  it("searches nodes across name, technology and id and computes evidence-only signals", () => {
+    const m = demoArchitecture([]);
+    m.nodes[1].asset_id = "asset-api";
+    m.relationships.push({ id: "mon", source: "customer", target: "api", label: "scrape", kind: "monitoring" });
+    expect(searchNodes(m, "postgres").map((n) => n.id)).toEqual(["db"]);
+    const findings: Finding[] = [
+      { node_id: "db", rule: "unmonitored", severity: "medium", title: "Monitoraggio non modellato", detail: "", evidence: "missing" },
+      { node_id: "api", rule: "public-auth", severity: "critical", title: "Auth", detail: "", evidence: "declared" },
+    ];
+    const risks = [
+      { meta: { status: "open", assets: ["asset-api"] } },
+      { meta: { status: "closed", assets: ["asset-api"] } },
+    ];
+    const slos = [{ meta: { asset: "asset-api" } }];
+    const signals = computeNodeSignals(m, findings, risks, slos);
+    expect(signals.get("api")).toEqual({ findingsCount: 1, maxSeverity: "critical", monitored: true, openRisks: 1, sloCount: 1 });
+    expect(signals.get("db")).toEqual({ findingsCount: 1, maxSeverity: "medium", monitored: false, openRisks: 0, sloCount: 0 });
   });
 });

@@ -1,9 +1,12 @@
 import { cloneElement, isValidElement, useEffect, useMemo, useRef, useState } from "react";
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, Crosshair, Grid3x3, Maximize2, Search } from "lucide-react";
 import { api, errorText } from "../api";
 import { ASSET_TYPE_LABEL, CRITICALITY_LABEL, localToday } from "../lib/editor";
-import { addComponent, BRANCH_LABEL, ELEMENT_LABEL, ELEMENTS, freeId, historyOf, LEVEL_LABEL, reconnectRelationship, record, redo, RELATION_HINT, RELATION_LABEL, removeNode, removeRelationship, reverseRelationship, undo, type ArchitectureMeta, type C4Node, type C4Relationship, type DesignFacts, type PaletteCategory, type PaletteComponent, type PaletteProperty, type RelationKind } from "../lib/architecture";
+import { addComponent, alignNodes, blastRadius, BRANCH_LABEL, computeNodeSignals, distributeNodes, ELEMENT_LABEL, ELEMENTS, freeId, historyOf, LEVEL_LABEL, pasteNode, reconnectRelationship, record, redo, RELATION_HINT, RELATION_LABEL, removeNode, removeNodes, removeRelationship, renameNode, resizeNode, reverseRelationship, searchNodes, snapPosition, undo, type AlignMode, type ArchitectureMeta, type C4Node, type C4Relationship, type DesignFacts, type DistributeAxis, type Finding, type PaletteCategory, type PaletteComponent, type PaletteProperty, type RelationKind } from "../lib/architecture";
+import { loadPreferences, savePreferences } from "../lib/preferences";
 import type { Doc, Status, Summary } from "../types";
-import { ArchitectureCanvas } from "./ArchitectureCanvas";
+import { ArchitectureCanvas, DENSITY_LABEL, type NodeDensity } from "./ArchitectureCanvas";
+import { ResizeHandle } from "./Ui";
 
 export interface ArchitectureDraft { doc?: Doc; meta: ArchitectureMeta; body: string }
 const input = "mt-1 w-full rounded border border-stone-300 bg-white px-2 py-1.5 text-sm";
@@ -31,7 +34,7 @@ function Palette({ categories, onAdd }: { categories: PaletteCategory[]; onAdd: 
       if (!items.length) return null;
       return <details key={cat.category} open={!!q} className="rounded border border-stone-200 bg-white">
         <summary className="cursor-pointer px-2 py-1 text-xs font-medium text-stone-600">{cat.title} ({items.length})</summary>
-        <ul className="pb-1">{items.map((c) => <li key={c.id}><button className="w-full px-2 py-0.5 text-left text-xs hover:bg-teal-50" title={c.description ?? c.technology} onClick={() => onAdd(c)}>+ {c.title}</button></li>)}</ul>
+        <ul className="pb-1">{items.map((c) => <li key={c.id}><button draggable onDragStart={(e) => { e.dataTransfer.setData("application/x-stratum-component", c.id); e.dataTransfer.effectAllowed = "copy"; }} className="w-full cursor-grab px-2 py-0.5 text-left text-xs hover:bg-teal-50 active:cursor-grabbing" title={`${c.description ?? c.technology} (clic o trascina sul canvas)`} onClick={() => onAdd(c)}>+ {c.title}</button></li>)}</ul>
       </details>;
     })}
   </section>;
@@ -48,7 +51,11 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
   const [body, setBody] = useState(draft.body);
   const [assets, setAssets] = useState<Summary[]>([]);
   const [architectures, setArchitectures] = useState<Summary[]>([]);
+  const [risks, setRisks] = useState<Summary[]>([]);
+  const [slos, setSlos] = useState<Summary[]>([]);
+  const [findings, setFindings] = useState<Finding[]>([]);
   const [nodeId, setNodeId] = useState<string | null>(draft.meta.nodes[0]?.id ?? null);
+  const [selectedIds, setSelectedIds] = useState<string[]>(draft.meta.nodes[0] ? [draft.meta.nodes[0].id] : []);
   const [edgeId, setEdgeId] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -56,29 +63,58 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
   const [saving, setSaving] = useState(false);
   const [layouting, setLayouting] = useState(false);
   const [discard, setDiscard] = useState(false);
-  /** Context menu of a relationship, at viewport coordinates. */
-  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  /** Context menu of a relationship or an element, at viewport coordinates. */
+  const [menu, setMenu] = useState<{ kind: "edge" | "node"; id: string; x: number; y: number } | null>(null);
+  /** Element picked on the canvas: target of Canc, F2, Ctrl+C/V/D (the side-panel selection alone is not). */
+  const [armed, setArmed] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [density, setDensity] = useState<NodeDensity>("standard");
+  const [snap, setSnap] = useState(false);
+  const [diagramQuery, setDiagramQuery] = useState("");
+  const [matchCursor, setMatchCursor] = useState(0);
+  const [focusTarget, setFocusTarget] = useState<{ ids: string[]; nonce: number } | null>(null);
+  const [fitNonce, setFitNonce] = useState(0);
+  const [blastNodeId, setBlastNodeId] = useState<string | null>(null);
+  const [leftWidth, setLeftWidth] = useState(() => loadPreferences().paneWidths["editor-left"] ?? 256);
+  const [rightWidth, setRightWidth] = useState(() => loadPreferences().paneWidths["editor-right"] ?? 288);
+  const clipboard = useRef<C4Node | null>(null);
   const formRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const dirty = JSON.stringify(meta) !== JSON.stringify(draft.meta) || body !== draft.body;
   const node = meta.nodes.find((n) => n.id === nodeId);
   const edge = meta.relationships.find((r) => r.id === edgeId);
   const snapshot = useMemo(() => JSON.stringify(meta), [meta]);
+  const matches = useMemo(() => searchNodes(meta, diagramQuery), [meta, diagramQuery]);
+  const matchedIds = useMemo(() => (diagramQuery.trim() ? new Set(matches.map((n) => n.id)) : undefined), [diagramQuery, matches]);
+  const signals = useMemo(() => computeNodeSignals(meta, findings, risks, slos), [meta, findings, risks, slos]);
+  const impact = useMemo(() => (blastNodeId && meta.nodes.some((n) => n.id === blastNodeId) ? { source: blastNodeId, depth: blastRadius(meta, blastNodeId) } : undefined), [meta, blastNodeId]);
+
+  const setPane = (key: "editor-left" | "editor-right", w: number) => {
+    if (key === "editor-left") setLeftWidth(w); else setRightWidth(w);
+    const prefs = loadPreferences();
+    savePreferences({ ...prefs, paneWidths: { ...prefs.paneWidths, [key]: w } });
+  };
+  const focusNodes = (ids: string[]) => setFocusTarget({ ids, nonce: Date.now() });
 
   useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null;
     formRef.current?.focus();
     let active = true;
-    Promise.all([api.docList("asset"), api.docList("architecture"), api.paletteList()]).then(([a, d, p]) => {
-      if (active) { setAssets(a); setArchitectures(d); setPalette(p); }
+    Promise.all([api.docList("asset"), api.docList("architecture"), api.paletteList(), api.docList("risk"), api.docList("slo")]).then(([a, d, p, r, s]) => {
+      if (active) { setAssets(a); setArchitectures(d); setPalette(p); setRisks(r); setSlos(s); }
     }, (e) => { if (active) setError(errorText(e)); });
     return () => { active = false; previousFocus?.focus(); };
   }, []);
   useEffect(() => {
     let active = true;
     setValidating(true);
-    const timer = setTimeout(() => api.docValidate(meta, body).then((errors) => {
-      if (active) { setErrors(errors); setValidating(false); }
+    const timer = setTimeout(() => api.docValidate(meta, body).then((errs) => {
+      if (!active) return;
+      setErrors(errs);
+      setValidating(false);
+      if (errs.length === 0) {
+        api.architectureReview(meta).then((f) => { if (active) setFindings(f); }, () => { if (active) setFindings([]); });
+      }
     }, (e) => { if (active) { setErrors([errorText(e)]); setValidating(false); } }), 200);
     return () => { active = false; clearTimeout(timer); };
   }, [meta, body]);
@@ -107,9 +143,14 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
     if (value === undefined) delete properties[key]; else properties[key] = value;
     setMeta((m) => ({ ...m, nodes: m.nodes.map((n) => n.id === node.id ? prune({ ...n, properties: Object.keys(properties).length ? properties : undefined }) : n) }), `prop:${node.id}:${key}`);
   };
-  const addFromPalette = (c: PaletteComponent) => {
-    const added = addComponent(meta, c, { x: (meta.nodes.length % 4) * 360, y: Math.floor(meta.nodes.length / 4) * 200 });
-    setMeta(added.meta); setNodeId(added.id); setEdgeId(null);
+  const addFromPalette = (c: PaletteComponent, at?: { x: number; y: number }) => {
+    const pos = at ?? snapPosition({ x: (meta.nodes.length % 4) * 360, y: Math.floor(meta.nodes.length / 4) * 200 }, snap);
+    const added = addComponent(meta, c, pos);
+    setMeta(added.meta); setNodeId(added.id); setSelectedIds([added.id]); setArmed(added.id); setEdgeId(null);
+  };
+  const dropFromPalette = (componentId: string, at: { x: number; y: number }) => {
+    const c = components.get(componentId);
+    if (c) addFromPalette(c, at);
   };
   const component = node?.component ? components.get(node.component) : undefined;
   // Relationship actions shared by the canvas, the context menu and the side panel: each one is an undo step.
@@ -119,16 +160,62 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
     const r = m.relationships.find((x) => x.id === id);
     return r ? reconnectRelationship(m, id, end === "source" ? nodeTo : r.source, end === "target" ? nodeTo : r.target) : m;
   });
-  const editEdge = (id: string) => { setEdgeId(id); setMenu(null); setTimeout(() => document.getElementById("relation-label")?.focus(), 0); };
-  const menuEdge = menu ? meta.relationships.find((r) => r.id === menu.id) : undefined;
+  const focusEdgeField = (id: string, fieldId: "relation-label" | "relation-protocol" | "relation-port") => {
+    setEdgeId(id); setMenu(null); setTimeout(() => document.getElementById(fieldId)?.focus(), 0);
+  };
+  const editEdge = (id: string) => focusEdgeField(id, "relation-label");
+  const connectNodes = (source: string, target: string) => {
+    if (!target || source === target) return;
+    const id = freeId("rel", meta.relationships.map((r) => r.id));
+    setMeta((m) => ({ ...m, relationships: [...m.relationships, { id, source, target, label: "Usa", kind: "dependency" }] }));
+    setEdgeId(id); setMenu(null);
+  };
+  const menuEdge = menu?.kind === "edge" ? meta.relationships.find((r) => r.id === menu.id) : undefined;
+  const menuNode = menu?.kind === "node" ? meta.nodes.find((n) => n.id === menu.id) : undefined;
+  // Element actions: each one is an undo step.
+  const deleteNode = (id: string) => {
+    setMeta((m) => removeNode(m, id));
+    setNodeId(null); setSelectedIds((s) => s.filter((x) => x !== id)); setEdgeId(null); setArmed(null); setMenu(null);
+    if (blastNodeId === id) setBlastNodeId(null);
+  };
+  const deleteSelectedNodes = (ids: string[]) => {
+    if (!ids.length) return;
+    setMeta((m) => removeNodes(m, ids));
+    setNodeId(null); setSelectedIds([]); setEdgeId(null); setArmed(null); setMenu(null);
+    if (blastNodeId && ids.includes(blastNodeId)) setBlastNodeId(null);
+  };
+  const paste = (source: C4Node) => {
+    const added = pasteNode(meta, source);
+    const snapped = snap ? { ...added.meta, nodes: added.meta.nodes.map((n) => (n.id === added.id ? { ...n, position: snapPosition(n.position, true) } : n)) } : added.meta;
+    setMeta(snapped); setNodeId(added.id); setSelectedIds([added.id]); setArmed(added.id); setEdgeId(null); setMenu(null);
+  };
+  const alignSelected = (mode: AlignMode) => setMeta((m) => alignNodes(m, selectedIds, mode, snap));
+  const distributeSelected = (axis: DistributeAxis) => setMeta((m) => distributeNodes(m, selectedIds, axis, snap));
+  const startRename = (id: string) => { setNodeId(id); setSelectedIds([id]); setArmed(id); setRenaming(id); setMenu(null); };
+  /** Arrow keys move between the items of a context menu (WAI-ARIA menu pattern). */
+  const menuKeys = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]"));
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+  };
+  const editNode = (id: string) => { setNodeId(id); setEdgeId(null); setMenu(null); setTimeout(() => document.getElementById("node-name")?.focus(), 0); };
   useEffect(() => { if (menu) menuRef.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus(); }, [menu?.id, menu?.x, menu?.y]);
   // The editor is modal, and a click on the canvas leaves focus on the page body: listen on the window.
   useEffect(() => {
-    if (!edgeId) return;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.key !== "Delete" && e.key !== "Backspace") || editable(e.target) || e.defaultPrevented) return;
-      e.preventDefault();
-      deleteEdge(edgeId);
+      if (editable(e.target) || e.defaultPrevented || renaming) return;
+      const ctrl = e.ctrlKey || e.metaKey;
+      const target = armed ? meta.nodes.find((n) => n.id === armed) : undefined;
+      if (e.key === "Delete" || e.key === "Backspace") {
+        if (edgeId) { e.preventDefault(); deleteEdge(edgeId); }
+        else if (armed && selectedIds.length > 1) { e.preventDefault(); deleteSelectedNodes(selectedIds); }
+        else if (target) { e.preventDefault(); deleteNode(target.id); }
+      } else if (e.key === "F2" && target) { e.preventDefault(); startRename(target.id); }
+      else if (ctrl && e.key.toLowerCase() === "c" && target) { clipboard.current = structuredClone(target); }
+      else if (ctrl && e.key.toLowerCase() === "v" && clipboard.current) { e.preventDefault(); paste(clipboard.current); }
+      else if (ctrl && e.key.toLowerCase() === "d" && target) { e.preventDefault(); paste(target); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -197,7 +284,7 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
       </header>
       {(error || errors.length > 0) && <div role="alert" className="max-h-28 overflow-y-auto border-b border-amber-200 bg-amber-50 px-5 py-2 text-sm text-red-800">{error}<ul>{errors.map((e) => <li key={e}>{e}</li>)}</ul></div>}
       <div className="flex min-h-0 flex-1">
-        <aside className="w-64 shrink-0 space-y-3 overflow-y-auto border-r border-stone-200 p-4">
+        <aside style={{ width: leftWidth }} className="shrink-0 space-y-3 overflow-y-auto border-r border-stone-200 p-4">
           <Field label="Id architettura"><input className={input} value={meta.id} readOnly={!!draft.doc} onChange={(e) => update({ id: e.target.value })} /></Field>
           <Field label="Titolo architettura"><input className={input} value={meta.title} onChange={(e) => update({ title: e.target.value })} /></Field>
           <Field label="Scenario"><select className={input} value={meta.scenario} onChange={(e) => { const m = { ...meta, scenario: e.target.value as ArchitectureMeta["scenario"] }; if (m.scenario === "as-is") delete m.baseline; setMeta(m); }}><option value="as-is">AS-IS</option><option value="to-be">TO-BE</option></select></Field>
@@ -216,27 +303,106 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
           <hr className="border-stone-200" />
           <Palette categories={palette} onAdd={addFromPalette} />
         </aside>
+        <ResizeHandle label="Ridimensiona pannello sinistro" width={leftWidth} min={200} max={420} side="left" onChange={(w) => setPane("editor-left", w)} />
         <section className="flex min-w-0 flex-1 flex-col">
-          <div className="flex flex-wrap gap-2 border-b border-stone-200 bg-white p-2">
+          <div className="flex flex-wrap items-center gap-2 border-b border-stone-200 bg-white p-2">
             <button className={button} onClick={addNode}>Aggiungi elemento</button>
             <button className={button} onClick={addEdge} disabled={meta.nodes.length < 2}>Aggiungi relazione</button>
             <button className={button} onClick={layout} disabled={layouting || meta.nodes.length === 0 || errors.length > 0}>{layouting ? "Layout…" : "Layout automatico"}</button>
             <button className={button} onClick={() => setHistory(undo)} disabled={!history.past.length} title="Ctrl+Z">Annulla modifica</button>
             <button className={button} onClick={() => setHistory(redo)} disabled={!history.future.length} title="Ctrl+Y">Ripeti modifica</button>
+            <button className={`${button} inline-flex items-center gap-1 ${snap ? "border-teal-700 bg-teal-50 text-teal-900" : ""}`} aria-pressed={snap} onClick={() => setSnap((s) => !s)} title="Aggancia spostamenti e allineamento alla griglia 20px">
+              <Grid3x3 aria-hidden size={14} />Griglia
+            </button>
+            <button className={`${button} inline-flex items-center gap-1`} onClick={() => nodeId && focusNodes([nodeId])} disabled={!nodeId} title="Centra la vista sull'elemento selezionato">
+              <Crosshair aria-hidden size={14} />Centra
+            </button>
+            <button className={`${button} inline-flex items-center gap-1`} onClick={() => setFitNonce((n) => n + 1)} disabled={meta.nodes.length === 0} title="Adatta tutto il diagramma alla vista">
+              <Maximize2 aria-hidden size={14} />Adatta vista
+            </button>
+            <div className="relative flex items-center">
+              <Search aria-hidden size={13} className="pointer-events-none absolute left-2 text-stone-500" />
+              <input
+                aria-label="Cerca nel diagramma"
+                placeholder="Cerca nel diagramma…"
+                className="w-44 rounded border border-stone-300 bg-white py-1 pr-10 pl-7 text-xs"
+                value={diagramQuery}
+                onChange={(e) => { setDiagramQuery(e.target.value); setMatchCursor(0); }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && matches.length > 0) {
+                    e.preventDefault();
+                    const idx = matchCursor % matches.length;
+                    const hit = matches[idx];
+                    setNodeId(hit.id); setSelectedIds([hit.id]); setArmed(hit.id); setEdgeId(null);
+                    focusNodes([hit.id]);
+                    setMatchCursor((idx + 1) % matches.length);
+                  } else if (e.key === "Escape" && diagramQuery) {
+                    e.stopPropagation();
+                    setDiagramQuery("");
+                  }
+                }}
+              />
+              {diagramQuery.trim() && (
+                <span className="pointer-events-none absolute right-2 text-[10px] font-medium text-stone-500">
+                  {matches.length ? `${(matchCursor % matches.length) + 1}/${matches.length}` : "0"}
+                </span>
+              )}
+            </div>
+            <label className="ml-auto flex items-center gap-2 text-xs text-stone-600">Dettaglio elementi
+              <select className="rounded border border-stone-300 bg-white px-2 py-1 text-sm" value={density} onChange={(e) => setDensity(e.target.value as NodeDensity)}>
+                {Object.entries(DENSITY_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </label>
           </div>
-          <div className="min-h-0 flex-1"><ArchitectureCanvas meta={meta} onChange={setMeta} components={components} selected={nodeId} onPick={(id) => { setNodeId(id); setEdgeId(null); setMenu(null); }}
+          {selectedIds.length >= 2 && (
+            <div role="toolbar" aria-label="Allineamento selezione multipla" className="flex flex-wrap items-center gap-1.5 border-b border-stone-200 bg-stone-50 px-3 py-1.5 text-xs">
+              <span className="font-medium text-stone-700">{selectedIds.length} elementi selezionati</span>
+              <button className={button} onClick={() => alignSelected("left")} title="Allinea a sinistra" aria-label="Allinea a sinistra"><AlignStartVertical aria-hidden size={14} /></button>
+              <button className={button} onClick={() => alignSelected("center")} title="Allinea al centro orizzontale" aria-label="Allinea al centro"><AlignCenterVertical aria-hidden size={14} /></button>
+              <button className={button} onClick={() => alignSelected("right")} title="Allinea a destra" aria-label="Allinea a destra"><AlignEndVertical aria-hidden size={14} /></button>
+              <button className={button} onClick={() => alignSelected("top")} title="Allinea in alto" aria-label="Allinea in alto"><AlignStartHorizontal aria-hidden size={14} /></button>
+              <button className={button} onClick={() => alignSelected("middle")} title="Allinea al centro verticale" aria-label="Allinea in mezzo"><AlignCenterHorizontal aria-hidden size={14} /></button>
+              <button className={button} onClick={() => alignSelected("bottom")} title="Allinea in basso" aria-label="Allinea in basso"><AlignEndHorizontal aria-hidden size={14} /></button>
+              {selectedIds.length >= 3 && <>
+                <button className={button} onClick={() => distributeSelected("horizontal")} title="Distribuisci orizzontalmente" aria-label="Distribuisci orizzontalmente"><AlignHorizontalSpaceAround aria-hidden size={14} /></button>
+                <button className={button} onClick={() => distributeSelected("vertical")} title="Distribuisci verticalmente" aria-label="Distribuisci verticalmente"><AlignVerticalSpaceAround aria-hidden size={14} /></button>
+              </>}
+              <button className={`${button} ml-auto text-red-700`} onClick={() => deleteSelectedNodes(selectedIds)}>Elimina selezionati ({selectedIds.length})</button>
+            </div>
+          )}
+          {impact && (
+            <div role="status" className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
+              <span>Blast radius di <strong>{meta.nodes.find((n) => n.id === impact.source)?.name ?? impact.source}</strong>: {impact.depth.size} {impact.depth.size === 1 ? "elemento impattato" : "elementi impattati"}.</span>
+              <button className="rounded border border-amber-300 bg-white px-2 py-0.5 text-xs" onClick={() => setBlastNodeId(null)}>Chiudi blast radius</button>
+            </div>
+          )}
+          <div className="min-h-0 flex-1"><ArchitectureCanvas meta={meta} onChange={setMeta} components={components} signals={signals} selected={nodeId} selectedIds={selectedIds} density={density}
+            impact={impact} snapToGrid={snap} matchedIds={matchedIds} focusTarget={focusTarget} fitNonce={fitNonce}
+            onPick={(id) => { setNodeId(id); setArmed(id); setEdgeId(null); setMenu(null); if (editable(document.activeElement)) (document.activeElement as HTMLElement).blur(); }}
+            onSelectionChange={(ids) => {
+              setSelectedIds(ids);
+              if (ids.length) { setNodeId(ids[ids.length - 1]); setArmed(ids[ids.length - 1]); setEdgeId(null); }
+              else { setArmed(null); }
+            }}
+            onNodeMenu={(id, x, y) => setMenu({ kind: "node", id, x, y })}
+            onRename={(id, name) => setMeta((m) => renameNode(m, id, name))} renaming={renaming} onRenameStart={startRename} onRenameEnd={() => setRenaming(null)} onNodeEdit={editNode}
+            onResize={(id, w, h) => setMeta((m) => resizeNode(m, id, w, h), `resize:${id}`)}
+            onDropComponent={dropFromPalette}
             selectedEdge={edgeId} onPickEdge={(id) => {
               setEdgeId(id);
+              setArmed(null);
+              if (id) setSelectedIds([]);
               if (!id) setMenu(null);
               // A click on the SVG does not move focus out of a form field: blur it so Canc reaches the relationship.
               if (id && editable(document.activeElement)) (document.activeElement as HTMLElement).blur();
-            }} onEdgeMenu={(id, x, y) => setMenu({ id, x, y })} onEdgeEdit={editEdge} /></div>
-          <p className="border-t border-stone-200 px-3 py-2 text-xs text-stone-500">Trascina per spostare. Collega le maniglie per creare una relazione; trascina un'estremità di una freccia per riconnetterla. Clic su una freccia per selezionarla, doppio clic per modificarla, tasto destro per il menu, Canc per eliminarla. Ctrl+Z / Ctrl+Y annullano e ripetono.</p>
+            }} onEdgeMenu={(id, x, y) => setMenu({ kind: "edge", id, x, y })} onEdgeEdit={editEdge} /></div>
+          <p className="border-t border-stone-200 px-3 py-2 text-xs text-stone-500">Trascina elementi o trascina dalla palette. Ctrl/Shift+clic o Shift+trascina per selezione multipla. Collega le maniglie o trascina un'estremità per riconnettere. Doppio clic sul nome (o F2) rinomina, tasto destro per il menu, Canc elimina. Ctrl+C/V/D copiano e duplicano, Ctrl+Z/Y annullano e ripetono.</p>
         </section>
-        <aside className="w-72 shrink-0 space-y-4 overflow-y-auto border-l border-stone-200 bg-white p-4">
+        <ResizeHandle label="Ridimensiona pannello proprietà" width={rightWidth} min={220} max={460} side="right" onChange={(w) => setPane("editor-right", w)} />
+        <aside style={{ width: rightWidth }} className="shrink-0 space-y-4 overflow-y-auto border-l border-stone-200 bg-white p-4">
           <Field label="Elemento selezionato"><select className={input} value={nodeId ?? ""} onChange={(e) => { setNodeId(e.target.value); setEdgeId(null); }}><option value="">Nessuno</option>{meta.nodes.map((n) => <option key={n.id} value={n.id}>{n.name} ({n.id})</option>)}</select></Field>
           {node && <div className="space-y-3">
-            <Field label="Nome elemento"><input className={input} value={node.name} onChange={(e) => updateNode({ name: e.target.value })} /></Field>
+            <Field label="Nome elemento"><input id="node-name" className={input} value={node.name} onChange={(e) => updateNode({ name: e.target.value })} /></Field>
             <Field label="Tipo C4"><select className={input} value={node.element_type} onChange={(e) => updateNode({ element_type: e.target.value as C4Node["element_type"] })}>{ELEMENTS[meta.level].map((v) => <option key={v} value={v}>{ELEMENT_LABEL[v]}</option>)}</select></Field>
             <Field label="Componente palette"><select className={input} value={node.component ?? ""} onChange={(e) => updateNode({ component: e.target.value || undefined, properties: undefined })}><option value="">Nessuno (elemento C4 generico)</option>{palette.map((cat) => <optgroup key={cat.category} label={cat.title}>{cat.components.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</optgroup>)}</select></Field>
             <Field label="Tecnologia"><input className={input} value={node.technology ?? ""} onChange={(e) => updateNode({ technology: e.target.value })} /></Field>
@@ -256,7 +422,7 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
             <Field label="Team responsabile"><input className={input} value={node.facts?.owner_team ?? ""} onChange={(e) => fact("owner_team", e.target.value || undefined)} /></Field>
             <Field label="Ultimo restore test riuscito"><input className={input} type="date" value={node.facts?.last_restore_test ?? ""} onChange={(e) => fact("last_restore_test", e.target.value || undefined)} /></Field>
             <Field label="Quality Gate"><input className={input} placeholder="passed / failed / non dichiarato" value={node.facts?.quality_gate ?? ""} onChange={(e) => fact("quality_gate", e.target.value || undefined)} /></Field>
-            <button className={`${button} text-red-700`} onClick={() => { setMeta((m) => removeNode(m, node.id)); setNodeId(null); setEdgeId(null); }}>Rimuovi elemento e relazioni</button>
+            <button className={`${button} text-red-700`} onClick={() => deleteNode(node.id)}>Rimuovi elemento e relazioni</button>
           </div>}
           <hr className="border-stone-200" />
           <Field label="Relazione selezionata"><select className={input} value={edgeId ?? ""} onChange={(e) => setEdgeId(e.target.value)}><option value="">Nessuna</option>{meta.relationships.map((r) => <option key={r.id} value={r.id}>{r.source} · {r.label} · {r.target}</option>)}</select></Field>
@@ -266,8 +432,8 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
             <Field label="Etichetta relazione"><input id="relation-label" className={input} value={edge.label} onChange={(e) => updateEdge({ label: e.target.value })} /></Field>
             <Field label="Tipo di relazione"><select className={input} value={edge.kind ?? ""} onChange={(e) => updateEdge({ kind: (e.target.value || undefined) as RelationKind | undefined })}><option value="">Non tipizzata</option>{Object.entries(RELATION_LABEL).map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></Field>
             {edge.kind && RELATION_HINT[edge.kind] && <p className="text-xs text-stone-500">{RELATION_HINT[edge.kind]}</p>}
-            <Field label="Protocollo relazione"><input className={input} placeholder="Es. HTTPS, AMQP, postgres" value={edge.protocol ?? edge.technology ?? ""} onChange={(e) => updateEdge({ protocol: e.target.value || undefined, technology: undefined })} /></Field>
-            <Field label="Porta relazione"><input className={input} type="number" min={1} max={65535} value={edge.port ?? ""} onChange={(e) => updateEdge({ port: e.target.value === "" ? undefined : Number(e.target.value) })} /></Field>
+            <Field label="Protocollo relazione"><input id="relation-protocol" className={input} placeholder="Es. HTTPS, AMQP, postgres" value={edge.protocol ?? edge.technology ?? ""} onChange={(e) => updateEdge({ protocol: e.target.value || undefined, technology: undefined })} /></Field>
+            <Field label="Porta relazione"><input id="relation-port" className={input} type="number" min={1} max={65535} value={edge.port ?? ""} onChange={(e) => updateEdge({ port: e.target.value === "" ? undefined : Number(e.target.value) })} /></Field>
             <Field label="Autenticazione relazione"><input className={input} placeholder="Es. mTLS, IAM, utente applicativo" value={edge.auth ?? ""} onChange={(e) => updateEdge({ auth: e.target.value || undefined })} /></Field>
             <Field label="Cifratura"><select className={input} value={edge.encrypted === undefined ? "" : String(edge.encrypted)} onChange={(e) => updateEdge({ encrypted: e.target.value === "" ? undefined : e.target.value === "true" })}><option value="">Non dichiarata</option><option value="true">Cifrata (TLS)</option><option value="false">Non cifrata</option></select></Field>
             <Field label="Criticità relazione"><select className={input} value={edge.criticality ?? ""} onChange={(e) => updateEdge({ criticality: e.target.value || undefined })}><option value="">Non dichiarata</option>{Object.entries(CRITICALITY_LABEL).map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></Field>
@@ -275,19 +441,38 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
           </div>}
         </aside>
       </div>
+      {menu && menuNode && <>
+        <div className="fixed inset-0 z-40" onClick={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }} />
+        <div ref={menuRef} role="menu" aria-label="Menu elemento" className="fixed z-50 w-64 rounded-md border border-stone-200 bg-white p-1 text-sm shadow-lg"
+          style={{ left: Math.min(menu.x, window.innerWidth - 270), top: Math.min(menu.y, window.innerHeight - 340) }} onKeyDown={menuKeys}>
+          {([["Rinomina", "F2", () => startRename(menuNode.id)], ["Modifica proprietà", "", () => editNode(menuNode.id)],
+            ["Duplica", "Ctrl+D", () => paste(menuNode)], ["Copia", "Ctrl+C", () => { clipboard.current = structuredClone(menuNode); setMenu(null); }],
+            ["Centra nel diagramma", "", () => { focusNodes([menuNode.id]); setMenu(null); }],
+            ["Mostra blast radius", "", () => { setBlastNodeId((b) => (b === menuNode.id ? null : menuNode.id)); setMenu(null); }]] as const).map(([label, key, run]) => (
+            <button key={label} role="menuitem" className="flex w-full justify-between rounded px-3 py-1.5 text-left hover:bg-teal-50" onClick={run}>{label} {key && <kbd className="text-xs text-stone-500">{key}</kbd>}</button>))}
+          {meta.nodes.length > 1 && (
+            <label className="block px-3 py-1.5 text-xs text-stone-600">Collega componente
+              <select role="menuitem" aria-label="Collega componente" className={input} value="" onChange={(e) => connectNodes(menuNode.id, e.target.value)}>
+                <option value="">Scegli destinazione…</option>
+                {meta.nodes.filter((n) => n.id !== menuNode.id).map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
+              </select>
+            </label>
+          )}
+          <hr className="my-1 border-stone-200" />
+          <button role="menuitem" className="flex w-full justify-between rounded px-3 py-1.5 text-left text-red-700 hover:bg-red-50" onClick={() => deleteNode(menuNode.id)}>Elimina elemento e relazioni <kbd className="text-xs text-stone-500">Canc</kbd></button>
+        </div>
+      </>}
       {menu && menuEdge && <>
         <div className="fixed inset-0 z-40" onClick={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }} />
         <div ref={menuRef} role="menu" aria-label="Menu relazione" className="fixed z-50 w-72 rounded-md border border-stone-200 bg-white p-1 text-sm shadow-lg"
-          style={{ left: Math.min(menu.x, window.innerWidth - 300), top: Math.min(menu.y, window.innerHeight - 330) }}
-          onKeyDown={(e) => {
-            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-            e.preventDefault();
-            const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]"));
-            const i = items.indexOf(document.activeElement as HTMLElement);
-            items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
-          }}>
+          style={{ left: Math.min(menu.x, window.innerWidth - 300), top: Math.min(menu.y, window.innerHeight - 440) }}
+          onKeyDown={menuKeys}>
           <button role="menuitem" className="block w-full rounded px-3 py-1.5 text-left hover:bg-teal-50" onClick={() => editEdge(menuEdge.id)}>Modifica relazione</button>
+          <button role="menuitem" className="block w-full rounded px-3 py-1.5 text-left hover:bg-teal-50" onClick={() => focusEdgeField(menuEdge.id, "relation-protocol")}>Modifica protocollo</button>
+          <button role="menuitem" className="block w-full rounded px-3 py-1.5 text-left hover:bg-teal-50" onClick={() => focusEdgeField(menuEdge.id, "relation-port")}>Modifica porta</button>
           <button role="menuitem" className="flex w-full justify-between rounded px-3 py-1.5 text-left hover:bg-teal-50" onClick={() => { reverseEdge(menuEdge.id); setMenu(null); }}>Inverti direzione <span aria-hidden>⇄</span></button>
+          <button role="menuitem" className="block w-full rounded px-3 py-1.5 text-left hover:bg-teal-50" onClick={() => { setEdgeId(menuEdge.id); focusNodes([menuEdge.source, menuEdge.target]); setMenu(null); }}>Mostra dipendenza</button>
+          <button role="menuitem" className="block w-full rounded px-3 py-1.5 text-left hover:bg-teal-50" onClick={() => { setBlastNodeId(menuEdge.target); setMenu(null); }}>Analizza blast radius</button>
           {([["Cambia tipo di relazione", "kind"], ["Cambia origine", "source"], ["Cambia destinazione", "target"]] as const).map(([label, field]) => (
             <label key={field} className="block px-3 py-1.5 text-xs text-stone-600">{label}
               <select role="menuitem" aria-label={label} className={input} value={(field === "kind" ? menuEdge.kind : menuEdge[field]) ?? ""}
