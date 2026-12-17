@@ -1,6 +1,6 @@
 [package]
 name = "stratum-studio"
-version = "2.0.0"
+version = "2.1.0"
 description = "Stratum Studio — Engineering & Product Operations"
 edition = "2021"
 publish = false

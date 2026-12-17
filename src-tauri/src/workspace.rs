@@ -101,6 +101,13 @@ fn load_docs(root: &Path) -> Result<(Vec<Doc>, Vec<Issue>), String> {
         }
     }
 
+    // Bundled Academy and glossary: a workspace document with the same id replaces them.
+    for d in crate::knowledge::docs()? {
+        if ids.insert(d.id.clone()) {
+            docs.push(d.clone());
+        }
+    }
+
     // Cross-document rules: lessons point to an existing track, typed
     // references point to existing documents of the right kind. Excluding a
     // document can break references to it, so repeat until nothing changes.
@@ -169,7 +176,7 @@ mod tests {
 
         let ws = open(&root).unwrap();
         assert!(ws.issues.is_empty(), "starter content must be valid: {:?}", ws.issues);
-        assert_eq!(ws.index.list("track").unwrap().len(), 12);
+        assert_eq!(ws.index.list("track").unwrap().len(), 13);
         assert!(!ws.index.list("lesson").unwrap().is_empty());
         assert!(!ws.index.list("procedure").unwrap().is_empty());
     }
@@ -213,12 +220,36 @@ mod tests {
             fs::write(root.join(dir).join("README.md"), "# not a document").unwrap();
         }
 
+        let bundled = crate::knowledge::docs().unwrap().iter().filter(|d| d.kind == "term").count();
         let ws = open(&root).unwrap();
-        assert_eq!(ws.index.list("term").unwrap().len(), 1);
+        assert_eq!(ws.index.list("term").unwrap().len(), bundled + 1);
         assert_eq!(ws.issues.len(), 3, "{:?}", ws.issues);
         drop(ws);
 
         fs::remove_dir_all(root.join(".stratum")).unwrap();
-        assert_eq!(open(&root).unwrap().index.list("term").unwrap().len(), 1);
+        assert_eq!(open(&root).unwrap().index.list("term").unwrap().len(), bundled + 1);
+    }
+
+    #[test]
+    fn bundled_knowledge_is_in_every_workspace_and_a_copy_replaces_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("ws");
+        create(&root, "T", WorkspaceKind::Company, false).unwrap();
+        let ws = open(&root).unwrap();
+        assert!(ws.issues.is_empty(), "{:?}", ws.issues);
+        assert_eq!(ws.index.list("track").unwrap().len(), 13);
+        let term = ws.index.get("term-quorum").unwrap().unwrap();
+        assert!(crate::knowledge::is_bundled(&term.path));
+        assert!(!ws.index.search("quorum", 5).unwrap().is_empty());
+        // Saving a bundled term writes a workspace copy, which replaces it at the next open.
+        let mut meta = term.meta.clone();
+        meta["title"] = serde_json::json!("Quorum (team)");
+        let req = crate::edit::SaveRequest { original_id: Some("term-quorum".into()), base_revision: Some(term.revision.clone()), meta, body: term.body.clone(), bump: None, note: None, today: "2026-12-17".into() };
+        let saved = crate::edit::save(&root, &ws.index, req).unwrap();
+        assert_eq!(saved.path, "glossary/term-quorum.md");
+        drop(ws);
+        let ws = open(&root).unwrap();
+        assert!(ws.issues.is_empty(), "{:?}", ws.issues);
+        assert_eq!(ws.index.get("term-quorum").unwrap().unwrap().title, "Quorum (team)");
     }
 }

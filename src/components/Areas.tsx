@@ -50,7 +50,7 @@ export function Academy({ selected, onSelect, onOpen, refresh }: AreaProps) {
   const track = tracks.find((t) => t.id === trackId);
   const trackLessons = lessons.filter((l) => l.meta.track === trackId);
 
-  if (tracks.length === 0) return <Empty>Nessun percorso nel workspace.</Empty>;
+  if (tracks.length === 0) return <Empty>Nessun percorso disponibile.</Empty>;
   return (
     <div className="flex h-full">
       <aside className="w-64 shrink-0 overflow-y-auto border-r border-stone-200 bg-white py-2">

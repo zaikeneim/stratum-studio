@@ -7,7 +7,7 @@ order: 2
 level: base
 tech: [kubernetes]
 tags: [oomkilled, memory, qos, resources]
-links: [RUN-K8S-024]
+links: [UNI-K8S-002]
 sources:
   - title: Kubernetes docs — Resource Management for Pods and Containers
     url: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
@@ -29,7 +29,7 @@ Quando il consumo di memoria RSS + page cache anonima di un container supera il 
 
 - Non impostare `limits.memory` sotto il picco reale osservato in carico più margine del runtime (JVM heap + metaspace + native, Node.js `--max-old-space-size`).
 - La CPU è comprimibile (throttling), la memoria no (terminazione immediata).
-- Vedi la procedura completa in RUN-K8S-024 e il laboratorio *OOMKilled* in Engineering Lab.
+- Vedi la procedura completa in UNI-K8S-002 e il laboratorio *OOMKilled* in Engineering Lab.
 
 ## Autovalutazione
 

@@ -1,6 +1,6 @@
-import { Background, Controls, MarkerType, MiniMap, Position, ReactFlow, type OnNodesChange } from "@xyflow/react";
+import { Background, Controls, MarkerType, MiniMap, Position, ReactFlow, type OnEdgesChange, type OnNodesChange } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { DASHED_KINDS, ELEMENT_LABEL, freeId, type ArchitectureMeta, type PaletteComponent } from "../lib/architecture";
+import { DASHED_KINDS, ELEMENT_LABEL, freeId, reconnectRelationship, RELATION_LABEL, type ArchitectureMeta, type PaletteComponent } from "../lib/architecture";
 
 export type Mark = "added" | "removed" | "changed";
 /** Text and line style, not colour alone, carry the meaning of every mark. */
@@ -21,9 +21,16 @@ interface Props {
   marks?: Record<string, Mark>;
   /** Blast radius: failing node and the depth of every affected one. */
   impact?: { source: string; depth: Map<string, number> };
+  /** Selected relationship, highlighted; `onPickEdge(null)` when the pane is clicked. */
+  selectedEdge?: string | null;
+  onPickEdge?: (id: string | null) => void;
+  /** Right click on a relationship, at viewport coordinates. */
+  onEdgeMenu?: (id: string, x: number, y: number) => void;
+  /** Double click on a relationship: edit its properties. */
+  onEdgeEdit?: (id: string) => void;
 }
 
-export function ArchitectureCanvas({ meta, onChange, selected, onPick, components, marks, impact }: Props) {
+export function ArchitectureCanvas({ meta, onChange, selected, onPick, components, marks, impact, selectedEdge, onPickEdge, onEdgeMenu, onEdgeEdit }: Props) {
   const nodes = meta.nodes.map((n) => {
     const mark = marks?.[n.id] ? MARK[marks[n.id]] : undefined;
     const depth = impact?.depth.get(n.id);
@@ -58,13 +65,21 @@ export function ArchitectureCanvas({ meta, onChange, selected, onPick, component
     const label = `${mark ? `${mark.text.split(" ")[0]} ` : ""}${r.label}${detail ? ` [${detail}]` : ""}${secure}`;
     const inImpact = impact && (impact.depth.has(r.source) || impact.source === r.source) && (impact.depth.has(r.target) || impact.source === r.target);
     const dashed = r.kind && DASHED_KINDS.includes(r.kind);
+    const picked = r.id === selectedEdge;
+    const name = (id: string) => meta.nodes.find((n) => n.id === id)?.name ?? id;
     return {
-      id: r.id, source: r.source, target: r.target, label,
-      markerEnd: { type: MarkerType.ArrowClosed },
-      style: { strokeWidth: inImpact || mark ? 2.5 : 1.5, stroke: inImpact ? "#c2410c" : mark?.border, strokeDasharray: dashed ? "6 4" : mark?.dash },
-      ariaLabel: `${r.source}: ${r.label}: ${r.target}${mark ? ` (${mark.text})` : ""}`,
+      id: r.id, source: r.source, target: r.target, label: picked ? `● ${label}` : label, selected: picked,
+      markerEnd: { type: MarkerType.ArrowClosed, color: picked ? "#0f766e" : undefined },
+      style: { strokeWidth: picked ? 3.5 : inImpact || mark ? 2.5 : 1.5, stroke: picked ? "#0f766e" : inImpact ? "#c2410c" : mark?.border, strokeDasharray: dashed ? "6 4" : mark?.dash },
+      labelStyle: picked ? { fontWeight: 700 } : undefined,
+      ariaLabel: `Relazione ${r.kind ? RELATION_LABEL[r.kind] : "non tipizzata"} da ${name(r.source)} a ${name(r.target)}: ${r.label}${mark ? ` (${mark.text})` : ""}${picked ? " (selezionata)" : ""}`,
     };
   });
+  const onEdgesChange: OnEdgesChange<(typeof edges)[number]> = (changes) => {
+    // Keyboard selection (Tab to an edge, then Enter) arrives as a select change.
+    const selection = changes.getByType("select").find((c) => c.selected);
+    if (selection) onPickEdge?.(selection.id);
+  };
   const onNodesChange: OnNodesChange<(typeof nodes)[number]> = (changes) => {
     const selection = changes.getByType("select").find((c) => c.selected);
     if (selection) onPick?.(selection.id);
@@ -82,14 +97,29 @@ export function ArchitectureCanvas({ meta, onChange, selected, onPick, component
         nodes={nodes}
         edges={edges}
         onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
         onNodeClick={(_, node) => onPick?.(node.id)}
+        onEdgeClick={(_, edge) => onPickEdge?.(edge.id)}
+        onEdgeDoubleClick={(_, edge) => { onPickEdge?.(edge.id); onEdgeEdit?.(edge.id); }}
+        onEdgeContextMenu={(event, edge) => {
+          if (!onEdgeMenu) return;
+          event.preventDefault();
+          onPickEdge?.(edge.id);
+          onEdgeMenu(edge.id, event.clientX, event.clientY);
+        }}
+        onPaneClick={() => onPickEdge?.(null)}
+        onReconnect={(edge, connection) => {
+          if (!onChange || !connection.source || !connection.target) return;
+          onChange((m) => reconnectRelationship(m, edge.id, connection.source, connection.target));
+          onPickEdge?.(edge.id);
+        }}
         onConnect={(connection) => {
           if (!onChange || !connection.source || !connection.target || connection.source === connection.target) return;
           onChange((m) => ({ ...m, relationships: [...m.relationships, { id: freeId("rel", m.relationships.map((r) => r.id)), source: connection.source, target: connection.target, label: "Usa", kind: "dependency" }] }));
         }}
         nodesDraggable={!!onChange}
         nodesConnectable={!!onChange}
-        edgesReconnectable={false}
+        edgesReconnectable={!!onChange}
         deleteKeyCode={null}
         onlyRenderVisibleElements={meta.nodes.length > 150}
         fitView

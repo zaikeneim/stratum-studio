@@ -135,19 +135,21 @@ export function DocView({ id, onOpen, onEdit, refresh, children, onCommands }: D
   if (!doc) return null;
   const m = doc.meta;
   const isProc = doc.kind === "procedure";
+  /** Academy and glossary shipped with the app: read-only, saving a term writes a workspace copy. */
+  const bundled = doc.path.startsWith("bundled/");
 
   return (
     <article className="px-10 py-8">
       <div className="flex items-start justify-between gap-4">
         <div>
           <div className="text-xs font-medium tracking-wide text-stone-500">
-            {isProc ? `${doc.id} · ${String(m.domain)}` : doc.path}
+            {isProc ? `${doc.id} · ${String(m.domain)}` : bundled ? `Integrato in Stratum · ${doc.id}` : doc.path}
           </div>
           <h1 className="mt-1 text-2xl font-semibold">{doc.title}</h1>
         </div>
         {onEdit && runbookType(m) !== "universal" && ["procedure", "term", "asset", "risk", "adr", "backlog_item", "raci", "onboarding", "backup_strategy"].includes(doc.kind) && (
           <button onClick={() => onEdit(doc)} className="shrink-0 rounded border border-stone-300 bg-white px-3 py-1.5 text-sm hover:border-teal-600">
-            Modifica
+            {bundled ? "Personalizza nel workspace" : "Modifica"}
           </button>
         )}
       </div>

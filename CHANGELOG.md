@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [SemVer](https://semver.org/lang/it/).
 
+## [2.1.0] - 2026-12-17
+
+### Aggiunto
+- **Academy e glossario integrati** in ogni workspace, anche senza contenuti iniziali: nuovo percorso *00 · Percorso del Production Engineer* in 20 moduli (mandato, onboarding, stakeholder, censimento, assessment, AS-IS, TO-BE, governance Kubernetes, IaC, CI/CD, backup e DR, SRE, incident management, sicurezza, observability, technical product ownership, ADR, prioritizzazione, roadmap, simulazioni), ciascuno con obiettivi, concetti, scenario, esercitazione, laboratorio, errori comuni, trade-off, checklist, deliverable, runbook, glossario e autovalutazione.
+- **Glossario a 31 termini** con esempio, rilevanza operativa, collegamenti e fonti.
+- **Editing delle relazioni sul canvas** di Architecture Studio: clic per selezionare (freccia evidenziata), doppio clic per modificare, menu contestuale con *Modifica relazione*, *Inverti direzione ⇄*, *Cambia tipo*, *Cambia origine*, *Cambia destinazione*, *Elimina relazione*; `Canc` elimina; trascinare un'estremità riconnette la freccia. Ogni azione è un passo di Annulla/Ripeti.
+- Tipi di relazione **Contenimento** e **Gestione**, con descrizione del verso nel pannello; *Dipendenza* diventa *Dipendenza funzionale*.
+
+### Modificato
+- La gestione non propaga i guasti nel blast radius; contenimento e gestione non generano variabili d'ambiente né NetworkPolicy.
+- La casella della schermata iniziale diventa *Includi runbook di esempio*.
+
 ## [2.0.0] - 2026-12-16
 
 ### Aggiunto

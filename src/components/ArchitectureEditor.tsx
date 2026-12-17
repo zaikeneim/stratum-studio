@@ -1,7 +1,7 @@
 import { cloneElement, isValidElement, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../api";
 import { ASSET_TYPE_LABEL, CRITICALITY_LABEL, localToday } from "../lib/editor";
-import { addComponent, BRANCH_LABEL, ELEMENT_LABEL, ELEMENTS, freeId, historyOf, LEVEL_LABEL, record, redo, RELATION_LABEL, removeNode, undo, type ArchitectureMeta, type C4Node, type C4Relationship, type DesignFacts, type PaletteCategory, type PaletteComponent, type PaletteProperty, type RelationKind } from "../lib/architecture";
+import { addComponent, BRANCH_LABEL, ELEMENT_LABEL, ELEMENTS, freeId, historyOf, LEVEL_LABEL, reconnectRelationship, record, redo, RELATION_HINT, RELATION_LABEL, removeNode, removeRelationship, reverseRelationship, undo, type ArchitectureMeta, type C4Node, type C4Relationship, type DesignFacts, type PaletteCategory, type PaletteComponent, type PaletteProperty, type RelationKind } from "../lib/architecture";
 import type { Doc, Status, Summary } from "../types";
 import { ArchitectureCanvas } from "./ArchitectureCanvas";
 
@@ -56,7 +56,10 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
   const [saving, setSaving] = useState(false);
   const [layouting, setLayouting] = useState(false);
   const [discard, setDiscard] = useState(false);
+  /** Context menu of a relationship, at viewport coordinates. */
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const formRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const dirty = JSON.stringify(meta) !== JSON.stringify(draft.meta) || body !== draft.body;
   const node = meta.nodes.find((n) => n.id === nodeId);
   const edge = meta.relationships.find((r) => r.id === edgeId);
@@ -109,6 +112,27 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
     setMeta(added.meta); setNodeId(added.id); setEdgeId(null);
   };
   const component = node?.component ? components.get(node.component) : undefined;
+  // Relationship actions shared by the canvas, the context menu and the side panel: each one is an undo step.
+  const reverseEdge = (id: string) => setMeta((m) => reverseRelationship(m, id));
+  const deleteEdge = (id: string) => { setMeta((m) => removeRelationship(m, id)); setEdgeId(null); setMenu(null); };
+  const moveEdge = (id: string, end: "source" | "target", nodeTo: string) => setMeta((m) => {
+    const r = m.relationships.find((x) => x.id === id);
+    return r ? reconnectRelationship(m, id, end === "source" ? nodeTo : r.source, end === "target" ? nodeTo : r.target) : m;
+  });
+  const editEdge = (id: string) => { setEdgeId(id); setMenu(null); setTimeout(() => document.getElementById("relation-label")?.focus(), 0); };
+  const menuEdge = menu ? meta.relationships.find((r) => r.id === menu.id) : undefined;
+  useEffect(() => { if (menu) menuRef.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus(); }, [menu?.id, menu?.x, menu?.y]);
+  // The editor is modal, and a click on the canvas leaves focus on the page body: listen on the window.
+  useEffect(() => {
+    if (!edgeId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key !== "Delete" && e.key !== "Backspace") || editable(e.target) || e.defaultPrevented) return;
+      e.preventDefault();
+      deleteEdge(edgeId);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
   const editable = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
   const addNode = () => {
     const id = freeId("node", meta.nodes.map((n) => n.id));
@@ -148,6 +172,7 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
   const cancel = () => dirty && !discard ? setDiscard(true) : onCancel();
   return (
     <div ref={formRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Editor architettura" className="fixed inset-0 z-30 flex flex-col bg-stone-50 outline-none" onKeyDown={(e) => {
+      if (e.key === "Escape" && menu) { e.stopPropagation(); setMenu(null); return; }
       if (e.key === "Escape" && !saving) { e.stopPropagation(); cancel(); }
       // Form fields keep their own text undo; elsewhere Ctrl+Z / Ctrl+Y act on the diagram.
       if ((e.ctrlKey || e.metaKey) && !editable(e.target)) {
@@ -199,8 +224,14 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
             <button className={button} onClick={() => setHistory(undo)} disabled={!history.past.length} title="Ctrl+Z">Annulla modifica</button>
             <button className={button} onClick={() => setHistory(redo)} disabled={!history.future.length} title="Ctrl+Y">Ripeti modifica</button>
           </div>
-          <div className="min-h-0 flex-1"><ArchitectureCanvas meta={meta} onChange={setMeta} components={components} selected={nodeId} onPick={(id) => { setNodeId(id); setEdgeId(null); }} /></div>
-          <p className="border-t border-stone-200 px-3 py-2 text-xs text-stone-500">Trascina per spostare. Collega le maniglie oppure usa i moduli. Tab e frecce per navigare il canvas. Ctrl+Z / Ctrl+Y annullano e ripetono.</p>
+          <div className="min-h-0 flex-1"><ArchitectureCanvas meta={meta} onChange={setMeta} components={components} selected={nodeId} onPick={(id) => { setNodeId(id); setEdgeId(null); setMenu(null); }}
+            selectedEdge={edgeId} onPickEdge={(id) => {
+              setEdgeId(id);
+              if (!id) setMenu(null);
+              // A click on the SVG does not move focus out of a form field: blur it so Canc reaches the relationship.
+              if (id && editable(document.activeElement)) (document.activeElement as HTMLElement).blur();
+            }} onEdgeMenu={(id, x, y) => setMenu({ id, x, y })} onEdgeEdit={editEdge} /></div>
+          <p className="border-t border-stone-200 px-3 py-2 text-xs text-stone-500">Trascina per spostare. Collega le maniglie per creare una relazione; trascina un'estremità di una freccia per riconnetterla. Clic su una freccia per selezionarla, doppio clic per modificarla, tasto destro per il menu, Canc per eliminarla. Ctrl+Z / Ctrl+Y annullano e ripetono.</p>
         </section>
         <aside className="w-72 shrink-0 space-y-4 overflow-y-auto border-l border-stone-200 bg-white p-4">
           <Field label="Elemento selezionato"><select className={input} value={nodeId ?? ""} onChange={(e) => { setNodeId(e.target.value); setEdgeId(null); }}><option value="">Nessuno</option>{meta.nodes.map((n) => <option key={n.id} value={n.id}>{n.name} ({n.id})</option>)}</select></Field>
@@ -231,17 +262,47 @@ export function ArchitectureEditor({ draft, onCancel, onSaved }: { draft: Archit
           <Field label="Relazione selezionata"><select className={input} value={edgeId ?? ""} onChange={(e) => setEdgeId(e.target.value)}><option value="">Nessuna</option>{meta.relationships.map((r) => <option key={r.id} value={r.id}>{r.source} · {r.label} · {r.target}</option>)}</select></Field>
           {edge && <div className="space-y-3">
             {(["source", "target"] as const).map((field) => <Field key={field} label={field === "source" ? "Origine" : "Destinazione"}><select className={input} value={edge[field]} onChange={(e) => updateEdge({ [field]: e.target.value })}>{meta.nodes.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select></Field>)}
-            <Field label="Etichetta relazione"><input className={input} value={edge.label} onChange={(e) => updateEdge({ label: e.target.value })} /></Field>
+            <button className={button} onClick={() => reverseEdge(edge.id)} title="Scambia origine e destinazione">Inverti direzione ⇄</button>
+            <Field label="Etichetta relazione"><input id="relation-label" className={input} value={edge.label} onChange={(e) => updateEdge({ label: e.target.value })} /></Field>
             <Field label="Tipo di relazione"><select className={input} value={edge.kind ?? ""} onChange={(e) => updateEdge({ kind: (e.target.value || undefined) as RelationKind | undefined })}><option value="">Non tipizzata</option>{Object.entries(RELATION_LABEL).map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></Field>
+            {edge.kind && RELATION_HINT[edge.kind] && <p className="text-xs text-stone-500">{RELATION_HINT[edge.kind]}</p>}
             <Field label="Protocollo relazione"><input className={input} placeholder="Es. HTTPS, AMQP, postgres" value={edge.protocol ?? edge.technology ?? ""} onChange={(e) => updateEdge({ protocol: e.target.value || undefined, technology: undefined })} /></Field>
             <Field label="Porta relazione"><input className={input} type="number" min={1} max={65535} value={edge.port ?? ""} onChange={(e) => updateEdge({ port: e.target.value === "" ? undefined : Number(e.target.value) })} /></Field>
             <Field label="Autenticazione relazione"><input className={input} placeholder="Es. mTLS, IAM, utente applicativo" value={edge.auth ?? ""} onChange={(e) => updateEdge({ auth: e.target.value || undefined })} /></Field>
             <Field label="Cifratura"><select className={input} value={edge.encrypted === undefined ? "" : String(edge.encrypted)} onChange={(e) => updateEdge({ encrypted: e.target.value === "" ? undefined : e.target.value === "true" })}><option value="">Non dichiarata</option><option value="true">Cifrata (TLS)</option><option value="false">Non cifrata</option></select></Field>
             <Field label="Criticità relazione"><select className={input} value={edge.criticality ?? ""} onChange={(e) => updateEdge({ criticality: e.target.value || undefined })}><option value="">Non dichiarata</option>{Object.entries(CRITICALITY_LABEL).map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></Field>
-            <button className={`${button} text-red-700`} onClick={() => { update({ relationships: meta.relationships.filter((r) => r.id !== edge.id) }); setEdgeId(null); }}>Rimuovi relazione</button>
+            <button className={`${button} text-red-700`} onClick={() => deleteEdge(edge.id)} title="Canc">Rimuovi relazione</button>
           </div>}
         </aside>
       </div>
+      {menu && menuEdge && <>
+        <div className="fixed inset-0 z-40" onClick={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }} />
+        <div ref={menuRef} role="menu" aria-label="Menu relazione" className="fixed z-50 w-72 rounded-md border border-stone-200 bg-white p-1 text-sm shadow-lg"
+          style={{ left: Math.min(menu.x, window.innerWidth - 300), top: Math.min(menu.y, window.innerHeight - 330) }}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+            e.preventDefault();
+            const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]"));
+            const i = items.indexOf(document.activeElement as HTMLElement);
+            items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+          }}>
+          <button role="menuitem" className="block w-full rounded px-3 py-1.5 text-left hover:bg-teal-50" onClick={() => editEdge(menuEdge.id)}>Modifica relazione</button>
+          <button role="menuitem" className="flex w-full justify-between rounded px-3 py-1.5 text-left hover:bg-teal-50" onClick={() => { reverseEdge(menuEdge.id); setMenu(null); }}>Inverti direzione <span aria-hidden>⇄</span></button>
+          {([["Cambia tipo di relazione", "kind"], ["Cambia origine", "source"], ["Cambia destinazione", "target"]] as const).map(([label, field]) => (
+            <label key={field} className="block px-3 py-1.5 text-xs text-stone-600">{label}
+              <select role="menuitem" aria-label={label} className={input} value={(field === "kind" ? menuEdge.kind : menuEdge[field]) ?? ""}
+                onChange={(e) => field === "kind"
+                  ? setMeta((m) => ({ ...m, relationships: m.relationships.map((r) => r.id === menuEdge.id ? prune({ ...r, kind: (e.target.value || undefined) as RelationKind | undefined }) : r) }))
+                  : moveEdge(menuEdge.id, field, e.target.value)}>
+                {field === "kind"
+                  ? <><option value="">Non tipizzata</option>{Object.entries(RELATION_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</>
+                  : meta.nodes.map((n) => <option key={n.id} value={n.id} disabled={n.id === (field === "source" ? menuEdge.target : menuEdge.source)}>{n.name}</option>)}
+              </select>
+            </label>))}
+          <hr className="my-1 border-stone-200" />
+          <button role="menuitem" className="flex w-full justify-between rounded px-3 py-1.5 text-left text-red-700 hover:bg-red-50" onClick={() => deleteEdge(menuEdge.id)}>Elimina relazione <kbd className="text-xs text-stone-500">Canc</kbd></button>
+        </div>
+      </>}
     </div>
   );
 }

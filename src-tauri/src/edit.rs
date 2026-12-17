@@ -137,11 +137,24 @@ pub fn store(root: &Path, index: &Index, mut req: SaveRequest) -> Result<Doc, Ve
             if existing.kind != kind {
                 return Err(fail("il kind di un documento esistente non si può cambiare".into()));
             }
-            let current = fs::read_to_string(root.join(&existing.path)).map_err(|e| fail(io_err(e)))?;
-            if req.base_revision.as_deref() != Some(doc::revision(&current).as_str()) {
-                return Err(fail("il file è stato modificato fuori da Stratum dopo l'apertura: riapri il workspace prima di salvare".into()));
+            if crate::knowledge::is_bundled(&existing.path) {
+                // Adapting bundled content: the copy goes to the workspace and replaces it there.
+                let dir = folder(&kind).ok_or_else(|| fail(format!("i contenuti integrati di tipo {kind} non si modificano")))?;
+                if req.base_revision.as_deref() != Some(existing.revision.as_str()) {
+                    return Err(fail("il contenuto è cambiato dopo l'apertura: riaprilo prima di salvare".into()));
+                }
+                let path = format!("{dir}/{id}.md");
+                if root.join(&path).exists() {
+                    return Err(fail(format!("esiste già il file {path}: riapri il workspace")));
+                }
+                (path, Some(existing.meta))
+            } else {
+                let current = fs::read_to_string(root.join(&existing.path)).map_err(|e| fail(io_err(e)))?;
+                if req.base_revision.as_deref() != Some(doc::revision(&current).as_str()) {
+                    return Err(fail("il file è stato modificato fuori da Stratum dopo l'apertura: riapri il workspace prima di salvare".into()));
+                }
+                (existing.path.clone(), Some(existing.meta))
             }
-            (existing.path.clone(), Some(existing.meta))
         }
         None => {
             let dir = folder(&kind).ok_or_else(|| fail(format!("creazione non supportata per kind {kind}")))?;

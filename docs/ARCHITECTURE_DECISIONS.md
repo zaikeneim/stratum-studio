@@ -77,3 +77,15 @@ Decisione: per validare una vista architetturale senza richiedere le immagini ap
 ## AD-019 — DOCX OOXML in-process e Document Bundle sanitizzato senza binari esterni
 
 Decisione: l'esportazione `.docx` genera direttamente l'archivio OOXML (`[Content_Types].xml`, `_rels/.rels`, `word/styles.xml`, `word/document.xml`) in Rust tramite il crate `zip` già presente e `pulldown_cmark`, senza dipendere da Pandoc o LibreOffice. Prima di scrivere qualsiasi formato nell'Export Builder (o il bundle `.zip` con `manifest.json`, output combinati, sorgenti e diagrammi SVG), la sanitizzazione (`standard` o `strict`) applica `secrets::scan` e filtri deterministici su IPv4/CIDR, host interni, email, account AWS negli ARN e percorsi locali, restituendo i conteggi esatti nel report e nel manifest. Conseguenze: portabilità offline completa su tutti gli OS e condivisione sicura verso auditor o clienti esterni; formattazione Word essenziale ma pulita e verificabile.
+
+## AD-020 — Academy e glossario integrati nell'eseguibile, sostituibili dal workspace
+
+Contesto: Academy e glossario venivano copiati nel workspace solo alla creazione con *contenuti iniziali*; i workspace creati senza, o prima di un aggiornamento dei contenuti, restavano vuoti o obsoleti.
+
+Decisione: `content/knowledge/` (percorsi, lezioni, termini) è incluso nel binario (`include_dir`) e caricato in `knowledge::docs()` con percorso virtuale `bundled/…`. `workspace::load_docs` lo aggiunge a ogni indice dopo i documenti del workspace: un documento del workspace con lo stesso id lo sostituisce. Salvare un termine integrato scrive una copia in `glossary/` (controllo di revisione invariato, nessuna sovrascrittura di file esistenti); percorsi e lezioni integrati sono in sola lettura. Un test verifica unicità degli id, collegamenti risolti, le 12 sezioni dei 20 moduli e i termini richiesti.
+
+Conseguenze: contenuti aggiornati con l'app in ogni workspace, ricerca FTS inclusa; la personalizzazione resta un file Markdown del workspace. `content/starter/` contiene ora solo i runbook di esempio.
+
+## AD-021 — Tipi di relazione con semantica infrastrutturale
+
+Decisione: oltre ai 14 tipi esistenti, `containment` (l'origine è contenuta nella destinazione) e `management` (l'origine gestisce la destinazione); `dependency` è presentata come *dipendenza funzionale*, `routing` come *instradamento di rete*. La direzione resta «l'origine dipende dalla destinazione». Il blast radius non propaga `monitoring`, `backup`, `deployment` e `management` (un operator guasto non ferma ciò che gestisce); propaga `containment` (se cade il namespace o il cluster cade il contenuto). La generazione delle configurazioni non crea variabili d'ambiente, NetworkPolicy o dipendenze di laboratorio per `containment` e `management`, che non sono chiamate di rete. I documenti esistenti restano validi.

@@ -27,7 +27,7 @@ export interface C4Node {
   properties?: Record<string, string | number | boolean>;
   [key: string]: unknown;
 }
-export type RelationKind = "http" | "tcp" | "database" | "messaging" | "streaming" | "replication" | "backup" | "monitoring" | "authentication" | "secret" | "deployment" | "storage" | "routing" | "dependency";
+export type RelationKind = "http" | "tcp" | "database" | "messaging" | "streaming" | "replication" | "backup" | "monitoring" | "authentication" | "secret" | "deployment" | "storage" | "routing" | "dependency" | "containment" | "management";
 export interface C4Relationship {
   id: string;
   source: string;
@@ -115,12 +115,21 @@ export interface Promotion {
 export const RELATION_LABEL: Record<RelationKind, string> = {
   http: "HTTP/HTTPS", tcp: "TCP", database: "Connessione database", messaging: "Messaging", streaming: "Event streaming",
   replication: "Replica", backup: "Backup", monitoring: "Monitoraggio", authentication: "Autenticazione", secret: "Lettura segreti",
-  deployment: "Deployment", storage: "Storage", routing: "Instradamento di rete", dependency: "Dipendenza",
+  deployment: "Deployment", storage: "Storage", routing: "Instradamento di rete", dependency: "Dipendenza funzionale",
+  containment: "Contenimento", management: "Gestione",
+};
+/** How to read the arrow of each kind: the source is always the element the sentence starts from. */
+export const RELATION_HINT: Partial<Record<RelationKind, string>> = {
+  routing: "L'origine instrada il traffico verso la destinazione (Ingress → Service, Service → Deployment). Se la destinazione cade, l'origine non serve più traffico.",
+  containment: "L'origine è contenuta nella destinazione (Deployment → Namespace, Namespace → Cluster). Se il contenitore cade, cade anche il contenuto.",
+  management: "L'origine gestisce la destinazione (Operator → StatefulSet, Argo CD → Deployment). Un guasto del gestore non ferma ciò che gestisce.",
+  monitoring: "L'origine osserva la destinazione (Prometheus → API). Non propaga i guasti.",
+  dependency: "L'origine ha bisogno della destinazione per funzionare.",
 };
 /** Drawn dashed: asynchronous or out-of-band links (same set as the SVG export). */
-export const DASHED_KINDS: RelationKind[] = ["messaging", "streaming", "replication", "backup", "monitoring"];
+export const DASHED_KINDS: RelationKind[] = ["messaging", "streaming", "replication", "backup", "monitoring", "management"];
 /** Links whose failure does not take the source down: excluded from blast radius. */
-export const NON_PROPAGATING: RelationKind[] = ["monitoring", "backup", "deployment"];
+export const NON_PROPAGATING: RelationKind[] = ["monitoring", "backup", "deployment", "management"];
 export const BRANCH_LABEL: Record<BranchStatus, string> = { active: "Attiva", archived: "Archiviata", rejected: "Scartata", promoted: "Promossa" };
 
 export const ELEMENT_LABEL: Record<ElementType, string> = { person: "Persona", system: "Sistema", container: "Container C4", component: "Componente" };
@@ -128,6 +137,22 @@ export const LEVEL_LABEL: Record<C4Level, string> = { context: "Contesto", conta
 export const ELEMENTS: Record<C4Level, ElementType[]> = {
   context: ["person", "system"], container: ["person", "system", "container"], component: ["person", "system", "container", "component"],
 };
+
+/** Swaps source and target of a relationship. */
+export function reverseRelationship(m: ArchitectureMeta, id: string): ArchitectureMeta {
+  return { ...m, relationships: m.relationships.map((r) => (r.id === id ? { ...r, source: r.target, target: r.source } : r)) };
+}
+
+/** Moves the ends of a relationship; a loop or an unknown element leaves the model unchanged. */
+export function reconnectRelationship(m: ArchitectureMeta, id: string, source: string, target: string): ArchitectureMeta {
+  const known = (n: string) => m.nodes.some((x) => x.id === n);
+  if (source === target || !known(source) || !known(target)) return m;
+  return { ...m, relationships: m.relationships.map((r) => (r.id === id ? { ...r, source, target } : r)) };
+}
+
+export function removeRelationship(m: ArchitectureMeta, id: string): ArchitectureMeta {
+  return { ...m, relationships: m.relationships.filter((r) => r.id !== id) };
+}
 
 export function freeId(prefix: string, ids: string[]): string {
   const taken = new Set(ids);

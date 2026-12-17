@@ -93,7 +93,8 @@ test("lists all 5 preinstalled demos on Welcome and opens ecommerce-eks with ext
 
   // Extended Academy: all 12 tracks have lessons.
   await page.getByRole("button", { name: "Academy", exact: true }).click();
-  await page.getByRole("button", { name: /Site Reliability Engineering/ }).click();
+  // Track button (number + title); the lesson with the same title is a separate button.
+  await page.getByRole("button", { name: /^\d+Site Reliability Engineering$/ }).click();
   await expect(page.getByRole("button", { name: /SLI, SLO, Error Budget/ })).toBeVisible();
   await page.getByRole("button", { name: /SLI, SLO, Error Budget/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: /SLI, SLO, Error Budget/ })).toBeVisible();

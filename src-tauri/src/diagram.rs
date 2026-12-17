@@ -10,7 +10,7 @@ const PAD: f64 = 40.0;
 const HEADER: f64 = 48.0;
 const FONT: &str = "Segoe UI, Helvetica, Arial, DejaVu Sans Mono, sans-serif";
 /// Kinds drawn dashed: asynchronous or out-of-band links, not request paths.
-const DASHED: &[&str] = &["messaging", "streaming", "replication", "backup", "monitoring"];
+const DASHED: &[&str] = &["messaging", "streaming", "replication", "backup", "monitoring", "management"];
 
 fn esc(s: &str) -> String {
     s.chars().fold(String::new(), |mut o, c| {

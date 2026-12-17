@@ -9,6 +9,7 @@ mod compose;
 mod config;
 mod dr;
 mod drlab;
+mod knowledge;
 mod vlab;
 mod edit;
 mod export;

@@ -7,7 +7,8 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | Architecture Studio | Canvas, zoom/pan, drag, auto-layout ELK | sì | React Flow |
 | | Livelli L0–L5, drill-down | no | oggi C4 context/container/component |
 | | Palette tecnologica dichiarativa | **sì (v1.2)** | 99 componenti in 6 categorie, proprietà tipizzate |
-| | Relazioni tipizzate con protocollo/porta/cifratura | **sì (v1.2)** | 14 tipi, porta, autenticazione, cifratura, criticità |
+| | Relazioni tipizzate con protocollo/porta/cifratura | **sì (v1.2)** | 16 tipi (v2.1: contenimento e gestione; *dipendenza funzionale*), porta, autenticazione, cifratura, criticità |
+| | Editing delle relazioni sul canvas | **sì (v2.1)** | clic seleziona ed evidenzia, doppio clic modifica, tasto destro: menu (modifica, inverti ⇄, tipo, origine, destinazione, elimina), Canc elimina, trascinamento delle estremità riconnette; ogni azione è un passo di undo |
 | | Blast radius | **sì (v1.2)** | transitivo, sulle relazioni modellate |
 | | AS-IS/TO-BE, baseline, confronto | sì | v1.2: overlay visuale, rischi introdotti e mitigati |
 | | Snapshot immutabili, branch, promozione controllata | **sì (v1.2)** | ripristino di uno snapshot: crearne un'alternativa TO-BE e promuoverla |
@@ -48,8 +49,8 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | | Post-mortem | no | |
 | Migration Studio | Piani di migrazione, fasi, rollback, Go/No-Go, valutazione evidenze | **sì (v1.7)** | `MIG-NNN` in `migrations/` |
 | Observability Studio | SLO, error budget, burn-rate, Golden Signals, snippet Prometheus/OTel | **sì (v1.7)** | `SLO-NNN` in `observability/` |
-| Academy | 12 percorsi | **sì (v2.0)** | 13 lezioni pratiche su tutti i 12 percorsi |
-| Glossario | Termini con collegamenti | **sì (v2.0)** | 8 termini chiave (EndpointSlice, Error Budget, Burn Rate, RPO/RTO, PITR, Blast Radius, Strangler Fig, PRR) |
+| Academy | Percorso Production Engineer + 12 percorsi tecnologici | **sì (v2.1)** | integrata nell'app e presente in ogni workspace; percorso 00 in 20 moduli (§17) con 12 sezioni ciascuno; 33 lezioni totali |
+| Glossario | Termini con collegamenti | **sì (v2.1)** | 31 termini integrati con esempio, rilevanza operativa e fonti; un termine personalizzato nel workspace sostituisce quello integrato |
 | Demo | 5 progetti dimostrativi preinstallati | **sì (v2.0)** | E-Commerce EKS, FinTech DR, Legacy Modernization, SRE Observability, Event-Driven |
 | Environment Doctor | Verifica completa CLI, Docker e immagini lab | **sì (v2.0)** | 8 strumenti CLI + stato demone + 5 immagini |
 | Sicurezza | Portachiavi, audit, sanitizzazione, CSP, read-only | sì | |

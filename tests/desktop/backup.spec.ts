@@ -44,7 +44,8 @@ test.describe.configure({ mode: "serial" });
 test("backs up the workspace without Terraform state or .env and restores it whole", async () => {
   await expect(page.getByRole("button", { name: "Backup del workspace…" })).toBeVisible();
   const report = await invoke<{ files: number; excluded: string[] }>("workspace_backup", { path: archive });
-  expect(report.files).toBeGreaterThan(10);
+  // Bundled Academy and glossary are not copied into the workspace any more, so fewer files are backed up.
+  expect(report.files).toBeGreaterThanOrEqual(5);
   expect(report.excluded).toEqual(expect.arrayContaining([".env", "infrastructure/tf/terraform.tfstate"]));
   const raw = (await readFile(archive)).toString("latin1");
   for (const secret of ["STATE-SECRET-VALUE", "ENV-SECRET-VALUE"]) expect(raw).not.toContain(secret);

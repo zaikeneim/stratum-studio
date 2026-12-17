@@ -392,9 +392,9 @@ mod tests {
             let tracks = ws.index.list("track").unwrap();
             let lessons = ws.index.list("lesson").unwrap();
             let terms = ws.index.list("term").unwrap();
-            assert_eq!(tracks.len(), 12, "all 12 academy tracks present");
-            assert!(lessons.len() >= 13, "extended academy lessons present: {}", lessons.len());
-            assert!(terms.len() >= 8, "extended glossary terms present: {}", terms.len());
+            assert_eq!(tracks.len(), 13, "bundled academy tracks present");
+            assert!(lessons.len() >= 33, "bundled academy lessons present: {}", lessons.len());
+            assert!(terms.len() >= 31, "bundled glossary terms present: {}", terms.len());
         }
     }
 }

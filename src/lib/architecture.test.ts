@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addComponent, blastRadius, demoArchitecture, freeId, historyOf, isFrozen, newArchitecture, propose, record, redo, removeNode, undo, type ArchitectureMeta, type PaletteComponent } from "./architecture";
+import { addComponent, blastRadius, demoArchitecture, freeId, historyOf, isFrozen, newArchitecture, propose, reconnectRelationship, record, redo, removeNode, removeRelationship, reverseRelationship, undo, type ArchitectureMeta, type PaletteComponent } from "./architecture";
 import { formFromMeta, initialId, metaFromForm } from "./editor";
 
 describe("architecture editing invariants", () => {
@@ -94,5 +94,48 @@ describe("architecture v1.2 model helpers", () => {
     expect(b).toMatchObject({ id: "arch-1-to-be-1", baseline: "arch-1-snap-2", branch_status: "active", title: "Ordini — TO-BE" });
     expect(b.snapshot_of).toBeUndefined();
     expect(isFrozen(b)).toBe(false);
+  });
+});
+
+describe("relationship editing from the canvas", () => {
+  const base = (): ArchitectureMeta => ({ ...newArchitecture([]), nodes: [
+    { id: "svc", name: "Service", element_type: "container", position: { x: 0, y: 0 } },
+    { id: "dep", name: "Deployment", element_type: "container", position: { x: 300, y: 0 } },
+    { id: "db", name: "DB", element_type: "container", position: { x: 600, y: 0 } },
+  ], relationships: [{ id: "rel-1", source: "dep", target: "svc", label: "Usa", kind: "dependency" }] });
+
+  it("reverses direction keeping every other property", () => {
+    const m = reverseRelationship(base(), "rel-1");
+    expect(m.relationships[0]).toEqual({ id: "rel-1", source: "svc", target: "dep", label: "Usa", kind: "dependency" });
+    expect(reverseRelationship(m, "rel-1")).toEqual(base());
+  });
+
+  it("reconnects ends but refuses loops and unknown elements", () => {
+    const m = base();
+    expect(reconnectRelationship(m, "rel-1", "dep", "db").relationships[0].target).toBe("db");
+    expect(reconnectRelationship(m, "rel-1", "svc", "svc")).toBe(m);
+    expect(reconnectRelationship(m, "rel-1", "dep", "ghost")).toBe(m);
+  });
+
+  it("removes one relationship and each action is a single undo step", () => {
+    let h = historyOf(base());
+    h = record(h, reverseRelationship(h.present, "rel-1"));
+    h = record(h, removeRelationship(h.present, "rel-1"));
+    expect(h.present.relationships).toEqual([]);
+    h = undo(h);
+    expect(h.present.relationships[0].source).toBe("svc");
+    h = undo(h);
+    expect(h.present).toEqual(base());
+  });
+
+  it("management and monitoring do not propagate a failure; containment does", () => {
+    const m = base();
+    m.relationships = [
+      { id: "r1", source: "dep", target: "db", label: "gestisce", kind: "management" },
+      { id: "r2", source: "svc", target: "db", label: "contenuto in", kind: "containment" },
+    ];
+    const hit = blastRadius(m, "db");
+    expect(hit.has("svc")).toBe(true);
+    expect(hit.has("dep")).toBe(false);
   });
 });

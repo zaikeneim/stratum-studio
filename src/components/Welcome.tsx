@@ -109,7 +109,7 @@ export function Welcome({ onOpened, theme, onTheme }: { onOpened: (s: Status) =>
             </fieldset>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={starter} onChange={(e) => setStarter(e.target.checked)} />
-              Includi contenuti iniziali (Academy, glossario, runbook)
+              Includi runbook di esempio (Academy e glossario sono sempre disponibili)
             </label>
             <button className="rounded bg-teal-700 px-4 py-2 font-medium text-white hover:bg-teal-800">Crea</button>
           </form>

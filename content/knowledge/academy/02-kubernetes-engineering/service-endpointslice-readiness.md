@@ -7,7 +7,7 @@ order: 1
 level: base
 tech: [kubernetes]
 tags: [networking, service, probe, "503"]
-links: [RUN-K8S-023, term-endpointslice]
+links: [UNI-K8S-001, term-endpointslice]
 sources:
   - title: Kubernetes docs — Service
     url: https://kubernetes.io/docs/concepts/services-networking/service/
@@ -49,7 +49,7 @@ Gli endpoint. Se l'EndpointSlice del Service non ha indirizzi pronti, il problem
 kubectl get endpointslices -n NS -l kubernetes.io/service-name=SERVICE -o wide
 ```
 
-La procedura completa è in RUN-K8S-023.
+La procedura completa è in UNI-K8S-001.
 
 ## Anti-pattern
 

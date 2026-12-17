@@ -21,7 +21,8 @@ use std::path::Path;
 
 pub const TARGETS: &[&str] = &["kubernetes", "helm", "compose"];
 const HASH_MARK: &str = "stratum-hash: ";
-const NOT_PROPAGATING: &[&str] = &["monitoring", "backup", "deployment"];
+/// Links that are not calls: no environment variables, no network policy, no lab dependency.
+const NOT_PROPAGATING: &[&str] = &["monitoring", "backup", "deployment", "management", "containment"];
 const APPS: &[&str] = &["nodejs-api", "nodejs-worker", "java", "spring-boot", "php", "microservice", "batch-application", "legacy-application"];
 
 #[derive(Debug, Clone, Deserialize)]

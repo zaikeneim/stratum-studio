@@ -11,7 +11,7 @@ Stratum Studio è una workstation locale: tutto ciò che scrivi sta in una carte
 ## Primo avvio
 
 1. *Nuovo workspace*: scegli una cartella vuota, un nome e il tipo, **Personale** o **Aziendale**. Il tipo non cambia più. Tieni separati studio personale e dati aziendali.
-2. *Includi contenuti iniziali* aggiunge percorsi Academy, glossario e procedure di esempio.
+2. *Includi runbook di esempio* aggiunge procedure di esempio. Academy (percorso del Production Engineer in 20 moduli e 12 percorsi tecnologici) e glossario sono integrati nell'app e disponibili in ogni workspace; *Personalizza nel workspace* su un termine ne crea una copia modificabile.
 3. *Apri cartella…* riapre un workspace esistente; i recenti compaiono a destra.
 
 Il workspace contiene `stratum.yaml` e una cartella per area. `.stratum/` è l'indice di ricerca: si ricostruisce a ogni apertura e non va versionato.

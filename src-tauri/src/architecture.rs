@@ -97,7 +97,7 @@ struct Relationship {
 /// Typed relationships (SPEC §4.13). Direction: the source uses or depends on the target.
 pub const RELATION_KINDS: &[&str] = &[
     "http", "tcp", "database", "messaging", "streaming", "replication", "backup", "monitoring",
-    "authentication", "secret", "deployment", "storage", "routing", "dependency",
+    "authentication", "secret", "deployment", "storage", "routing", "dependency", "containment", "management",
 ];
 pub const BRANCH_STATUS: &[&str] = &["active", "archived", "rejected", "promoted"];
 /// Kinds whose traffic carries data or credentials: an explicitly unencrypted link is a finding.
