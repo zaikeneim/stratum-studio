@@ -16,6 +16,10 @@ Stratum Studio è una workstation locale: tutto ciò che scrivi sta in una carte
 
 Il workspace contiene `stratum.yaml` e una cartella per area. `.stratum/` è l'indice di ricerca: si ricostruisce a ogni apertura e non va versionato.
 
+## Avanzamento nell'Academy
+
+In ogni lezione il riquadro *Avanzamento della lezione* registra lo stato: *In corso*, *Completata* o *Validata in pratica*. Quest'ultimo richiede un report del workspace (Validation Lab o test di restore) che dimostri l'esercitazione; se quel report viene eliminato, la lezione torna *Da rivedere*. Lo stato è salvato in `learning/progress.json` nel workspace, quindi è incluso nei backup e non modifica i contenuti integrati. La pagina del percorso mostra quante lezioni sono completate.
+
 ## Aree
 
 | Area | A cosa serve |

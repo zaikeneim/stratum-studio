@@ -287,7 +287,9 @@ Test di milestone: E2E-002 e security test §32.5 (`tests/desktop/m3-technology-
 
 Contenuti derivati dal Pocket Runbook: secondo D-01 (cartella `content/cc-by-sa/`, attribuzione, frontmatter `license` e `source`). Il PDF non entra nel repository.
 
-**WP-4.1 · Struttura Diátaxis e progressione Academy** — P1 — §7.1, §8.4, §8.6 — Not started
+**WP-4.1 · Struttura Diátaxis e progressione Academy** — P1 — §7.1, §8.4, §8.6 — **Partial**
+- Fatto (indipendente da M3): stato per lezione nel workspace (`progress.rs`, `learning/progress.json`), conteggio per percorso, «validata in pratica» vincolata a un report `validation_report`/`backup_report` esistente, ritorno a «da rivedere» se il report sparisce. Test: `progress.rs` (2), Vitest `progress.test.ts` (2), `tests/desktop/m4-academy-progress.spec.ts` (1).
+- Manca (dopo M3, tocca contenuti e `knowledge.rs`): metadati di lezione estesi (prerequisiti, livello L1–L4, quiz, soluzioni, versioni compatibili) e struttura Diátaxis.
 - Metadati di lezione estesi (prerequisiti, livello L1–L4, quiz, soluzioni, versioni compatibili). Stato *Not started / In progress / Completed / Practically validated / Needs review* salvato nel workspace (non nei contenuti integrati); *Practically validated* solo con report di laboratorio collegato.
 
 **WP-4.2 · Contenuti Academy e glossario** — P1 — §8.3, §8.5, §9, §31.2 — Not started
@@ -476,3 +478,5 @@ Aggiungere una riga a ogni chiusura di WP o milestone. Evidenze verificabili (co
 | 2026-12-17 | Revisione di M3: correzioni (integrità onesta, cronologia nei backup, registro in cache, componenti dei soli pack attivi, SHA-256, export) | Committato su `feature/technology-packs-hardening` (base `adf509a`) | Vitest 87/87, `clippy -D warnings` 0, `cargo test --lib` 144/144 (6 ignorati), suite desktop 74/74 |
 | 2026-12-17 | **M1.1 chiuso** — WP-1.7, WP-1.8, WP-1.9 Done (nessun bump) | Committato su `feature/architecture-hierarchy` | `tsc` 0, Vitest 94/94, `clippy -D warnings` 0, `cargo test --lib` 139/139 (6 ignorati), suite desktop 73/73 (`docs/VERIFICATION-M1.1.md`) |
 | 2026-12-17 | M1.1 allineata a `main` (v2.3.0, merge di `6ea18e5`) | Committato su `feature/architecture-hierarchy` | Vitest 95/95, `clippy -D warnings` 0, `cargo test --lib` 144/144 (6 ignorati), suite desktop 76/76 |
+| 2026-12-17 | WP-4.1 parziale — stato di avanzamento Academy (indipendente da M3) | Committato su `feature/knowledge-center` | `tsc` 0, Vitest 87/87, `clippy -D warnings` 0, `progress.rs` 2/2, suite desktop 73/73 (incluso `m4-academy-progress.spec.ts`) |
+| 2026-12-17 | M4 (WP-4.1 parziale) allineata a M3 + correzioni (`d69ef48`) | Committato su `feature/knowledge-center` | Vitest 89/89, `clippy -D warnings` 0, `cargo test --lib` 146/146 (6 ignorati), suite desktop 75/75 |

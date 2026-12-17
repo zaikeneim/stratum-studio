@@ -9,6 +9,7 @@ import type { ArchitectureMeta, Comparison, Finding, PaletteCategory, Promotion 
 import type { Analysis, Listing, TemplateInfo } from "./lib/infra";
 import type { CatalogResponse, ExportPackResult, PackBuilderRequest, PackDetail, PackSummary, TechnologyDashboard } from "./lib/packs";
 import type { Doctor, Lab, StageResult } from "./lib/lab";
+import type { LessonStatus, Progress } from "./lib/progress";
 import type { AssetParams, Rendered, ScriptFormat, Tech } from "./lib/commands";
 import type { Connection, ConnectionView, Snapshot } from "./lib/discovery";
 import type { BackupReport, Bump, Doc, DocKind, ExportFormat, Hit, ImportReport, Meta, Recent, RestoreReport, Status, Summary, WorkspaceKind } from "./types";
@@ -33,6 +34,8 @@ export const api = {
   workspaceRestore: (archive: string, path: string) => invoke<[RestoreReport, Status]>("workspace_restore", { archive, path }),
   docList: (kind: DocKind) => invoke<Summary[]>("doc_list", { kind }),
   docGet: (id: string) => invoke<Doc>("doc_get", { id }),
+  progressGet: () => invoke<Progress>("progress_get"),
+  progressSet: (lesson: string, status: LessonStatus, evidence?: string) => invoke<Progress>("progress_set", { lesson, status, evidence: evidence ?? null }),
   libraryList: () => invoke<Summary[]>("library_list"),
   configPreview: (id: string, options: ConfigOptions) => invoke<Generation>("config_preview", { id, options }),
   configWrite: (id: string, options: ConfigOptions, overwrite: string[]) => invoke<string[]>("config_write", { id, options, overwrite }),

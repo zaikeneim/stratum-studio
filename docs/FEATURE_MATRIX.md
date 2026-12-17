@@ -56,6 +56,7 @@ Legenda: **sì** implementato e testato; **parziale** implementato in parte (det
 | Migration Studio | Piani di migrazione, fasi, rollback, Go/No-Go, valutazione evidenze | **sì (v1.7)** | `MIG-NNN` in `migrations/` |
 | Observability Studio | SLO, error budget, burn-rate, Golden Signals, snippet Prometheus/OTel | **sì (v1.7)** | `SLO-NNN` in `observability/` |
 | Academy | Percorso Production Engineer + 12 percorsi tecnologici | **sì (v2.1)** | integrata nell'app e presente in ogni workspace; percorso 00 in 20 moduli (§17) con 12 sezioni ciascuno; 33 lezioni totali |
+| | Stato di avanzamento delle lezioni | **sì (M4)** | 5 stati salvati nel workspace (`learning/progress.json`), avanzamento per percorso; «validata in pratica» solo con report di laboratorio esistente; metadati estesi (prerequisiti, livelli L1–L4, quiz) non ancora |
 | Glossario | Termini con collegamenti | **sì (v2.1)** | 31 termini integrati con esempio, rilevanza operativa e fonti; un termine personalizzato nel workspace sostituisce quello integrato |
 | Demo | 5 progetti dimostrativi preinstallati | **sì (v2.0)** | E-Commerce EKS, FinTech DR, Legacy Modernization, SRE Observability, Event-Driven |
 | Environment Doctor | Verifica completa CLI, Docker e immagini lab | **sì (v2.0)** | 8 strumenti CLI + stato demone + 5 immagini |

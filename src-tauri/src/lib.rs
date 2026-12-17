@@ -30,6 +30,7 @@ mod lab;
 mod migration;
 mod modelimport;
 mod observability;
+mod progress;
 mod readiness;
 mod secrets;
 mod terraform;
@@ -239,6 +240,17 @@ fn find_doc(ws: &Workspace, id: &str) -> Result<Option<doc::Doc>, String> {
         None if doc::is_library_id(id) => packs::find_runbook(&ws.root, &ws.manifest, id),
         None => Ok(None),
     }
+}
+
+/// Academy progress saved in the workspace (WP-4.1).
+#[tauri::command]
+fn progress_get(state: State<AppState>) -> Result<std::collections::BTreeMap<String, progress::Entry>, String> {
+    with_ws(&state, |ws| progress::get(&ws.root, &ws.index))
+}
+
+#[tauri::command]
+fn progress_set(state: State<AppState>, lesson: String, status: String, evidence: Option<String>) -> Result<std::collections::BTreeMap<String, progress::Entry>, String> {
+    with_ws(&state, |ws| progress::set(&ws.root, &ws.index, &lesson, &status, evidence.as_deref(), &exec::utc_now().1))
 }
 
 #[tauri::command]
@@ -1170,6 +1182,8 @@ pub fn run() {
             commands_export,
             doc_list,
             doc_get,
+            progress_get,
+            progress_set,
             config_preview,
             config_write,
             compose_check,
