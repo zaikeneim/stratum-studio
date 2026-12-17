@@ -163,7 +163,7 @@ export function TechnologyCatalog({ selected, onSelect, onOpen, onStatus, onNavi
       setImportPath("");
       setShowImportBar(false);
       setTab("dashboard");
-      setNotice(`Technology Pack "${summary.name}" (${summary.pack_version}) importato nel workspace (SHA-256 verificato).`);
+      setNotice(`Technology Pack "${summary.name}" (${summary.pack_version}) importato nel workspace (${summary.checksum_verified ? "checksum SHA-256 verificato: il contenuto non è stato alterato" : "senza checksum: integrità non verificata"}).`);
       await loadCatalog();
       await loadDashboard(summary.id);
     } catch (e) {
@@ -1073,6 +1073,7 @@ export function TechnologyCatalog({ selected, onSelect, onOpen, onStatus, onNavi
                     <div className="sm:col-span-2 lg:col-span-3">
                       <dt className="text-stone-700 dark:text-stone-300">Integrità SHA-256</dt>
                       <dd className="break-all font-mono text-stone-900 dark:text-stone-100">{summary.content_hash}</dd>
+                      <dd className="text-xs text-stone-700 dark:text-stone-300">{summary.source === "bundled" ? "Pack integrato nell'app." : summary.checksum_verified ? "Checksum del pacchetto verificato all'importazione: rileva alterazioni, non garantisce chi lo ha creato." : "Nessun checksum verificato: il pack proviene da una cartella o da un archivio senza checksum."}</dd>
                     </div>
                   </dl>
                   <div className="mt-3 flex flex-wrap gap-1.5">

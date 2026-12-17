@@ -4,6 +4,9 @@ Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [Se
 
 ## [Unreleased]
 
+### Corretto
+- **Technology Pack — esito di una revisione di M3**: l'importazione dice «integrità verificata» solo se il pacchetto contiene un checksum che coincide (prima lo diceva sempre); un file di checksum senza hash viene rifiutato; la cronologia di rollback passa da `.stratum/pack-history/` a `packs/.history/`, così è inclusa nei backup del workspace; il registro dei pack è memorizzato e ricostruito solo quando cambiano i pack o la lista dei pack attivi (prima veniva riletto e ricalcolato a ogni chiamata); le architetture non convalidano più contro i componenti di un pack personalizzato disattivato; l'esportazione elimina il file temporaneo se fallisce; SHA-256 testato anche su vettori che attraversano il confine di padding.
+
 ## [2.4.0] - 2026-12-17
 
 ### Aggiunto

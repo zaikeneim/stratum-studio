@@ -18,6 +18,7 @@ const sample = (over: Partial<PackSummary>): PackSummary => ({
   default_active: false,
   compatible: true,
   content_hash: "a".repeat(64),
+  checksum_verified: false,
   file_count: 50,
   total_bytes: 64000,
   capabilities: {

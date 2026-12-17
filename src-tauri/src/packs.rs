@@ -8,7 +8,7 @@
 //!   URL, schema, dependency, duplicate ID, reference, and SHA-256 integrity checks.
 //! - Workspace activation is stored in `stratum.yaml` (`packs: [...]`, optional for v1.x/v2.x
 //!   compatibility); deactivating a pack NEVER deletes user customizations or invalidates existing
-//!   architectures; local updates save rollback snapshots in `.stratum/pack-history/<id>/`.
+//!   architectures; local updates save rollback snapshots in `packs/.history/<id>/` (included in workspace backups).
 
 use crate::commands::{self, Tech};
 use crate::doc::{self, Doc};
@@ -26,14 +26,16 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Component as PathComponent, Path};
-use std::sync::{LazyLock, RwLock};
+use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 static BUNDLED_DIR: Dir = include_dir!("$CARGO_MANIFEST_DIR/../content/packs");
 
 pub const PACKS_DIR: &str = "packs";
-const HISTORY_DIR: &str = ".stratum/pack-history";
+/// Rollback snapshots live next to the packs, not in `.stratum/`: backups skip `.stratum/` (a rebuildable
+/// cache), and a restored workspace must still be able to roll back. The loader ignores dot-folders in `packs/`.
+const HISTORY_DIR: &str = "packs/.history";
 const CHECKSUM_FILE: &str = "STRATUM-PACK-CHECKSUM.sha256";
 
 pub const API_VERSION: &str = "stratum.io/v1";
@@ -328,6 +330,9 @@ pub struct LoadedPack {
     pub manifest: PackManifest,
     pub source: PackSource,
     pub content_hash: String,
+    /// True only when the pack carried a `STRATUM-PACK-CHECKSUM.sha256` that matched its content.
+    /// A checksum detects corruption and tampering after export; it does not prove who authored the pack.
+    pub checksum_verified: bool,
     pub file_count: usize,
     pub total_bytes: usize,
     pub raw_files: BTreeMap<String, Vec<u8>>,
@@ -378,6 +383,7 @@ pub struct PackSummary {
     pub default_active: bool,
     pub compatible: bool,
     pub content_hash: String,
+    pub checksum_verified: bool,
     pub file_count: usize,
     pub total_bytes: usize,
     pub capabilities: PackCapabilities,
@@ -822,16 +828,21 @@ fn parse_pack_from_files(
     let mut hashed_files = raw_files.clone();
     let declared_checksum = hashed_files.remove(CHECKSUM_FILE);
     let content_hash = content_hash_of(&hashed_files);
+    let mut checksum_verified = false;
     if let Some(chk_bytes) = declared_checksum {
         let chk_text = std::str::from_utf8(&chk_bytes).map_err(|_| format!("{CHECKSUM_FILE}: non UTF-8"))?;
-        if let Some(expected_hash) = chk_text.lines().find_map(|l| l.strip_prefix("sha256=")).map(str::trim) {
-            if expected_hash != content_hash {
-                return Err(format!(
-                    "integrità SHA-256 non valida per il pack '{}': atteso {expected_hash}, calcolato {content_hash}",
-                    manifest.metadata.id
-                ));
-            }
+        let expected_hash = chk_text
+            .lines()
+            .find_map(|l| l.strip_prefix("sha256="))
+            .map(str::trim)
+            .ok_or_else(|| format!("{CHECKSUM_FILE}: riga sha256= mancante, impossibile verificare l'integrità"))?;
+        if expected_hash != content_hash {
+            return Err(format!(
+                "integrità SHA-256 non valida per il pack '{}': atteso {expected_hash}, calcolato {content_hash}",
+                manifest.metadata.id
+            ));
         }
+        checksum_verified = true;
     }
 
     if scan_secrets {
@@ -1048,6 +1059,7 @@ fn parse_pack_from_files(
         manifest,
         source,
         content_hash,
+        checksum_verified,
         file_count,
         total_bytes,
         raw_files: hashed_files,
@@ -1148,11 +1160,13 @@ pub fn find_workspace_component(id: &str) -> Option<Component> {
     WORKSPACE_COMPONENTS.read().ok()?.iter().find(|c| c.id == id).cloned()
 }
 
-fn sync_workspace_components(packs: &[LoadedPack]) {
+/// Only components of workspace packs that are active count: an architecture must not validate against a
+/// pack the workspace has switched off.
+fn sync_workspace_components(packs: &[LoadedPack], active_ids: &[String]) {
     if let Ok(mut guard) = WORKSPACE_COMPONENTS.write() {
         *guard = packs
             .iter()
-            .filter(|p| p.source != PackSource::Bundled)
+            .filter(|p| p.source != PackSource::Bundled && active_ids.contains(&p.manifest.metadata.id))
             .flat_map(|p| p.components.iter().flat_map(|c| c.components.clone()))
             .collect();
     }
@@ -1375,7 +1389,62 @@ impl WorkspaceRegistry {
     }
 }
 
-pub fn load_workspace_registry(root: &Path, manifest: &Manifest) -> Result<WorkspaceRegistry, String> {
+/// The registry is rebuilt only when the workspace's `packs/` folder or its active list changes: palette,
+/// command catalog, render, library, templates and labs all ask for it on every call, and rebuilding means
+/// re-reading, re-hashing and re-parsing every local pack.
+static REGISTRY_CACHE: Mutex<Option<(String, Arc<WorkspaceRegistry>)>> = Mutex::new(None);
+
+fn invalidate_registry_cache() {
+    if let Ok(mut guard) = REGISTRY_CACHE.lock() {
+        *guard = None;
+    }
+}
+
+/// Cheap fingerprint of the local packs (paths, sizes, modification times; dot-folders such as
+/// `.history` are storage, not packs) plus the active list.
+fn registry_key(root: &Path, manifest: &Manifest) -> String {
+    fn walk(dir: &Path, base: &Path, out: &mut String) {
+        let Ok(rd) = fs::read_dir(dir) else { return };
+        let mut entries: Vec<_> = rd.flatten().collect();
+        entries.sort_by_key(|e| e.file_name());
+        for e in entries {
+            let name = e.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') && dir == base {
+                continue;
+            }
+            let Ok(meta) = fs::symlink_metadata(e.path()) else { continue };
+            let mtime = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+            out.push_str(&format!("{}|{}|{}|{};", e.path().strip_prefix(base).unwrap_or(&e.path()).display(), meta.len(), mtime, meta.is_dir()));
+            if meta.is_dir() && !meta.file_type().is_symlink() {
+                walk(&e.path(), base, out);
+            }
+        }
+    }
+    let mut key = format!("{}#{:?}#", root.display(), manifest.packs);
+    let packs_dir = root.join(PACKS_DIR);
+    walk(&packs_dir, &packs_dir, &mut key);
+    key
+}
+
+pub fn load_workspace_registry(root: &Path, manifest: &Manifest) -> Result<Arc<WorkspaceRegistry>, String> {
+    let key = registry_key(root, manifest);
+    if let Ok(guard) = REGISTRY_CACHE.lock() {
+        if let Some((cached_key, reg)) = guard.as_ref() {
+            if *cached_key == key {
+                // The component cache is process-wide: another open workspace may have replaced it.
+                sync_workspace_components(&reg.packs, &reg.active_ids);
+                return Ok(Arc::clone(reg));
+            }
+        }
+    }
+    let reg = Arc::new(build_workspace_registry(root, manifest)?);
+    if let Ok(mut guard) = REGISTRY_CACHE.lock() {
+        *guard = Some((key, Arc::clone(&reg)));
+    }
+    Ok(reg)
+}
+
+fn build_workspace_registry(root: &Path, manifest: &Manifest) -> Result<WorkspaceRegistry, String> {
     let bundled = bundled_packs()?;
     let mut by_id: BTreeMap<String, LoadedPack> = bundled
         .iter()
@@ -1442,7 +1511,6 @@ pub fn load_workspace_registry(root: &Path, manifest: &Manifest) -> Result<Works
     }
 
     let packs: Vec<LoadedPack> = by_id.into_values().collect();
-    sync_workspace_components(&packs);
 
     let active_ids: Vec<String> = match &manifest.packs {
         Some(configured) => {
@@ -1464,6 +1532,7 @@ pub fn load_workspace_registry(root: &Path, manifest: &Manifest) -> Result<Works
         }
     };
 
+    sync_workspace_components(&packs, &active_ids);
     Ok(WorkspaceRegistry { packs, active_ids, issues })
 }
 
@@ -1603,6 +1672,7 @@ fn archive_existing_workspace_pack(root: &Path, pack_id: &str) -> Result<Option<
 }
 
 fn write_pack_dir_atomic(dest: &Path, raw: &BTreeMap<String, Vec<u8>>) -> Result<(), String> {
+    invalidate_registry_cache();
     let parent = dest.parent().ok_or("destinazione pack non valida")?;
     fs::create_dir_all(parent).map_err(io_err)?;
     let stage = parent.join(format!(".{}-stage-{}", dest.file_name().unwrap_or_default().to_string_lossy(), std::process::id()));
@@ -1661,6 +1731,7 @@ fn summary_of(root: &Path, p: &LoadedPack, active: bool) -> PackSummary {
         default_active: m.default_active,
         compatible: is_compatible_stratum(&m.min_stratum_version),
         content_hash: p.content_hash.clone(),
+        checksum_verified: p.checksum_verified,
         file_count: p.file_count,
         total_bytes: p.total_bytes,
         capabilities: p.manifest.spec.capabilities.clone(),
@@ -1750,7 +1821,7 @@ pub fn catalog_list(root: &Path, manifest: &Manifest) -> Result<CatalogResponse,
     Ok(CatalogResponse {
         stratum_version: CURRENT_STRATUM_VERSION.to_string(),
         packs,
-        issues: reg.issues,
+        issues: reg.issues.clone(),
         categories: PACK_CATEGORIES.iter().map(|s| (*s).to_string()).collect(),
     })
 }
@@ -2201,6 +2272,7 @@ pub fn export_pack(root: &Path, manifest: &Manifest, id: &str, dest_zip: &str) -
         }
     }
     let tmp = dest.with_extension("zip.stratum-tmp");
+    let build = || -> Result<usize, String> {
     let file = File::create(&tmp).map_err(io_err)?;
     let mut zip = ZipWriter::new(file);
     let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
@@ -2220,11 +2292,15 @@ pub fn export_pack(root: &Path, manifest: &Manifest, id: &str, dest_zip: &str) -
     zip.write_all(checksum_body.as_bytes()).map_err(io_err)?;
     zip.finish().map_err(|e| e.to_string())?;
     fs::rename(&tmp, dest).map_err(io_err)?;
+    Ok(bytes_written + checksum_body.len())
+    };
+    // A failure halfway must not leave a partial archive next to the destination.
+    let total_bytes = build().inspect_err(|_| { let _ = fs::remove_file(&tmp); })?;
 
     Ok(ExportPackResult {
         path: dest_zip.to_string(),
         files: pack.raw_files.len() + 1,
-        bytes: bytes_written + checksum_body.len(),
+        bytes: total_bytes,
         content_hash: pack.content_hash.clone(),
     })
 }
@@ -2261,6 +2337,7 @@ pub fn remove_workspace_pack(root: &Path, manifest: &Manifest, id: &str) -> Resu
     }
     let _ = archive_existing_workspace_pack(root, id)?;
     fs::remove_dir_all(&dir).map_err(io_err)?;
+    invalidate_registry_cache();
     // If custom (non-bundled) pack was listed in manifest.packs, clean it from active list.
     let is_bundled = bundled_packs()?.iter().any(|p| p.manifest.metadata.id == id);
     if !is_bundled {
@@ -2543,6 +2620,15 @@ mod tests {
             sha256_hex(b""),
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         );
+        // 56 bytes: the length field no longer fits in the first block, so padding spills into a second one.
+        assert_eq!(
+            sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+        assert_eq!(
+            sha256_hex(&vec![b'a'; 1_000_000]),
+            "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+        );
     }
 
     /// WP-3.2 Acceptance Criterion: every single ID from the pre-M3 bundled content (259 total)
@@ -2758,6 +2844,53 @@ mod tests {
         assert!(ws.issues.is_empty(), "deactivating pack must not invalidate existing architecture: {:?}", ws.issues);
         assert_eq!(ws.index.get("term-kc-pkce").unwrap().unwrap().title, "PKCE (team override)");
         assert!(ws.index.get("arch-iam").unwrap().is_some());
+    }
+
+    /// Review fixes: an import is reported as verified only when a checksum matched; a checksum file without
+    /// a hash line is refused; rollback history sits where workspace backups include it.
+    #[test]
+    fn integrity_is_reported_honestly_and_rollback_history_is_backed_up() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("ws");
+        workspace::create(&root, "SigTest", WorkspaceKind::Personal, false).unwrap();
+        let ws = workspace::open(&root).unwrap();
+        let manifest = "apiVersion: stratum.io/v1\nkind: TechnologyPack\nmetadata:\n  id: demo-sig\n  name: Demo Sig\n  description: Test\n  category: custom\n  packVersion: 1.0.0\n  schemaVersion: 1\n  minStratumVersion: 2.0.0\n  contentVersion: 1.0.0\n  author: Tester\n  license: MIT\n  validationStatus: draft\nspec:\n  documentation:\n    official: https://example.com/docs\n";
+
+        // A plain folder has no checksum: imported, but not "verified".
+        let src = dir.path().join("src/demo-sig");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("pack.yaml"), manifest).unwrap();
+        assert!(!import_pack(&root, &ws.manifest, src.to_str().unwrap()).unwrap().checksum_verified);
+
+        // Exported with a checksum, removed, imported back: verified.
+        let zip = dir.path().join("demo-sig.zip");
+        export_pack(&root, &ws.manifest, "demo-sig", zip.to_str().unwrap()).unwrap();
+        remove_workspace_pack(&root, &ws.manifest, "demo-sig").unwrap();
+        assert!(import_pack(&root, &ws.manifest, zip.to_str().unwrap()).unwrap().checksum_verified);
+
+        // A checksum file with no hash line cannot verify anything: refused, not silently accepted.
+        let empty_sum = dir.path().join("empty-sum.zip");
+        {
+            let mut zw = ZipWriter::new(File::create(&empty_sum).unwrap());
+            let opts = SimpleFileOptions::default();
+            zw.start_file("pack.yaml", opts).unwrap();
+            zw.write_all(manifest.as_bytes()).unwrap();
+            zw.start_file(CHECKSUM_FILE, opts).unwrap();
+            zw.write_all(b"id=demo-sig\n").unwrap();
+            zw.finish().unwrap();
+        }
+        assert!(import_pack(&root, &ws.manifest, empty_sum.to_str().unwrap()).unwrap_err().contains("sha256="));
+
+        // Replacing the pack snapshots the previous one under packs/.history, which backups include.
+        import_pack(&root, &ws.manifest, src.to_str().unwrap()).unwrap();
+        let history = root.join("packs/.history/demo-sig");
+        assert!(fs::read_dir(&history).unwrap().count() >= 1, "snapshot saved");
+        assert!(!crate::backup::excluded("packs/.history/demo-sig/20261217-000000-1.0.0-abcd1234/pack.yaml"));
+        assert!(crate::backup::excluded(".stratum/index.db"));
+        // The loader treats dot-folders in packs/ as storage, never as packs.
+        let reg = load_workspace_registry(&root, &ws.manifest).unwrap();
+        assert!(reg.issues.is_empty(), "{:?}", reg.issues);
+        assert!(reg.get(".history").is_none());
     }
 
     /// §6.8 & §32.5 Security Tests: malicious manifests, executables/scripts, path traversal,

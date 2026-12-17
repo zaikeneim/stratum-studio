@@ -45,6 +45,8 @@ export interface PackSummary {
   default_active: boolean;
   compatible: boolean;
   content_hash: string;
+  /** True only when the pack carried a checksum file that matched. */
+  checksum_verified: boolean;
   file_count: number;
   total_bytes: number;
   capabilities: PackCapabilities;

@@ -38,6 +38,8 @@ Il workspace contiene `stratum.yaml` e una cartella per area. `.stratum/` è l'i
 
 ## Technology Catalog e Technology Pack
 
+> Note: «verificato» accanto a un pack importato significa che il pacchetto conteneva un checksum SHA-256 e coincide con il contenuto: rileva file alterati o corrotti, non garantisce chi ha creato il pack. Le versioni precedenti di un pack aggiornato stanno in `packs/.history/` e viaggiano nei backup. Dopo la prima attivazione o disattivazione la lista dei pack attivi è fissata nel workspace: i pack attivi di default delle versioni future vanno attivati a mano.
+
 In **Knowledge Center → Technology Catalog** (v2.4) gestisci i **Technology Pack** attivi nel workspace:
 - I 12 pack core migrati (`kubernetes`, `docker`, `helm`, `postgresql`, `mongodb`, `aws`, `terraform`, `rabbitmq`, `redis`, `linux`, `rancher`, `core-platform`) sono attivi di default, preservando integralmente tutti i riferimenti dei workspace esistenti.
 - I pack opzionali come **Keycloak** (`keycloak`) si attivano con un clic previa verifica delle dipendenze (`kubernetes`, `postgresql`), popolando automaticamente palette architetturale, Academy, glossario, Command Studio, Runbook Studio, template di infrastruttura e ricerca `Ctrl K`.
