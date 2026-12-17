@@ -4,6 +4,17 @@ Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [Se
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-17
+
+### Aggiunto
+- **Technology Pack Foundation unificata** (Stratum 3.0 M3, WP-3.1..WP-3.6, AD-025): schema dichiarativo `pack.yaml` (`apiVersion: stratum.io/v1`, `kind: TechnologyPack`) con distinzione esplicita tra `packVersion`, `schemaVersion`, `minStratumVersion`, `contentVersion`, `validationStatus` e `supportedVersions` (mai inventate); caricatore unico `src-tauri/src/packs.rs` su `content/packs/<id>/` (estensione di AD-020) con override locale da `<workspace>/packs/<id>/`.
+- **Migrazione completa dei contenuti integrati in 12 Technology Pack** (WP-3.2): `kubernetes`, `docker`, `helm`, `postgresql`, `mongodb`, `aws`, `terraform`, `rabbitmq`, `redis`, `linux`, `rancher`, `core-platform`, preservando integralmente tutti i 259 identificativi preesistenti (99 componenti, 59 comandi, 18 runbook universali, 77 documenti Academy/glossario, 4 template, 2 laboratori) verificati da test automatico di non regressione.
+- **Technology Catalog e lifecycle per workspace** (WP-3.3): ricerca, filtro per categoria e stato (`Tutti / Attivi / Disponibili / Locali`), attivazione/disattivazione salvata in `stratum.yaml` (`packs: [...]`) con controllo compatibilità e dipendenze, preservazione automatica di personalizzazioni e architetture esistenti alla disattivazione, esportazione `.zip` con checksum `SHA-256`, importazione da cartella o `.zip` e rollback da snapshot in `.stratum/pack-history/<id>/`.
+- **Technology Dashboard con evidenze reali** (WP-3.4): copertura del pack con denominatore dichiarato (`X / 8 dimensioni coperte`), versioni rilevate nel progetto, asset, architetture, runbook, rischi, strategie di backup con ultimo esito restore test, SLO e override locali calcolati direttamente dall'indice SQLite del workspace.
+- **Keycloak Technology Pack modello end-to-end** (WP-3.5): pack opzionale attivabile dal catalogo con 12 componenti architetturali (`Identity & Access`), 10 comandi `kc.sh`/`kcadm.sh`/OIDC/JWKS/health/metrics senza segreti, percorso Academy `track-keycloak` (6 lezioni), 28 termini di glossario (incl. note per versione su Standard Token Exchange V2 in Keycloak 26.2+ vs Legacy V1), 10 runbook/incidenti universali (`UNI-KC-001..010`, incl. Backup/DR con distinzione esplicita dal realm export e Observability) e 2 template (`keycloak-docker` build-time vs runtime ottimizzato + `keycloak-k8s` con probe management 9000 e NetworkPolicy).
+- **Technology Pack Builder e sicurezza dichiarativa** (WP-3.6, §6.8, §32.5): wizard guidato per creare pack locali sempre marcati `draft` (bozza) senza fonti inventate; validazione stretta anti path-traversal, anti symlink/junction, anti zip-bomb, blocco file eseguibili/script e segreti in chiaro (`secrets::scan`), URL `https://` e verifica SHA-256.
+- Report di verifica `docs/VERIFICATION-v2.4.0.md` e ADR `AD-025`.
+
 ## [2.3.0] - 2026-12-17
 
 ### Aggiunto

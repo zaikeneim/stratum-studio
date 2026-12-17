@@ -19,6 +19,10 @@ pub struct Manifest {
     pub name: String,
     pub kind: WorkspaceKind,
     pub schema_version: u32,
+    /// Active Technology Packs for this workspace (AD-025). `None` preserves the default core set
+    /// for v1.x/v2.x compatibility.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packs: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -51,7 +55,7 @@ pub fn create(root: &Path, name: &str, kind: WorkspaceKind, starter: bool) -> Re
         return Err("il nome del workspace è obbligatorio".into());
     }
     fs::create_dir_all(root).map_err(io_err)?;
-    let manifest = Manifest { name: name.trim().into(), kind, schema_version: 1 };
+    let manifest = Manifest { name: name.trim().into(), kind, schema_version: 1, packs: None };
     fs::write(root.join(MANIFEST), serde_norway::to_string(&manifest).map_err(|e| e.to_string())?)
         .map_err(io_err)?;
     fs::write(root.join(".gitignore"), GITIGNORE).map_err(io_err)?;
@@ -70,13 +74,17 @@ pub fn open(root: &Path) -> Result<Workspace, String> {
     if manifest.schema_version != 1 {
         return Err(format!("schema_version {} non supportata", manifest.schema_version));
     }
-    let (docs, issues) = load_docs(root)?;
+    let (docs, issues) = load_docs(root, &manifest)?;
     fs::create_dir_all(root.join(LOCAL_DIR)).map_err(io_err)?;
     let index = Index::rebuild(&root.join(LOCAL_DIR).join("index.db"), &docs)?;
     Ok(Workspace { root: root.to_path_buf(), manifest, index, issues })
 }
 
-fn load_docs(root: &Path) -> Result<(Vec<Doc>, Vec<Issue>), String> {
+fn load_docs(root: &Path, manifest: &Manifest) -> Result<(Vec<Doc>, Vec<Issue>), String> {
+    // Sync active Technology Pack components before parsing workspace architectures so custom
+    // workspace pack components validate cleanly.
+    let pack_docs = crate::packs::active_docs(root, manifest)?;
+
     let mut files = Vec::new();
     collect_md(root, root, &mut files)?;
     files.sort();
@@ -101,10 +109,10 @@ fn load_docs(root: &Path) -> Result<(Vec<Doc>, Vec<Issue>), String> {
         }
     }
 
-    // Bundled Academy and glossary: a workspace document with the same id replaces them.
-    for d in crate::knowledge::docs()? {
+    // Active Technology Pack Academy and glossary: a workspace document with the same id replaces them.
+    for d in pack_docs {
         if ids.insert(d.id.clone()) {
-            docs.push(d.clone());
+            docs.push(d);
         }
     }
 
@@ -135,7 +143,7 @@ fn load_docs(root: &Path) -> Result<(Vec<Doc>, Vec<Issue>), String> {
     Ok((docs, issues))
 }
 
-const NOT_DOCUMENTS: &[&str] = &["infrastructure", "reports", "audit", "discovery"];
+const NOT_DOCUMENTS: &[&str] = &["infrastructure", "reports", "audit", "discovery", "packs"];
 
 fn collect_md(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), String> {
     for entry in fs::read_dir(dir).map_err(io_err)? {

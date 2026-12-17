@@ -1,0 +1,6 @@
+category: platform
+title: Platform Engineering
+version: 1
+components:
+  - {id: terraform, title: Terraform, element_type: component, asset_type: pipeline, technology: Terraform, commands: [terraform],
+     properties: [{key: tf_dir, label: Cartella del modulo, type: text}, {key: remote_state, label: State remoto con lock, type: bool}]}

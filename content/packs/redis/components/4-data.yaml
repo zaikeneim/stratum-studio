@@ -1,0 +1,7 @@
+category: data
+title: Data & Messaging
+version: 1
+components:
+  - {id: redis, title: Redis, element_type: container, asset_type: cache, technology: Redis, commands: [redis],
+     properties: [{key: version, label: Versione, type: text}, {key: host, label: Host, type: text}, {key: port, label: Porta, type: number, min: 1, max: 65535},
+       {key: persistence, label: Persistenza, type: enum, options: [nessuna, rdb, aof, rdb+aof]}, {key: role, label: Uso, type: enum, options: [cache, store]}]}

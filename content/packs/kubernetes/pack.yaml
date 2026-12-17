@@ -1,0 +1,49 @@
+apiVersion: stratum.io/v1
+kind: TechnologyPack
+metadata:
+  id: kubernetes
+  name: Kubernetes
+  description: Orchestrazione container, workload, networking, troubleshooting e laboratori kind.
+  category: containers-and-orchestration
+  packVersion: 1.0.0
+  schemaVersion: 1
+  minStratumVersion: 2.4.0
+  contentVersion: 1.0.0
+  author: Stratum Studio
+  license: Proprietary
+  validationStatus: lab-validated
+  defaultActive: true
+spec:
+  documentation:
+    homepage: https://kubernetes.io/
+    official: https://kubernetes.io/docs/home/
+    sections:
+      - {title: Concepts, url: https://kubernetes.io/docs/concepts/}
+      - {title: kubectl Reference, url: https://kubernetes.io/docs/reference/kubectl/}
+      - {title: Debug Applications, url: https://kubernetes.io/docs/tasks/debug/debug-application/}
+  supportedVersions: []
+  capabilities:
+    architecture: true
+    academy: true
+    glossary: true
+    commands: true
+    runbooks: true
+    troubleshooting: true
+    incidents: false
+    docker: false
+    kubernetes: true
+    helm: false
+    observability: true
+    backup: false
+    disasterRecovery: false
+    labs: true
+  integrations: [docker, helm, aws, rancher, postgresql, mongodb, rabbitmq, redis]
+  dependencies: []
+  content:
+    components: components/
+    commands: commands/
+    academy: academy/
+    glossary: glossary/
+    runbooks: runbooks/
+    templates: templates/
+    labs: labs/

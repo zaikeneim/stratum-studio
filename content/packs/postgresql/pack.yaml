@@ -1,0 +1,47 @@
+apiVersion: stratum.io/v1
+kind: TechnologyPack
+metadata:
+  id: postgresql
+  name: PostgreSQL
+  description: Database relazionale, WAL, PITR, replica, diagnostica lock e backup/restore.
+  category: databases
+  packVersion: 1.0.0
+  schemaVersion: 1
+  minStratumVersion: 2.4.0
+  contentVersion: 1.0.0
+  author: Stratum Studio
+  license: Proprietary
+  validationStatus: lab-validated
+  defaultActive: true
+spec:
+  documentation:
+    homepage: https://www.postgresql.org/
+    official: https://www.postgresql.org/docs/current/
+    sections:
+      - {title: Backup and Restore, url: https://www.postgresql.org/docs/current/backup.html}
+      - {title: Continuous Archiving and PITR, url: https://www.postgresql.org/docs/current/continuous-archiving.html}
+      - {title: Monitoring Database Activity, url: https://www.postgresql.org/docs/current/monitoring.html}
+  supportedVersions: []
+  capabilities:
+    architecture: true
+    academy: true
+    glossary: true
+    commands: true
+    runbooks: true
+    troubleshooting: true
+    incidents: false
+    docker: false
+    kubernetes: false
+    helm: false
+    observability: true
+    backup: true
+    disasterRecovery: true
+    labs: false
+  integrations: [kubernetes, aws, keycloak]
+  dependencies: []
+  content:
+    components: components/
+    commands: commands/
+    academy: academy/
+    glossary: glossary/
+    runbooks: runbooks/

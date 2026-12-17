@@ -1,0 +1,6 @@
+category: platform
+title: Platform Engineering
+version: 1
+components:
+  - {id: rancher, title: Rancher, element_type: system, asset_type: cluster, technology: Rancher,
+     properties: [{key: version, label: Versione, type: text}]}

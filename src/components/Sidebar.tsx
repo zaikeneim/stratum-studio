@@ -1,14 +1,15 @@
 import { useState } from "react";
-import { Activity, ArrowRightLeft, BookA, BookOpen, ChevronDown, ChevronRight, ClipboardList, Clock, DatabaseBackup, Eye, EyeOff, FileCode, FileOutput, FlaskConical, Gauge, GraduationCap, Landmark, Network, Pin, PinOff, Radar, RotateCcw, Scale, SlidersHorizontal, SquareTerminal, Stethoscope, TriangleExclamationPoint, type LucideIcon } from "lucide-react";
+import { Activity, ArrowRightLeft, BookA, BookOpen, ChevronDown, ChevronRight, ClipboardList, Clock, DatabaseBackup, Eye, EyeOff, FileCode, FileOutput, FlaskConical, Gauge, GraduationCap, Landmark, Network, Package, Pin, PinOff, Radar, RotateCcw, Scale, SlidersHorizontal, SquareTerminal, Stethoscope, TriangleExclamationPoint, type LucideIcon } from "lucide-react";
 import { DEFAULT_PREFS, TEXT_SIZE_LABEL, toggleInList, type TextSize, type UiPreferences } from "../lib/preferences";
 import { nextTheme, THEME_LABEL, type ThemeMode } from "../lib/theme";
 import type { Status } from "../types";
 
-export type Area = "academy" | "glossary" | "runbook" | "inventory" | "risks" | "architecture" | "decisions" | "infrastructure" | "governance" | "lab" | "discovery" | "quality" | "commands" | "backup" | "migration" | "observability" | "export" | "doctor" | "issues";
+export type Area = "packs" | "academy" | "glossary" | "runbook" | "inventory" | "risks" | "architecture" | "decisions" | "infrastructure" | "governance" | "lab" | "discovery" | "quality" | "commands" | "backup" | "migration" | "observability" | "export" | "doctor" | "issues";
 
 /** Navigation by domain (Stratum 3.0 §5.1). Only sections that exist are listed: no empty groups. */
 export const GROUPS: { id: string; label: string; areas: { id: Area; icon: LucideIcon; label: string }[] }[] = [
   { id: "knowledge", label: "Knowledge Center", areas: [
+    { id: "packs", icon: Package, label: "Technology Catalog" },
     { id: "academy", icon: GraduationCap, label: "Academy" },
     { id: "glossary", icon: BookA, label: "Glossario" },
   ] },

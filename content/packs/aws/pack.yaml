@@ -1,0 +1,46 @@
+apiVersion: stratum.io/v1
+kind: TechnologyPack
+metadata:
+  id: aws
+  name: AWS & Amazon EKS
+  description: Servizi cloud AWS, VPC, EKS, RDS, S3, EBS, Secrets Manager e AWS Backup.
+  category: cloud
+  packVersion: 1.0.0
+  schemaVersion: 1
+  minStratumVersion: 2.4.0
+  contentVersion: 1.0.0
+  author: Stratum Studio
+  license: Proprietary
+  validationStatus: documentation-verified
+  defaultActive: true
+spec:
+  documentation:
+    homepage: https://aws.amazon.com/
+    official: https://docs.aws.amazon.com/
+    sections:
+      - {title: Amazon EKS User Guide, url: https://docs.aws.amazon.com/eks/latest/userguide/}
+      - {title: Amazon RDS User Guide, url: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/}
+      - {title: AWS CLI Reference, url: https://docs.aws.amazon.com/cli/latest/reference/}
+  supportedVersions: []
+  capabilities:
+    architecture: true
+    academy: true
+    glossary: false
+    commands: true
+    runbooks: true
+    troubleshooting: true
+    incidents: false
+    docker: false
+    kubernetes: true
+    helm: false
+    observability: false
+    backup: true
+    disasterRecovery: true
+    labs: false
+  integrations: [kubernetes, terraform, postgresql, helm]
+  dependencies: []
+  content:
+    components: components/
+    commands: commands/
+    academy: academy/
+    runbooks: runbooks/

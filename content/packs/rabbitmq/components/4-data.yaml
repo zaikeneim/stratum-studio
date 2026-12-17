@@ -1,0 +1,16 @@
+category: data
+title: Data & Messaging
+version: 1
+components:
+  - {id: rabbitmq, title: RabbitMQ, element_type: container, asset_type: queue, technology: RabbitMQ, commands: [rabbitmq],
+     properties: &rabbit [{key: version, label: Versione, type: text}, {key: host, label: Host, type: text}, {key: queue_type, label: Tipo di code, type: enum, options: [classic, quorum, stream]}]}
+  - {id: rabbitmq-cluster, title: RabbitMQ cluster, element_type: container, asset_type: queue, technology: RabbitMQ, commands: [rabbitmq],
+     properties: [{key: version, label: Versione, type: text}, {key: nodes, label: Nodi, type: number, min: 1, max: 99}, {key: queue_type, label: Tipo di code, type: enum, options: [classic, quorum, stream]}]}
+  - {id: queue, title: Queue, element_type: component, asset_type: queue, technology: RabbitMQ,
+     properties: [{key: durable, label: Durable, type: bool}, {key: dead_letter, label: Dead letter configurata, type: bool}, {key: max_length, label: Lunghezza massima, type: number, min: 0}]}
+  - {id: exchange, title: Exchange, element_type: component, asset_type: queue, technology: RabbitMQ,
+     properties: [{key: type, label: Tipo, type: enum, options: [direct, topic, fanout, headers]}]}
+  - {id: dead-letter-queue, title: Dead Letter Queue, element_type: component, asset_type: queue, technology: RabbitMQ,
+     properties: [{key: monitored, label: Monitorata, type: bool}]}
+  - {id: kafka, title: Kafka, element_type: container, asset_type: queue, technology: Kafka,
+     properties: [{key: version, label: Versione, type: text}, {key: brokers, label: Broker, type: number, min: 1}, {key: replication_factor, label: Replication factor, type: number, min: 1}]}

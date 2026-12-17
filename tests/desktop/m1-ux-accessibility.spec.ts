@@ -259,6 +259,7 @@ test("sidebar supports pinning, hiding, text size, compact mode, recent items an
 
 test("all workspace areas meet WCAG 2.2 AA text contrast in both Light and Dark mode", async () => {
   const areas = [
+    "Technology Catalog",
     "Academy",
     "Glossario",
     "Asset Inventory",

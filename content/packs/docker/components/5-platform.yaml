@@ -1,0 +1,6 @@
+category: platform
+title: Platform Engineering
+version: 1
+components:
+  - {id: container-registry, title: Container Registry, element_type: container, asset_type: repository, technology: Registry,
+     properties: [{key: immutable_tags, label: Tag immutabili, type: bool}, {key: scanning, label: Scansione immagini, type: bool}]}
