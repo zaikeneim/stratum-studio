@@ -5,6 +5,12 @@ title: Token validation, PKCE, Client Credentials e Token Exchange
 track: track-keycloak
 order: 3
 level: intermedio
+skill_level: L2
+diataxis: explanation
+prerequisites: [kc-02-architecture-realm-client-roles]
+compatible_versions:
+  - "Keycloak 26.2+ (Standard Token Exchange V2, RFC 8693)"
+  - "Keycloak 25.x – 26.1 (solo Legacy Token Exchange V1, feature preview)"
 tech: [keycloak]
 tags: [jwt, jwks, pkce, client-credentials, token-exchange]
 links: [term-kc-jwt, term-kc-jwks, term-kc-pkce, term-kc-client-credentials, term-kc-token-exchange, term-kc-audience, term-kc-issuer, UNI-KC-003, UNI-KC-008]

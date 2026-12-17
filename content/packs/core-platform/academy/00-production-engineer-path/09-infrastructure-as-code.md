@@ -5,6 +5,8 @@ title: "09 · Infrastructure as Code"
 track: track-00
 order: 9
 level: avanzato
+skill_level: L2
+diataxis: tutorial
 tech: [production-engineering]
 links: [term-infrastructure-as-code, term-drift, term-idempotenza, UNI-HELM-001]
 last_reviewed: 2026-12-17

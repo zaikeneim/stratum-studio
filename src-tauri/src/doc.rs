@@ -24,6 +24,11 @@ pub const ENVIRONMENTS: &[&str] = &["lab", "dev", "staging", "prod"];
 pub const VALIDATIONS: &[&str] = &["draft", "doc-verified", "lab-tested", "prod-verified"];
 pub const CATEGORIES: &[&str] = &["triage", "diagnosis", "remediation", "backup", "dr", "checklist"];
 pub const LEVELS: &[&str] = &["base", "intermedio", "avanzato"];
+/// Lesson competence level (SPEC 3.0 §8.2): Fundamentals, Practitioner, Production Engineer, Technical Owner.
+/// `level` stays the difficulty inside a level.
+pub const SKILL_LEVELS: &[&str] = &["L1", "L2", "L3", "L4"];
+/// Kind of knowledge a lesson provides (SPEC 3.0 §7.1): the four Diátaxis types plus the operational ones.
+pub const DIATAXIS: &[&str] = &["tutorial", "explanation", "how-to", "reference", "troubleshooting", "incident-response", "lab", "production-readiness", "disaster-recovery"];
 pub const ASSET_TYPES: &[&str] = &[
     "service", "database", "queue", "cache", "cluster", "storage", "network", "gateway",
     "pipeline", "repository", "cloud", "external", "other",
@@ -225,6 +230,7 @@ fn validate(map: &Map<String, Value>) -> Vec<String> {
                 e.push("campo obbligatorio mancante: track".into());
             }
             enum_field(map, "level", LEVELS, false, &mut e);
+            validate_lesson(map, &mut e);
         }
         "term" => {}
         "procedure" => validate_procedure(map, &mut e),
@@ -274,6 +280,49 @@ fn validate(map: &Map<String, Value>) -> Vec<String> {
         other => e.push(format!("kind sconosciuto: {other} (ammessi: {})", KINDS.join(", "))),
     }
     e
+}
+
+/// Extended lesson metadata (SPEC 3.0 §8.4). All optional, so lessons written before 2.5 stay valid.
+/// Whether prerequisites name existing lessons is checked across documents, not here.
+fn validate_lesson(map: &Map<String, Value>, e: &mut Vec<String>) {
+    enum_field(map, "skill_level", SKILL_LEVELS, false, e);
+    enum_field(map, "diataxis", DIATAXIS, false, e);
+    for key in ["prerequisites", "objectives", "compatible_versions"] {
+        if let Some(v) = map.get(key) {
+            if !v.as_array().is_some_and(|a| a.iter().all(|x| x.as_str().is_some_and(|s| !s.trim().is_empty()))) {
+                e.push(format!("{key} deve essere una lista di testi non vuoti"));
+            }
+        }
+    }
+    if let Some(id) = str_field(map, "id") {
+        if map.get("prerequisites").and_then(Value::as_array).is_some_and(|a| a.iter().any(|x| x.as_str() == Some(id))) {
+            e.push("una lezione non può essere prerequisito di sé stessa".into());
+        }
+    }
+    let Some(quiz) = map.get("quiz") else { return };
+    let Some(items) = quiz.as_array() else {
+        e.push("quiz deve essere una lista di domande".into());
+        return;
+    };
+    for (n, q) in items.iter().enumerate() {
+        let n = n + 1;
+        let text = |k: &str| q.get(k).and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty());
+        if !text("question") {
+            e.push(format!("quiz #{n}: question mancante"));
+        }
+        if !text("explanation") {
+            e.push(format!("quiz #{n}: explanation (soluzione commentata) mancante"));
+        }
+        let options = q.get("options").and_then(Value::as_array);
+        let count = options.map_or(0, Vec::len);
+        if !(2..=6).contains(&count) || !options.is_some_and(|o| o.iter().all(|x| x.as_str().is_some_and(|s| !s.trim().is_empty()))) {
+            e.push(format!("quiz #{n}: options deve avere da 2 a 6 risposte non vuote"));
+        }
+        match q.get("answer").and_then(Value::as_u64) {
+            Some(a) if (a as usize) < count => {}
+            _ => e.push(format!("quiz #{n}: answer deve essere l'indice (da 0) di una delle options")),
+        }
+    }
 }
 
 fn validate_procedure(map: &Map<String, Value>, e: &mut Vec<String>) {
@@ -507,6 +556,22 @@ pub(crate) fn enum_field(map: &Map<String, Value>, key: &str, allowed: &[&str], 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lesson_metadata_is_validated() {
+        let lesson = |extra: &str| format!("---\nid: l-1\nkind: lesson\ntitle: T\ntrack: track-01\norder: 1\n{extra}---\n\nBody\n");
+        assert!(parse("a.md", &lesson("")).is_ok(), "metadata is optional");
+        let full = "skill_level: L3\ndiataxis: troubleshooting\nprerequisites: [l-0]\nobjectives: [Capire]\ncompatible_versions: [\"Kubernetes 1.21+\"]\nquiz:\n  - question: Q?\n    options: [A, B]\n    answer: 1\n    explanation: Perché B.\n";
+        assert!(parse("a.md", &lesson(full)).is_ok());
+        let err = |extra: &str| parse("a.md", &lesson(extra)).unwrap_err().join(" | ");
+        assert!(err("skill_level: L5\n").contains("skill_level non valido"));
+        assert!(err("diataxis: tutorials\n").contains("diataxis non valido"));
+        assert!(err("prerequisites: [l-1]\n").contains("prerequisito di sé stessa"));
+        assert!(err("objectives: [\"\"]\n").contains("objectives"));
+        assert!(err("quiz:\n  - question: Q?\n    options: [A, B]\n    answer: 2\n    explanation: E\n").contains("answer"));
+        assert!(err("quiz:\n  - question: Q?\n    options: [A]\n    answer: 0\n    explanation: E\n").contains("da 2 a 6"));
+        assert!(err("quiz:\n  - question: Q?\n    options: [A, B]\n    answer: 0\n").contains("soluzione commentata"));
+    }
 
     const PROC: &str = "---\nid: RUN-K8S-001\nkind: procedure\ntitle: T\ndomain: kubernetes\ncategory: triage\nrisk: read-only\nenvironments: [lab]\nvalidation: draft\n---\n\n## Body\n";
 

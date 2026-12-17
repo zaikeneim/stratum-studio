@@ -5,6 +5,8 @@ title: "01 · Mandato e responsabilità del Production Engineer"
 track: track-00
 order: 1
 level: base
+skill_level: L1
+diataxis: tutorial
 tech: [production-engineering]
 links: [term-slo, term-error-budget, term-readiness-review]
 last_reviewed: 2026-12-17

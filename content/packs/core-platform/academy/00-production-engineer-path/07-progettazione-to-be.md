@@ -5,6 +5,9 @@ title: "07 · Progettare il TO-BE e confrontare alternative"
 track: track-00
 order: 7
 level: avanzato
+skill_level: L4
+diataxis: tutorial
+prerequisites: [pe-06-progettazione-as-is]
 tech: [production-engineering]
 links: [term-strangler-fig, term-blast-radius, term-failover]
 last_reviewed: 2026-12-17

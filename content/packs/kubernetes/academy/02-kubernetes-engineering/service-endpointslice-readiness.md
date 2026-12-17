@@ -5,6 +5,40 @@ title: Service, EndpointSlice e readiness
 track: track-02
 order: 1
 level: base
+skill_level: L3
+diataxis: troubleshooting
+objectives:
+  - Ricostruire la catena client → Ingress → Service → EndpointSlice → Pod
+  - Distinguere dagli endpoint se un 503 nasce da selector, probe o porte
+  - Riconoscere gli anti-pattern delle readiness probe
+compatible_versions:
+  - "Kubernetes 1.21+ (EndpointSlice discovery.k8s.io/v1)"
+quiz:
+  - question: Un Service ha tre Pod Running ma la sua EndpointSlice non elenca alcun endpoint. Qual è la causa più probabile?
+    options:
+      - La readiness probe fallisce su tutti i Pod
+      - Il selector del Service non corrisponde alle label dei Pod
+      - La targetPort del Service è sbagliata
+      - L'Ingress punta a una porta inesistente
+    answer: 1
+    explanation: Con un selector che non trova Pod l'EndpointSlice resta vuota. Una readiness probe che fallisce lascia gli endpoint presenti ma con ready false; una targetPort sbagliata lascia endpoint pronti e fa fallire le connessioni.
+  - question: Cosa succede a un Pod la cui readiness probe fallisce?
+    options:
+      - Il kubelet riavvia il container
+      - Resta nell'EndpointSlice con ready false e il Service non gli manda traffico
+      - Viene spostato su un altro nodo
+      - Riceve una quota ridotta di traffico
+    answer: 1
+    explanation: La readiness decide solo se il Pod riceve traffico. Il riavvio del container è l'effetto della liveness probe, non della readiness.
+  - question: Perché una readiness probe che interroga il database può peggiorare un incidente?
+    options:
+      - Perché rallenta l'avvio del Pod
+      - Perché se il database cade tutti i Pod escono insieme dal bilanciamento e il 503 diventa totale
+      - Perché il kubelet non può raggiungere il database
+      - Perché aumenta il consumo di memoria del Pod
+    answer: 1
+    explanation: Una dipendenza esterna in comune trasforma un guasto parziale in un'indisponibilità totale del Service. La readiness deve dire se il Pod stesso può servire richieste.
+last_reviewed: 2026-12-17
 tech: [kubernetes]
 tags: [networking, service, probe, "503"]
 links: [UNI-K8S-001, term-endpointslice]

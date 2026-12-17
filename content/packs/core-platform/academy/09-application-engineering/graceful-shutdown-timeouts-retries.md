@@ -5,6 +5,8 @@ title: Graceful shutdown, timeout espliciti e retry con jitter
 track: track-09
 order: 1
 level: base
+skill_level: L3
+diataxis: production-readiness
 tech: [nodejs, java, http]
 tags: [resilience, timeout, retry, shutdown]
 sources:

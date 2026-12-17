@@ -4,6 +4,9 @@ Formato: [Keep a Changelog](https://keepachangelog.com/it/1.1.0/). Versioni: [Se
 
 ## [Unreleased]
 
+### Aggiunto
+- **Scheda della lezione, Diátaxis e quiz** (Stratum 3.0 M4, WP-4.1): ogni lezione può dichiarare livello di competenza L1–L4, tipo di contenuto (Diátaxis più troubleshooting, incident response, lab, production readiness, disaster recovery), prerequisiti, obiettivi, versioni compatibili e un quiz con soluzioni commentate. Tutti i campi sono facoltativi e validati; i prerequisiti devono essere lezioni esistenti e non formare cicli. Le 39 lezioni dei pack hanno livello e tipo; le due lezioni Kubernetes hanno anche obiettivi, versioni e quiz. La pagina del percorso filtra per livello e tipo.
+
 ## [2.4.0] - 2026-12-17
 
 ### Aggiunto

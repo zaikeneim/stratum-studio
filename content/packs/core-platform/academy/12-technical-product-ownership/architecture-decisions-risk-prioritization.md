@@ -5,6 +5,8 @@ title: ADR, gestione dei rischi e prioritizzazione trasparente
 track: track-12
 order: 1
 level: base
+skill_level: L4
+diataxis: explanation
 tech: [governance, architecture]
 tags: [adr, risk, rice, wsjf, readiness]
 sources:

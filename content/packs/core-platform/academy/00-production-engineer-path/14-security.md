@@ -5,6 +5,8 @@ title: "14 · Sicurezza operativa"
 track: track-00
 order: 14
 level: avanzato
+skill_level: L3
+diataxis: tutorial
 tech: [production-engineering]
 links: [term-idempotenza, term-infrastructure-as-code]
 last_reviewed: 2026-12-17

@@ -5,6 +5,9 @@ title: "19 · Roadmap"
 track: track-00
 order: 19
 level: intermedio
+skill_level: L4
+diataxis: tutorial
+prerequisites: [pe-18-prioritizzazione]
 tech: [production-engineering]
 links: [term-strangler-fig]
 last_reviewed: 2026-12-17

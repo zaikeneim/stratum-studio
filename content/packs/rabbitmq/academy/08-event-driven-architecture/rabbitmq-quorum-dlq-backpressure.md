@@ -5,6 +5,8 @@ title: "RabbitMQ in produzione: Quorum Queue, DLQ e backpressure"
 track: track-08
 order: 1
 level: intermedio
+skill_level: L3
+diataxis: production-readiness
 tech: [rabbitmq, messaging]
 tags: [quorum, dlq, backpressure, reliability]
 sources:

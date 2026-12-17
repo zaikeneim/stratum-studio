@@ -5,6 +5,9 @@ title: "06 · Progettare l'AS-IS"
 track: track-00
 order: 6
 level: intermedio
+skill_level: L2
+diataxis: tutorial
+prerequisites: [pe-04-censimento]
 tech: [production-engineering]
 links: [term-drift, term-blast-radius]
 last_reviewed: 2026-12-17

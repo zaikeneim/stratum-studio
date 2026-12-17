@@ -5,6 +5,8 @@ title: "18 · Prioritizzazione"
 track: track-00
 order: 18
 level: intermedio
+skill_level: L4
+diataxis: tutorial
 tech: [production-engineering]
 links: [term-blast-radius, term-error-budget]
 last_reviewed: 2026-12-17

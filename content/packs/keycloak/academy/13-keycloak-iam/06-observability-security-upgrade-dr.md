@@ -5,6 +5,9 @@ title: Observability, Security, Upgrade, Backup e Disaster Recovery di Keycloak
 track: track-keycloak
 order: 6
 level: avanzato
+skill_level: L3
+diataxis: production-readiness
+prerequisites: [kc-05-production-proxy-tls-db-cluster]
 tech: [keycloak]
 tags: [observability, security, upgrade, backup, disaster-recovery]
 links: [UNI-KC-009, UNI-KC-010, UNI-KC-005, term-rpo-rto, term-pitr]

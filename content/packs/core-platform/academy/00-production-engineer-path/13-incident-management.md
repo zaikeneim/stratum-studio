@@ -5,6 +5,8 @@ title: "13 · Incident management"
 track: track-00
 order: 13
 level: intermedio
+skill_level: L3
+diataxis: incident-response
 tech: [production-engineering]
 links: [UNI-INC-001, UNI-INC-002, UNI-K8S-001, term-blast-radius, term-crashloopbackoff, term-readiness-probe]
 last_reviewed: 2026-12-17

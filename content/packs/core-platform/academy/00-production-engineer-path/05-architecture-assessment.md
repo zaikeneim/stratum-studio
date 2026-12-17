@@ -5,6 +5,8 @@ title: "05 · Architecture assessment"
 track: track-00
 order: 5
 level: intermedio
+skill_level: L4
+diataxis: tutorial
 tech: [production-engineering]
 links: [term-blast-radius, term-quorum, term-failover]
 last_reviewed: 2026-12-17

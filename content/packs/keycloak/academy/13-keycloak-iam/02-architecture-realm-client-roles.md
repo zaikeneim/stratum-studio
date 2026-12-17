@@ -5,6 +5,9 @@ title: Architettura Keycloak, Realm, Client, Ruoli e Authentication Flows
 track: track-keycloak
 order: 2
 level: base
+skill_level: L1
+diataxis: explanation
+prerequisites: [kc-01-identity-oauth2-oidc-saml]
 tech: [keycloak]
 tags: [keycloak, quarkus, realm, client, roles, flows]
 links: [term-kc-realm, term-kc-client, term-kc-role, term-kc-realm-role, term-kc-client-role, term-kc-protocol-mapper]

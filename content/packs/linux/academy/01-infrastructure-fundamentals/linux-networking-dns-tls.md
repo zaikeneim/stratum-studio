@@ -5,6 +5,8 @@ title: Rete Linux, DNS e catena TLS in produzione
 track: track-01
 order: 1
 level: base
+skill_level: L3
+diataxis: troubleshooting
 tech: [linux, networking, tls]
 tags: [dns, tls, tcp, troubleshooting]
 sources:

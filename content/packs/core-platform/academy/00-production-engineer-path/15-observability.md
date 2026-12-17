@@ -5,6 +5,8 @@ title: "15 · Observability"
 track: track-00
 order: 15
 level: intermedio
+skill_level: L3
+diataxis: tutorial
 tech: [production-engineering]
 links: [term-sli, term-burn-rate, term-slo, term-throttling]
 last_reviewed: 2026-12-17

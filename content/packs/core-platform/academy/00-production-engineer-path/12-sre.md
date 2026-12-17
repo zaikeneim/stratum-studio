@@ -5,6 +5,8 @@ title: "12 · Site Reliability Engineering"
 track: track-00
 order: 12
 level: avanzato
+skill_level: L4
+diataxis: tutorial
 tech: [production-engineering]
 links: [term-sli, term-slo, term-error-budget, term-burn-rate, term-sla]
 last_reviewed: 2026-12-17

@@ -5,6 +5,8 @@ title: Quality Gate, debito tecnico e analisi statica
 track: track-10
 order: 1
 level: base
+skill_level: L2
+diataxis: explanation
 tech: [sonarqube, ci-cd]
 tags: [quality-gate, security, tech-debt, coverage]
 sources:

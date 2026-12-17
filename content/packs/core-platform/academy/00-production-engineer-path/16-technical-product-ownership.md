@@ -5,6 +5,8 @@ title: "16 · Technical Product Ownership"
 track: track-00
 order: 16
 level: intermedio
+skill_level: L4
+diataxis: tutorial
 tech: [production-engineering]
 links: [term-error-budget]
 last_reviewed: 2026-12-17

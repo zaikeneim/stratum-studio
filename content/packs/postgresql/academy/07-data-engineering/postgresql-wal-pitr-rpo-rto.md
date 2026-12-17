@@ -5,6 +5,8 @@ title: "PostgreSQL: backup logici, WAL, PITR e verifica di RPO/RTO"
 track: track-07
 order: 1
 level: intermedio
+skill_level: L3
+diataxis: disaster-recovery
 tech: [postgresql, backup]
 tags: [pitr, wal, rpo, rto, dr]
 sources:

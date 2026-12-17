@@ -5,6 +5,9 @@ title: Integrazione con Spring Security e Node.js
 track: track-keycloak
 order: 4
 level: intermedio
+skill_level: L2
+diataxis: how-to
+prerequisites: [kc-03-tokens-pkce-exchange]
 tech: [keycloak]
 tags: [spring-security, nodejs, oidc, jwt, bff]
 links: [term-kc-oidc, term-kc-jwt, term-kc-jwks, term-kc-issuer, term-kc-audience, UNI-KC-003, UNI-KC-006]

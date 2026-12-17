@@ -5,6 +5,8 @@ title: "20 · Simulazioni aziendali"
 track: track-00
 order: 20
 level: avanzato
+skill_level: L4
+diataxis: tutorial
 tech: [production-engineering]
 links: [UNI-INC-001, UNI-PG-002, term-failover, term-rpo-rto, term-failback, term-blast-radius]
 last_reviewed: 2026-12-17

@@ -5,6 +5,8 @@ title: "17 · Architecture Decision Records"
 track: track-00
 order: 17
 level: intermedio
+skill_level: L4
+diataxis: tutorial
 tech: [production-engineering]
 links: [term-strangler-fig]
 last_reviewed: 2026-12-17

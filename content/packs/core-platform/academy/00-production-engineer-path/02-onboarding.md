@@ -5,6 +5,8 @@ title: "02 · Onboarding: i primi 30-60-90 giorni"
 track: track-00
 order: 2
 level: base
+skill_level: L1
+diataxis: tutorial
 tech: [production-engineering]
 links: [UNI-INC-001, term-blast-radius]
 last_reviewed: 2026-12-17

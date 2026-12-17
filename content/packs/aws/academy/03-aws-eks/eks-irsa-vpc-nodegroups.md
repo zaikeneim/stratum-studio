@@ -5,6 +5,8 @@ title: "EKS in produzione: VPC, Node Group e IRSA"
 track: track-03
 order: 1
 level: intermedio
+skill_level: L2
+diataxis: production-readiness
 tech: [aws, eks, kubernetes]
 tags: [iam, irsa, vpc, eks]
 sources:

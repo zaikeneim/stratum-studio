@@ -5,6 +5,8 @@ import { APPROVAL_LABEL, APPROVALS, describeFilter, domains, EMPTY_FILTER, ENVIR
 import { STATUS_LABEL, STATUS_STYLE, statusOf, summarize, type LessonStatus, type Progress } from "../lib/progress";
 import type { Doc, DocKind, Issue, Status, Summary } from "../types";
 import { DocView, RiskBadge, ValidationBadge } from "./DocView";
+import { LessonQuiz, LessonSheet } from "./Lesson";
+import { DIATAXIS_LABEL, filterLessons, lessonMeta, SKILL_LEVEL_LABEL } from "../lib/lesson";
 import { ExportDialog } from "./ExportDialog";
 
 /** Loads a kind's summaries; reloads when `refresh` changes (e.g. after import). */
@@ -93,6 +95,9 @@ export function Academy({ selected, onSelect, onOpen, refresh }: AreaProps) {
   const trackId = selectedLesson ? String(selectedLesson.meta.track) : selected ?? tracks[0]?.id;
   const track = tracks.find((t) => t.id === trackId);
   const trackLessons = lessons.filter((l) => l.meta.track === trackId);
+  const [lessonFilter, setLessonFilter] = useState({ skillLevel: "", diataxis: "" });
+  const visibleLessons = filterLessons(trackLessons, lessonFilter);
+  const selectedMeta = selectedLesson ? lessonMeta(selectedLesson.meta) : null;
 
   if (tracks.length === 0) return <Empty>Nessun percorso disponibile.</Empty>;
   return (
@@ -113,7 +118,10 @@ export function Academy({ selected, onSelect, onOpen, refresh }: AreaProps) {
         {selectedLesson ? (
           <>
             <LessonProgress lesson={selectedLesson.id} progress={progress} onChange={setProgress} refresh={refresh} />
-            <DocView id={selectedLesson.id} onOpen={onOpen} refresh={refresh} />
+            <DocView id={selectedLesson.id} onOpen={onOpen} refresh={refresh}>
+              {selectedMeta && <LessonSheet meta={selectedMeta} lessons={lessons} progress={progress} onSelect={onSelect} />}
+            </DocView>
+            {selectedMeta && <LessonQuiz lesson={selectedLesson.id} quiz={selectedMeta.quiz} />}
           </>
         ) : track ? (
           <div className="px-10 py-8">
@@ -132,15 +140,33 @@ export function Academy({ selected, onSelect, onOpen, refresh }: AreaProps) {
               );
             })()}
             <h2 className="mt-8 font-semibold">Lezioni</h2>
+            {trackLessons.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-3 text-sm" role="group" aria-label="Filtra le lezioni">
+                <label className="flex items-center gap-2">Livello
+                  <select className="rounded border border-stone-300 px-2 py-1" value={lessonFilter.skillLevel} onChange={(e) => setLessonFilter({ ...lessonFilter, skillLevel: e.target.value })}>
+                    <option value="">Tutti</option>
+                    {Object.entries(SKILL_LEVEL_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                </label>
+                <label className="flex items-center gap-2">Tipo di contenuto
+                  <select className="rounded border border-stone-300 px-2 py-1" value={lessonFilter.diataxis} onChange={(e) => setLessonFilter({ ...lessonFilter, diataxis: e.target.value })}>
+                    <option value="">Tutti</option>
+                    {Object.entries(DIATAXIS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                </label>
+              </div>
+            )}
             {trackLessons.length === 0 ? (
               <p className="mt-2 text-sm text-stone-500">Nessuna lezione ancora per questo percorso.</p>
+            ) : visibleLessons.length === 0 ? (
+              <p className="mt-3 text-sm text-stone-500">Nessuna lezione del percorso corrisponde ai filtri.</p>
             ) : (
               <ol className="mt-3 max-w-2xl divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
-                {trackLessons.map((l) => (
+                {visibleLessons.map((l) => (
                   <li key={l.id}>
                     <button onClick={() => onSelect(l.id)} className="flex w-full justify-between px-4 py-3 text-left hover:bg-stone-50">
                       <span>{l.title}</span>
-                      <span className="flex items-center gap-2"><span className="text-xs text-stone-500">{String(l.meta.level ?? "")}</span>{statusOf(progress, l.id) !== "not_started" && <StatusBadge status={statusOf(progress, l.id)} />}</span>
+                      <span className="flex items-center gap-2">{typeof l.meta.skill_level === "string" && <span className="text-xs text-stone-600">{l.meta.skill_level}</span>}{typeof l.meta.diataxis === "string" && <span className="text-xs text-stone-500">{DIATAXIS_LABEL[l.meta.diataxis] ?? l.meta.diataxis}</span>}<span className="text-xs text-stone-500">{String(l.meta.level ?? "")}</span>{statusOf(progress, l.id) !== "not_started" && <StatusBadge status={statusOf(progress, l.id)} />}</span>
                     </button>
                   </li>
                 ))}

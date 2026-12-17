@@ -5,6 +5,8 @@ title: SLI, SLO, Error Budget e alerting multi-window burn-rate
 track: track-11
 order: 1
 level: intermedio
+skill_level: L4
+diataxis: explanation
 tech: [prometheus, grafana, opentelemetry]
 tags: [sli, slo, error-budget, burn-rate, alerting]
 sources:

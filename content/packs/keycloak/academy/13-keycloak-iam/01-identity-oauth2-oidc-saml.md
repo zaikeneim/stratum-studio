@@ -5,6 +5,8 @@ title: Identity fundamentals, OAuth 2.0, OpenID Connect e SAML 2.0
 track: track-keycloak
 order: 1
 level: base
+skill_level: L1
+diataxis: explanation
 tech: [keycloak]
 tags: [iam, oauth2, oidc, saml, authentication, authorization]
 links: [term-kc-authentication, term-kc-authorization, term-kc-oauth2, term-kc-oidc, term-kc-saml]

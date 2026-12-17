@@ -5,6 +5,8 @@ title: Chart Helm deterministici e flusso GitOps
 track: track-04
 order: 1
 level: base
+skill_level: L2
+diataxis: how-to
 tech: [helm, gitops, kubernetes]
 tags: [helm, gitops, release, determinism]
 sources:

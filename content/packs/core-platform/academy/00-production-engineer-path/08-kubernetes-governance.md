@@ -5,6 +5,8 @@ title: "08 · Kubernetes governance"
 track: track-00
 order: 8
 level: avanzato
+skill_level: L4
+diataxis: tutorial
 tech: [production-engineering]
 links: [UNI-K8S-001, UNI-K8S-002, term-oomkilled, term-eviction, term-readiness-probe, term-liveness-probe, term-throttling]
 last_reviewed: 2026-12-17

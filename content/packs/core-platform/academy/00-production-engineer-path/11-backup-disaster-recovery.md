@@ -5,6 +5,8 @@ title: "11 · Backup e disaster recovery"
 track: track-00
 order: 11
 level: avanzato
+skill_level: L3
+diataxis: disaster-recovery
 tech: [production-engineering]
 links: [UNI-PG-001, UNI-PG-002, UNI-MONGO-002, term-rpo-rto, term-pitr, term-wal, term-oplog, term-failover, term-failback]
 last_reviewed: 2026-12-17

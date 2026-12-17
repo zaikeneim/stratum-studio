@@ -5,6 +5,8 @@ title: Gestione multi-cluster con Rancher e Fleet
 track: track-06
 order: 1
 level: intermedio
+skill_level: L2
+diataxis: how-to
 tech: [rancher, fleet, kubernetes]
 tags: [multicluster, gitops, fleet]
 sources:

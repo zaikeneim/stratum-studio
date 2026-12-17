@@ -5,6 +5,8 @@ title: Stato remoto, locking e gestione del drift in Terraform
 track: track-05
 order: 1
 level: intermedio
+skill_level: L2
+diataxis: how-to
 tech: [terraform, aws]
 tags: [iac, state, drift, security]
 sources:

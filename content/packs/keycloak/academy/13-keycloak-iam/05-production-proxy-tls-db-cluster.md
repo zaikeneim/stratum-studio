@@ -5,6 +5,9 @@ title: "Configurazione di produzione: Build vs Runtime, Proxy, TLS, PostgreSQL e
 track: track-keycloak
 order: 5
 level: avanzato
+skill_level: L3
+diataxis: production-readiness
+prerequisites: [kc-02-architecture-realm-client-roles]
 tech: [keycloak]
 tags: [production, proxy, hostname, tls, postgresql, infinispan, kubernetes]
 links: [term-kc-issuer, UNI-KC-001, UNI-KC-002, UNI-KC-006]

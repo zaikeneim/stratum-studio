@@ -5,6 +5,8 @@ title: "04 · Censimento dell'infrastruttura"
 track: track-00
 order: 4
 level: intermedio
+skill_level: L2
+diataxis: tutorial
 tech: [production-engineering]
 links: [term-drift, term-infrastructure-as-code]
 last_reviewed: 2026-12-17

@@ -20,6 +20,25 @@ Il workspace contiene `stratum.yaml` e una cartella per area. `.stratum/` è l'i
 
 In ogni lezione il riquadro *Avanzamento della lezione* registra lo stato: *In corso*, *Completata* o *Validata in pratica*. Quest'ultimo richiede un report del workspace (Validation Lab o test di restore) che dimostri l'esercitazione; se quel report viene eliminato, la lezione torna *Da rivedere*. Lo stato è salvato in `learning/progress.json` nel workspace, quindi è incluso nei backup e non modifica i contenuti integrati. La pagina del percorso mostra quante lezioni sono completate.
 
+### Scheda della lezione e quiz
+
+Sopra il testo della lezione la *Scheda della lezione* riporta il livello (L1 Fundamentals, L2 Practitioner, L3 Production Engineer, L4 Technical Owner), il tipo di contenuto, i prerequisiti con il loro stato (un clic apre la lezione), gli obiettivi, le versioni compatibili e la data dell'ultima revisione. In fondo, il *Quiz di autovalutazione*: la soluzione commentata compare solo dopo *Verifica risposta*. Il quiz misura la comprensione, non vale come validazione pratica. Nella pagina del percorso i filtri *Livello* e *Tipo di contenuto* restringono l'elenco.
+
+Per scrivere una lezione con questi campi (in un pack o nel workspace):
+
+```yaml
+skill_level: L3            # L1–L4
+diataxis: troubleshooting  # tutorial, explanation, how-to, reference, troubleshooting, incident-response, lab, production-readiness, disaster-recovery
+prerequisites: [id-di-una-lezione]
+objectives: [Cosa si sa fare alla fine]
+compatible_versions: ["Kubernetes 1.21+"]
+quiz:
+  - question: Domanda?
+    options: [Risposta A, Risposta B]
+    answer: 1              # indice da 0 della risposta corretta
+    explanation: Perché B è corretta e A no.
+```
+
 ## Aree
 
 | Area | A cosa serve |

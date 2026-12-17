@@ -5,6 +5,8 @@ title: "10 · CI/CD e rilasci sicuri"
 track: track-00
 order: 10
 level: avanzato
+skill_level: L2
+diataxis: tutorial
 tech: [production-engineering]
 links: [UNI-K8S-003, UNI-HELM-002, term-graceful-shutdown, term-readiness-probe, term-idempotenza]
 last_reviewed: 2026-12-17

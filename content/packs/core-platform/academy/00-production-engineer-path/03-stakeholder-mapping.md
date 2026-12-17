@@ -5,6 +5,8 @@ title: "03 · Stakeholder mapping"
 track: track-00
 order: 3
 level: base
+skill_level: L1
+diataxis: tutorial
 tech: [production-engineering]
 links: [term-sla]
 last_reviewed: 2026-12-17

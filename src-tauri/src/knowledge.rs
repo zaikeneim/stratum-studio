@@ -40,6 +40,27 @@ mod tests {
                 assert!(ids.contains_key(link) || library.contains(link), "{}: link {link} senza destinazione", d.path);
             }
         }
+        // SPEC 3.0 §7.1, §8.2, §8.4: every lesson declares its competence level and Diátaxis type;
+        // prerequisites name existing lessons and never form a cycle.
+        let lessons: HashMap<&str, &Doc> = docs.iter().filter(|d| d.kind == "lesson").map(|d| (d.id.as_str(), d)).collect();
+        let prereqs = |d: &Doc| -> Vec<String> { d.meta["prerequisites"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect() };
+        for d in lessons.values() {
+            assert!(d.meta["skill_level"].is_string(), "{}: manca skill_level", d.path);
+            assert!(d.meta["diataxis"].is_string(), "{}: manca diataxis", d.path);
+            for p in prereqs(d) {
+                assert!(lessons.contains_key(p.as_str()), "{}: prerequisito {p} non è una lezione", d.path);
+            }
+            let mut stack = prereqs(d);
+            let mut seen = HashSet::new();
+            while let Some(p) = stack.pop() {
+                assert_ne!(p, d.id, "{}: prerequisiti circolari", d.path);
+                if seen.insert(p.clone()) {
+                    stack.extend(lessons.get(p.as_str()).map(|l| prereqs(l)).unwrap_or_default());
+                }
+            }
+        }
+        assert!(lessons.values().any(|d| d.meta["quiz"].as_array().is_some_and(|q| !q.is_empty())), "nessuna lezione con quiz");
+
         // SPEC §17: the 20-module path of the Production Engineer, each with the required sections.
         let path: Vec<&Doc> = docs.iter().filter(|d| d.meta["track"] == "track-00").collect();
         assert_eq!(path.len(), 20);

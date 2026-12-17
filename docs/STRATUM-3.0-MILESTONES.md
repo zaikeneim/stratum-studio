@@ -286,10 +286,13 @@ Test di milestone: E2E-002 e security test §32.5 (`tests/desktop/m3-technology-
 
 Contenuti derivati dal Pocket Runbook: secondo D-01 (cartella `content/cc-by-sa/`, attribuzione, frontmatter `license` e `source`). Il PDF non entra nel repository.
 
-**WP-4.1 · Struttura Diátaxis e progressione Academy** — P1 — §7.1, §8.4, §8.6 — **Partial**
-- Fatto (indipendente da M3): stato per lezione nel workspace (`progress.rs`, `learning/progress.json`), conteggio per percorso, «validata in pratica» vincolata a un report `validation_report`/`backup_report` esistente, ritorno a «da rivedere» se il report sparisce. Test: `progress.rs` (2), Vitest `progress.test.ts` (2), `tests/desktop/m4-academy-progress.spec.ts` (1).
-- Manca (dopo M3, tocca contenuti e `knowledge.rs`): metadati di lezione estesi (prerequisiti, livello L1–L4, quiz, soluzioni, versioni compatibili) e struttura Diátaxis.
-- Metadati di lezione estesi (prerequisiti, livello L1–L4, quiz, soluzioni, versioni compatibili). Stato *Not started / In progress / Completed / Practically validated / Needs review* salvato nel workspace (non nei contenuti integrati); *Practically validated* solo con report di laboratorio collegato.
+**WP-4.1 · Struttura Diátaxis e progressione Academy** — P1 — §7.1, §8.4, §8.6 — **Done**
+- Stato per lezione nel workspace (`progress.rs`, `learning/progress.json`), conteggio per percorso, «validata in pratica» vincolata a un report `validation_report`/`backup_report` esistente, ritorno a «da rivedere» se il report sparisce (v2.4.0).
+- Metadati di lezione estesi, tutti facoltativi e validati in `doc.rs`: `skill_level` (L1–L4, §8.2; `level` resta la difficoltà), `diataxis` (tutorial, explanation, how-to, reference + troubleshooting, incident-response, lab, production-readiness, disaster-recovery, §7.1), `prerequisites` (lezioni esistenti, senza cicli: verificato su tutto il corpus in `knowledge.rs`), `objectives`, `compatible_versions`, `quiz` (2–6 risposte, indice della corretta, soluzione commentata obbligatoria), `last_reviewed`.
+- Tutte le 39 lezioni dei pack hanno livello e tipo; prerequisiti dove la sequenza è necessaria (Keycloak, AS-IS/TO-BE, roadmap); quiz e versioni compatibili sulle due lezioni Kubernetes, versioni compatibili su Token Exchange (Keycloak).
+- Interfaccia: *Scheda della lezione* (livello, tipo, prerequisiti con il loro stato, obiettivi, versioni, ultima revisione), *Quiz di autovalutazione* con soluzione mostrata solo dopo la verifica, filtri del percorso per livello e tipo.
+- Test: `doc.rs` `lesson_metadata_is_validated`, `knowledge.rs` (livello, tipo e prerequisiti su tutto il corpus), Vitest `lesson.test.ts` (2), `tests/desktop/m4-lesson-metadata.spec.ts` (1), oltre ai test dell'avanzamento.
+- Non incluso (resta in WP-4.2 e WP-4.7): quiz sulle altre lezioni (contenuti), cronologia dei quiz, segnalibri, note personali, Skills Matrix.
 
 **WP-4.2 · Contenuti Academy e glossario** — P1 — §8.3, §8.5, §9, §31.2 — Not started
 - Obiettivi indicativi: ≥ 80 lezioni sostanziali, ≥ 250 termini, 24 percorsi (§8.3), percorso Kubernetes §8.5 completo. Ogni contenuto con fonti ufficiali e `last_reviewed`. Il test di `knowledge.rs` va esteso (sezioni obbligatorie, link risolti, nessun placeholder).
@@ -481,3 +484,4 @@ Aggiungere una riga a ogni chiusura di WP o milestone. Evidenze verificabili (co
 | 2026-12-17 | WP-4.1 parziale — stato di avanzamento Academy (indipendente da M3) | Committato su `feature/knowledge-center` | `tsc` 0, Vitest 87/87, `clippy -D warnings` 0, `progress.rs` 2/2, suite desktop 73/73 (incluso `m4-academy-progress.spec.ts`) |
 | 2026-12-17 | M4 (WP-4.1 parziale) allineata a M3 + correzioni (`d69ef48`) | Committato su `feature/knowledge-center` | Vitest 89/89, `clippy -D warnings` 0, `cargo test --lib` 146/146 (6 ignorati), suite desktop 75/75 |
 | 2026-12-17 | **Release v2.4.0** — M3 (WP-3.1..3.6) + correzioni della revisione + M1.1 (WP-1.7..1.9) + WP-4.1 parziale (avanzamento Academy) | Integrato su `main` + tag `v2.4.0` | merge `4b42559`: `tsc` 0, Vitest 99/99, `clippy -D warnings` 0, `cargo test --lib` 151/151 (6 ignorati), suite desktop 79/79; il commit di release cambia solo documenti |
+| 2026-12-17 | **WP-4.1 Done** — scheda della lezione (L1–L4, Diátaxis, prerequisiti, obiettivi, versioni), quiz con soluzioni commentate, filtri del percorso | Committato su `feature/knowledge-center` | `tsc` 0, Vitest 101/101, `clippy -D warnings` 0, `cargo test --lib` 152/152 (6 ignorati), suite desktop 80/80 |
